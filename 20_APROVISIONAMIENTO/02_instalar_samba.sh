@@ -164,6 +164,16 @@ cat > "$CONF" <<EOF
    # coincidiera con el que ven los clientes SMB — un carácter invisible al
    # final. Rompía la fidelidad del nombre entre las tres vías, que vale más
    # que el caso raro de un nombre con : * ? " < > |
+   #
+   # DEFECTO CONOCIDO DE SAMBA 4.22.11 CON ESTOS MÓDULOS (medido el 2026-11-28
+   # con strace): al borrar un archivo que tiene flujos alternos, smbd los
+   # quita abriendo el archivo por su nombre a secas, relativo a la RAÍZ del
+   # recurso y no a su carpeta. Si en la raíz hay un homónimo, el borrado
+   # aborta (delete_all_streams: NT_STATUS_OBJECT_NAME_NOT_FOUND) y Windows
+   # no recibe ningún error: robocopy /MIR cree que purgó y el archivo sigue.
+   # De paso puede quitarle flujos (solo metadatos) al homónimo. Por eso la
+   # raíz de datos/ debe tener solo carpetas. No hay versión corregida en
+   # Debian 13 a esa fecha, y quitar «fruit» rompería la escritura desde iOS.
    vfs objects = fruit streams_xattr
    fruit:metadata = stream
    fruit:model = MacSamba
