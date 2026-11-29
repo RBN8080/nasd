@@ -100,6 +100,9 @@ $nucleo = Join-Path (Split-Path $PSScriptRoot -Parent) '2-Nucleo'
 . "$nucleo\clasificar.ps1"
 . "$nucleo\testigo.ps1"
 . "$PSScriptRoot\estilo.ps1"
+# LAS OPERACIONES CORREN APARTE Y SE SIGUEN EN VIVO (2026-11-29): vivo.ps1
+# las lanza, las ensena y las detiene; operacion.ps1 es quien llama al motor.
+. "$PSScriptRoot\vivo.ps1"
 
 function New-ContextoDeTablero {
     <#
@@ -715,7 +718,7 @@ function Get-ResumenPendiente {
     # un respaldo que lleva tres semanas parado se ve igual que uno sano hasta
     # que alguien lo abre. Por eso sale como pendiente y no como nota al pie.
     if ($LecturaEnCurso) {
-        $partes.Add('lectura del laboratorio en la Pi en curso ([3] -> [7])')
+        $partes.Add('lectura del laboratorio en la Pi en curso ([3] -> [2])')
     }
     elseif ($Laboratorio -and $Laboratorio.NoAlDia -gt 0) {
         $partes.Add(('laboratorio: {0} de {1} carpetas sin guardar en el nodo ([3])' -f $Laboratorio.NoAlDia, $Laboratorio.Vms))
@@ -820,7 +823,11 @@ function Resolve-EstadoDeIntegridad {
     $estructuraDet = '' + $Estado['estructura_detalle']
     $semillaEst = '' + $Estado['semilla_estado']
     $semillaMom = '' + $Estado['semilla_momento']
-    $restMom = '' + $Estado['restauracion_probada']
+    # El ensayo lo anota [4] -> [2] como cualquier comprobacion
+    # (restauracion_momento); restauracion_probada es la clave que se leia
+    # antes y que nada llego a escribir: se acepta por si alguien la puso a mano.
+    $restMom = '' + $Estado['restauracion_momento']
+    if (-not $restMom) { $restMom = '' + $Estado['restauracion_probada'] }
 
     $partes = New-Object System.Collections.Generic.List[string]
     $hTxt = 'SHA-256: ' + (Format-Antiguedad -Momento $huellasMom)
@@ -840,8 +847,14 @@ function Resolve-EstadoDeIntegridad {
     [void]$partes.Add($mTxt)
 
     [void]$partes.Add('semilla DR: ' + (Format-Antiguedad -Momento $semillaMom))
-    $restValido = (-not [string]::IsNullOrWhiteSpace($restMom)) -and ($restMom -ne 'nunca')
-    $rTxt = if ($restValido) { 'ensayo DR: ' + (Format-Antiguedad -Momento $restMom) } else { 'ensayo DR: pendiente' }
+    # UN ENSAYO QUE SALIO MAL NO CUENTA COMO HECHO: se anota (es lo mas util que
+    # puede dar un ensayo) pero el ambar se queda hasta que uno salga bien.
+    $restHecho = (-not [string]::IsNullOrWhiteSpace($restMom)) -and ($restMom -ne 'nunca')
+    $restFallo = $restHecho -and (('' + $Estado['restauracion_estado']) -eq 'Falla')
+    $restValido = $restHecho -and -not $restFallo
+    $rTxt = if ($restValido) { 'ensayo DR: ' + (Format-Antiguedad -Momento $restMom) }
+    elseif ($restFallo) { 'ensayo DR: ' + (Format-Antiguedad -Momento $restMom) + ' (NO SALIO BIEN)' }
+    else { 'ensayo DR: pendiente' }
     [void]$partes.Add($rTxt)
 
     if ($huellasEst -eq 'Falla' -or $muestreoEst -eq 'Falla' -or $semillaEst -eq 'Falla') {
@@ -992,6 +1005,19 @@ function Get-AlertaPriorizada {
             Nivel = 'Advertencia'; Opcion = '1'
             Mensaje = ('{0} volumen(es) renombrado(s): ejecutar respaldo para migrar' -f @($CentinelasVivo.Renombrados).Count)
         })
+    }
+    # UNA COPIA CORTADA PUEDE HABER DEJADO UN ARCHIVO A MEDIAS QUE /XO NO VA A
+    # VOLVER A TOCAR (recuperar.ps1). Se dice aqui porque la proxima corrida
+    # programada no lo arregla sola: lo arregla [1] o [2], que es donde una
+    # persona lo pide (seccion 9: reparar pisa archivos).
+    foreach ($par in @(@{ Tipo = 'nodo'; Opcion = '1'; Que = 'Copia al NAS' }, @{ Tipo = 'disco'; Opcion = '2'; Que = 'Copia fria' })) {
+        $corte = Read-CorteDeCorrida -Tipo $par.Tipo -Estado $Estado
+        if ($corte) {
+            [void]$advertencias.Add([pscustomobject]@{
+                Nivel = 'Advertencia'; Opcion = $par.Opcion
+                Mensaje = ('{0} cortada el {1:dd/MM HH:mm}: falta arreglar lo que quedo a medias' -f $par.Que, $corte.Desde)
+            })
+        }
     }
     $nuevas = @($ModeloTabla | Where-Object { $_.EstadoVivo -eq 'Nueva' }).Count
     if ($nuevas -gt 0) {
@@ -1475,12 +1501,14 @@ function Get-DestinoDelLaboratorio {
 function Get-MenuDelTablero {
     <#
         .SYNOPSIS
-            Menu consolidado en 6 subvistas operativas numeradas ([1]-[6]), en dos
-            columnas equilibradas y lista secuencial para modo compacto.
+            Menu consolidado en 6 opciones numeradas ([1]-[6]), en dos columnas
+            equilibradas y lista secuencial para modo compacto.
         .DESCRIPTION
-            Agrupa simulaciones, ejecuciones y verificaciones dentro de su
-            propio dominio operativo (estilo consola de appliance), con opciones
-            estrictamente numericas en orden y sin sangrias manuales ni huecos.
+            CADA OPCION ES UN OBJETIVO (2026-11-29, vivo.ps1 cuenta el porque y
+            las fuentes). [1] respalda ya: revisa, copia y comprueba sin mas
+            preguntas. [2] y [3] tienen como mucho dos opciones: hacerlo y
+            comprobarlo a fondo. Simular, actualizar o re-detectar dejaron de
+            ser opciones: son pasos que la operacion hace sola.
             Los parametros de proteccion siguen declarados en respaldo.jsonc.
     #>
     [CmdletBinding()]
@@ -1488,19 +1516,19 @@ function Get-MenuDelTablero {
     param()
 
     $items = @(
-        [pscustomobject]@{ Tecla = '1'; Etiqueta = 'Respaldo al nodo SMB';         Grupo = 'OPERACIONES' }
-        [pscustomobject]@{ Tecla = '2'; Etiqueta = 'Copia fria (NAS-COLD-01)';     Grupo = 'OPERACIONES' }
-        [pscustomobject]@{ Tecla = '3'; Etiqueta = 'Laboratorio VM (VMware_LAB)';  Grupo = 'OPERACIONES' }
-        [pscustomobject]@{ Tecla = '4'; Etiqueta = 'Recuperacion (_SEMILLA)';      Grupo = 'SISTEMA' }
-        [pscustomobject]@{ Tecla = '5'; Etiqueta = 'Programacion y servicio';      Grupo = 'SISTEMA' }
-        [pscustomobject]@{ Tecla = '6'; Etiqueta = 'Diagnostico e inventario';     Grupo = 'SISTEMA' }
+        [pscustomobject]@{ Tecla = '1'; Etiqueta = 'Respaldar ahora (nodo SMB)';      Grupo = 'OPERACIONES' }
+        [pscustomobject]@{ Tecla = '2'; Etiqueta = 'Copia fria (NAS-COLD-01)';        Grupo = 'OPERACIONES' }
+        [pscustomobject]@{ Tecla = '3'; Etiqueta = 'Maquinas virtuales (VMware_LAB)'; Grupo = 'OPERACIONES' }
+        [pscustomobject]@{ Tecla = '4'; Etiqueta = 'Recuperacion (_SEMILLA)';         Grupo = 'SISTEMA' }
+        [pscustomobject]@{ Tecla = '5'; Etiqueta = 'Programacion y servicio';         Grupo = 'SISTEMA' }
+        [pscustomobject]@{ Tecla = '6'; Etiqueta = 'Diagnostico e inventario';        Grupo = 'SISTEMA' }
     )
     return [pscustomobject]@{
         Columnas = @('OPERACIONES', 'MANTENIMIENTO Y SISTEMA')
         Filas    = @(
-            , @('[1] Respaldo al nodo SMB',        '[4] Recuperacion (_SEMILLA)')
-            , @('[2] Copia fria (NAS-COLD-01)',    '[5] Programacion y servicio')
-            , @('[3] Laboratorio VM (VMware_LAB)', '[6] Diagnostico e inventario')
+            , @('[1] Respaldar ahora (nodo SMB)',      '[4] Recuperacion (_SEMILLA)')
+            , @('[2] Copia fria (NAS-COLD-01)',        '[5] Programacion y servicio')
+            , @('[3] Maquinas virtuales (VMware_LAB)', '[6] Diagnostico e inventario')
         )
         Items    = $items
         Nota     = '[Enter] Refrescar  [0] Salir  |  Config: 3-Config/respaldo.jsonc'
@@ -1669,83 +1697,10 @@ function Format-TextoAjustado {
     return , $salida.ToArray()
 }
 
-function Show-VeredictoDeSimulacion {
-    <#
-        .SYNOPSIS
-            Lo que la opcion [2] tiene que contestar: si algo frenaria, y con que
-            numero.
-        .DESCRIPTION
-            ESTA ES LA OPCION MAS IMPORTANTE DEL MENU -- mirar antes de saltar --
-            y era la unica que no reportaba ningun veredicto.
-
-            LO QUE SE ENSENA ES LO QUE EL FRENO MIDIO, no lo que dice la
-            configuracion. Un "umbral 5 %" solo repite lo que ya esta escrito en
-            el archivo; lo que dice algo es el porcentaje que DE VERDAD
-            cambiaria: un 0.3 % frente a un umbral del 5 % es tranquilidad
-            medida, y un 4.8 % es un aviso que ningun umbral da por si solo.
-        .PARAMETER Resultado
-            Lo que devuelve respaldo.ps1 en simulacion.
-    #>
-    [CmdletBinding()]
-    [OutputType([void])]
-    param(
-        [Parameter(Mandatory)][AllowNull()] $Resultado
-    )
-
-    if ($null -eq $Resultado) {
-        Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La simulacion no devolvio nada.' `
-            -Accion 'Revisa el registro del dia en LOCALAPPDATA\NasRespaldo\registro.'
-        return
-    }
-
-    if ($Resultado.Abortada) {
-        # RETIRADA LA CAPA 2 (ADR-0085), TODO ABORTO ES UN FALLO. Los que
-        # quedan -centinela, origen inutilizable, deuda- no admiten
-        # autorizacion: no hay nada que ofrecer al que mira salvo el registro.
-        Write-Veredicto -Nivel 'FALLO' -Frase ('' + $Resultado.Motivo) `
-            -Accion 'No se copiaria nada. Mira el registro del dia para saber que capa lo paro.'
-        return
-    }
-
-    # LA PROPIEDAD SE LLAMA Cambios, EN PLURAL: es una por raiz. Se llamaba
-    # Frenos hasta ADR-0085; el defecto que abrio el pendiente 27 fue pedirla
-    # en singular, que no existe, y la prueba que lo vigila sigue en pie.
-    $cambios = @($Resultado.Cambios | Where-Object { $null -ne $_ })
-
-    if ($cambios.Count -eq 0) {
-        Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La simulacion no llego a medir ninguna raiz.' `
-            -Accion 'Comprueba que el nodo responde y vuelve a intentarlo.'
-        return
-    }
-
-    $ordenados = $cambios | Sort-Object { [double]$_.Porcentaje } -Descending
-    $peor      = @($ordenados)[0]
-    $aCopiar   = ($cambios | Measure-Object -Property ACopiar -Sum).Sum
-    # SE SUMA Borraria, NO ABorrar. ABorrar es lo que sobra en el destino;
-    # Borraria es lo que esta clase haria con ello, y con clase A es 0 siempre.
-    # Decir "borraria 6" en un cliente cuyas ocho raices son clase A -que por
-    # definicion no borra- era una alarma inventada en la unica pantalla que
-    # existe para mirar antes de saltar.
-    $aBorrar   = ($cambios | Measure-Object -Property Borraria -Sum).Sum
-    $sobran    = ($cambios | Measure-Object -Property ABorrar  -Sum).Sum
-
-    Write-Linea ''
-    Show-Texto -Objeto ($ordenados | Select-Object Raiz, Clase, Porcentaje, ACopiar, ABorrar, Borraria, TotalOrigen)
-    Write-Linea ''
-    Write-Veredicto -Nivel 'OK' -Frase (
-        '{0} raices miradas. La mas movida es {1} con {2} % de su contenido. Copiaria {3} archivos y borraria {4}.' -f
-            $cambios.Count, (Split-Path $peor.Raiz -Leaf), $peor.Porcentaje, $aCopiar, $aBorrar)
-    if ($sobran -gt $aBorrar) {
-        $p = $script:Paleta
-        Write-Linea ('  {0}{1} sobran en el destino y ahi se quedan: son copias que el origen ya no tiene y que la clase A conserva a proposito. No son una perdida.{2}' -f
-            $p.Tenue, $sobran, $p.Fin)
-    }
-}
-
 function Show-VeredictoDelCotejo {
     <#
         .SYNOPSIS
-            Lo que la opcion [3] tiene que contestar: si lo guardado en el nodo
+            Lo que el cotejo tiene que contestar: si lo guardado en el nodo
             dice lo mismo que el original, y con cuantos archivos leidos.
         .DESCRIPTION
             SE COTEJA CONTRA EL ORIGINAL DE ESTE EQUIPO. Eso era exactamente lo
@@ -1793,7 +1748,7 @@ function Show-VeredictoDelCotejo {
     $coinc = @($Resultado.Coincidencias | Where-Object { $null -ne $_ })
     $huel = @($Resultado.Huellas | Where-Object { $null -ne $_ })
 
-    if ($coinc.Count -eq 0) {
+    if ($coinc.Count -eq 0 -and $huel.Count -eq 0) {
         Write-Veredicto -Nivel 'SIN DATOS' -Frase 'No se llego a cotejar ninguna raiz.' `
             -Accion 'Comprueba que las raices declaradas existen y vuelve a intentarlo.'
         return
@@ -1802,17 +1757,35 @@ function Show-VeredictoDelCotejo {
     # UNA FILA POR RAIZ con las dos preguntas al lado. Select-Object -First 1 y
     # no [0]: bajo StrictMode indexar un arreglo vacio lanza, y una raiz sin
     # huellas es un caso normal cuando la muestra es cero.
-    $filas = @(foreach ($c in $coinc) {
-            $h = $huel | Where-Object { $_.Raiz -eq $c.Raiz } | Select-Object -First 1
-            [pscustomobject]@{
-                Raiz      = (Split-Path $c.Raiz -Leaf)
-                Clase     = $c.Clase
-                Faltan    = $c.Faltan
-                Sobran    = $c.Sobran
-                Leidos    = $(if ($h) { $h.Comprobados } else { 0 })
-                Distintos = $(if ($h) { @($h.Diferencias).Count } else { 0 })
-            }
-        })
+    #
+    # SIN ESTRUCTURA, SOLO HUELLAS: es el cotejo que [1] hace justo despues de
+    # copiar (verificar.ps1 -SoloHuellas), donde repetir robocopy /L sobre las
+    # ocho raices no diria nada nuevo. Las filas salen entonces de las huellas.
+    if ($coinc.Count -gt 0) {
+        $filas = @(foreach ($c in $coinc) {
+                $h = $huel | Where-Object { $_.Raiz -eq $c.Raiz } | Select-Object -First 1
+                [pscustomobject]@{
+                    Raiz      = (Split-Path $c.Raiz -Leaf)
+                    Clase     = $c.Clase
+                    Faltan    = $c.Faltan
+                    Sobran    = $c.Sobran
+                    Leidos    = $(if ($h) { $h.Comprobados } else { 0 })
+                    Distintos = $(if ($h) { @($h.Diferencias).Count } else { 0 })
+                }
+            })
+    }
+    else {
+        $filas = @(foreach ($h in $huel) {
+                [pscustomobject]@{
+                    Raiz      = (Split-Path $h.Raiz -Leaf)
+                    Clase     = ''
+                    Faltan    = 0
+                    Sobran    = 0
+                    Leidos    = $h.Comprobados
+                    Distintos = @($h.Diferencias).Count
+                }
+            })
+    }
 
     Write-Linea ''
     Show-Texto -Objeto $filas
@@ -1826,14 +1799,22 @@ function Show-VeredictoDelCotejo {
     if ($distintos -gt 0) {
         Write-Veredicto -Nivel 'FALLO' -Frase (
             '{0} de los {1} archivos leidos NO coinciden con su original. Lo guardado en el nodo no es lo que se creia tener.' -f $distintos, $leidos) `
-            -Accion 'Ejecuta [1] -> [2] (Respaldo al nodo SMB) y vuelve a cotejar. Si repite, el problema no es la copia sino el origen o el disco del nodo.'
+            -Accion 'Vuelve a pulsar [1]: copia y comprueba otra vez. Si repite, el problema no es la copia sino el origen o el disco del nodo.'
         return
     }
 
     if ($faltan -gt 0 -or $sobran -gt 0) {
         Write-Veredicto -Nivel 'ATENCION' -Frase (
             'El contenido coincide en los {0} archivos leidos, pero la estructura no: faltan {1} en el nodo y sobran {2}.' -f $leidos, $faltan, $sobran) `
-            -Accion 'Es lo esperable si hubo cambios desde la ultima corrida. Ejecuta [1] -> [2] para ponerlos al dia.'
+            -Accion 'Es lo esperable si hubo cambios desde la ultima corrida. [1] los pone al dia.'
+        return
+    }
+
+    # LEER CERO NO ES COMPROBAR (Test-CotejoLimpio): sin un solo archivo leido,
+    # "0 diferencias" es cierto por definicion y no dice nada.
+    if ($leidos -eq 0) {
+        Write-Veredicto -Nivel 'SIN DATOS' -Frase 'No se llego a releer ningun archivo: no se puede decir si lo guardado coincide.' `
+            -Accion 'Comprueba que el NAS responde y vuelve a pulsar [1].'
         return
     }
 
@@ -1848,7 +1829,7 @@ function Show-VeredictoDelCotejo {
 function Show-VeredictoDelAutomatismo {
     <#
         .SYNOPSIS
-            Lo que la opcion [6] tiene que contestar: si el automatismo esta vivo
+            Lo que [5] tiene que contestar: si el automatismo esta vivo
             y si algo le ha metido mano al motor.
         .DESCRIPTION
             DOS DEFECTOS QUE ESTA FUNCION CORRIGE, y los dos se vieron pulsando
@@ -1940,129 +1921,115 @@ function Show-VeredictoDelAutomatismo {
 function Show-RevisionDelDisco {
     <#
         .SYNOPSIS
-            Ensena lo que la verificacion encontro en el disco frio.
+            Ensena lo que la revision a fondo encontro en el disco frio.
         .DESCRIPTION
-            NO REPARA. Ensena y dice como se repara, porque reparar pisa
-            archivos y ese gesto es de una persona (seccion 10.1: el menu lanza
-            acciones, no relaja protecciones).
+            NO REPARA AQUI. Ensena, y si hay algo roto la pantalla de [2] -> [2]
+            ofrece reescribirlo con su original justo debajo: pisa archivos, y
+            eso lo decide una persona (seccion 9). Nunca borra nada.
+
+            UN INDICIO NO ES UN ARCHIVO ROTO. Get-ArchivosEnVuelo selecciona por
+            fecha y tamano; la huella (Test-HuellaEnVuelo) dice si el contenido
+            es otro. Si coincide, solo le falto la fecha y no hay nada que hacer.
         .PARAMETER Revision
-            Lo que devuelve Test-DiscoFrioEnVuelo.
+            Lo que devuelve Test-DiscoFrioEnVuelo, o $null si no se pudo mirar.
+        .PARAMETER Rotos
+            Lo que la huella dio por distinto. Sin el, todo indicio cuenta.
     #>
     [CmdletBinding()]
     [OutputType([void])]
     param(
-        [Parameter(Mandatory)][AllowNull()][psobject] $Revision
+        [Parameter(Mandatory)][AllowNull()][psobject] $Revision,
+        [AllowNull()][psobject[]] $Rotos = $null
     )
 
     if (-not $Revision) {
         Write-Veredicto -Nivel 'SIN DATOS' -Frase 'El disco frio no esta conectado: no se reviso nada.' `
-            -Accion 'Conecta el disco frio USB y pulsa [1] para reintentar.'
+            -Accion 'Conectalo y vuelve a [2] -> [2].'
         return
     }
 
     $revisadas = @($Revision.Revisadas).Count
     $saltadas = @($Revision.Saltadas)
-    $rotos = @($Revision.EnVuelo)
+    $indicios = @($Revision.EnVuelo)
+    # @() FUERA DEL if: una lista vacia que sale de un if llega como $null, y
+    # bajo StrictMode su .Count lanza.
+    $malos = @(if ($null -ne $Rotos) { $Rotos } else { $indicios })
 
     Write-Linea ('   Raices revisadas: {0}' -f $revisadas)
     foreach ($s in $saltadas) {
         Write-Warning ('NO REVISADO ({0}): {1}' -f $s.Lado, $s.Motivo)
     }
 
-    if ($rotos.Count -eq 0 -and $saltadas.Count -eq 0) {
-        Write-Veredicto -Nivel 'OK' -Frase ('{0} raices revisadas en el disco frio: 0 archivos con indicios de copia interrumpida.' -f $revisadas)
+    if ($malos.Count -eq 0 -and $saltadas.Count -eq 0) {
+        $extra = ''
+        if ($indicios.Count -gt 0) { $extra = ' ({0} solo tenian la fecha cambiada: el contenido es el mismo)' -f $indicios.Count }
+        Write-Veredicto -Nivel 'OK' -Frase ('{0} raices revisadas en el disco frio: 0 archivos rotos{1}.' -f $revisadas, $extra)
         return
     }
-    if ($rotos.Count -eq 0) {
-        Write-Veredicto -Nivel 'ATENCION' -Frase ('{0} raices revisadas sin indicios de archivos a medias, pero {1} no se pudieron mirar.' -f $revisadas, $saltadas.Count) `
-            -Accion 'No equivale a "limpio": revisa los avisos de arriba (por ejemplo si el nodo no respondio) y repite [2] -> [3].'
+    if ($malos.Count -eq 0) {
+        Write-Veredicto -Nivel 'ATENCION' -Frase ('{0} raices revisadas sin archivos rotos, pero {1} no se pudieron mirar.' -f $revisadas, $saltadas.Count) `
+            -Accion 'No equivale a "limpio": mira los avisos de arriba (por ejemplo si el NAS no respondio) y repite [2] -> [2].'
         return
     }
 
     Write-Linea ''
-    Show-Texto -Objeto ($rotos | Select-Object Motivo, TamanoOrigen, TamanoDestino, Relativa)
+    Show-Texto -Objeto ($malos | Select-Object -First 25 Relativa, Motivo)
     Write-Linea ''
-    Write-Veredicto -Nivel 'FALLO' -Frase ('{0} archivo(s) con indicios de copia interrumpida en el disco frio ({1} raices revisadas).' -f $rotos.Count, $revisadas) `
-        -Accion 'Carga 2-Nucleo/comun.ps1 y comprueba con Test-HuellaEnVuelo. Repair-ArchivosEnVuelo sobrescribe solo la lista indicada y nunca borra.'
+    Write-Veredicto -Nivel 'FALLO' -Frase ('{0} archivo(s) rotos en el disco frio ({1} raices revisadas).' -f $malos.Count, $revisadas) `
+        -Accion 'Se reescriben con su original desde aqui mismo (opcion de abajo). Nunca se borra nada.'
 }
 
-function Show-PruebaDeRestauracion {
+function Show-EstadoDeSemilla {
     <#
         .SYNOPSIS
-            Comprueba que la semilla existe, se lee y sabe cuando se probo.
-
+            Lo que se sabe de la semilla y del ensayo de restauracion.
         .DESCRIPTION
-            LO QUE ESTO ES Y LO QUE NO ES, dicho aqui para que nadie confunda
-            una cosa con la otra. Esto comprueba que la semilla ESTA y SE LEE.
-            El criterio 11 de la seccion 15 pide otra cosa -restaurar en una
-            maquina virtual limpia y CRONOMETRARLO- y aprovisionar maquinas esta
-            fuera de alcance (seccion 16), asi que esa prueba la lanza una
-            persona y esta pantalla solo dice cuanto hace que no se hace.
-
-            La linea de "ultima prueba real" esta para incomodar cuando envejezca
-            (seccion 9). Si no hay ninguna, lo dice a gritos: una semilla que
-            nadie ha restaurado nunca es una promesa, no un respaldo.
-        .PARAMETER Configuracion
-            El objeto de configuracion completo.
+            LO QUE ESTO ES Y LO QUE NO ES. La comprobacion (Test-SemillaEnNodo)
+            dice que la semilla ESTA y SE LEE. El criterio 11 -restaurar de
+            verdad en una maquina limpia, cronometrado- lo hace una persona y se
+            anota en [4] -> [2]. Una semilla que nadie ha restaurado nunca es
+            una promesa, no un respaldo: por eso sin ensayo sale en ambar.
+        .PARAMETER Comprobacion
+            Lo que devuelve Test-SemillaEnNodo.
+        .PARAMETER Estado
+            ESTADO.txt ya leido, para la fecha del ultimo ensayo.
     #>
     [CmdletBinding()]
     [OutputType([void])]
     param(
-        [Parameter(Mandatory)][psobject] $Configuracion
+        [Parameter(Mandatory)][AllowNull()][psobject] $Comprobacion,
+        [Parameter(Mandatory)][AllowEmptyCollection()][hashtable] $Estado
     )
 
-    $unc = $Configuracion.destinos.nodo.unc.TrimEnd('\')
-    $raizSemilla = '{0}\{1}\{2}\_SEMILLA' -f $unc, $Configuracion.destinos.nodo.raiz, $Configuracion.destinos.nodo.prefijoEquipo
-
-    Write-Linea ('   Semilla en: {0}' -f $raizSemilla)
-    if (-not (Test-Path -LiteralPath $raizSemilla -PathType Container)) {
-        Write-EstadoDeComprobacion -Tipo 'semilla' -Correcto $false `
-            -Detalle 'la semilla no esta en el nodo' -Confirm:$false
-        Write-Veredicto -Nivel 'FALLO' -Frase 'La semilla no esta en el nodo (_SEMILLA no encontrada).' `
-            -Accion 'Regenerala ahora con [4] -> [2] del tablero.'
+    if (-not $Comprobacion) {
+        Write-Veredicto -Nivel 'SIN DATOS' -Frase 'No se llego a comprobar la semilla.' -Accion 'Repite [4] -> [1].'
+        return
+    }
+    Write-Linea ('   Semilla en: {0}' -f $Comprobacion.Raiz)
+    if (-not $Comprobacion.Existe) {
+        Write-Veredicto -Nivel 'FALLO' -Frase 'La semilla no esta en el NAS (_SEMILLA no encontrada).' `
+            -Accion '[4] -> [1] la vuelve a crear.'
+        return
+    }
+    Write-Linea ''
+    Show-Texto -Objeto (@($Comprobacion.Archivos) | Select-Object Nombre, Bytes, Fecha) -Vacio 'La carpeta de la semilla esta VACIA.'
+    Write-Linea ''
+    if (-not $Comprobacion.Correcto) {
+        Write-Veredicto -Nivel 'FALLO' -Frase ('La semilla esta incompleta ({0} archivo(s), falta o esta vacio RESTAURAR.ps1).' -f @($Comprobacion.Archivos).Count) `
+            -Accion '[4] -> [1] la regenera.'
         return
     }
 
-    $semillaOk = $false
-    $lineasGuion = 0
-    $archivos = @(Get-ChildItem -LiteralPath $raizSemilla -File -Force -ErrorAction SilentlyContinue)
-    Write-Linea ''
-    Show-Texto -Objeto ($archivos | Select-Object Name, Length, LastWriteTime) -Vacio 'La carpeta de la semilla esta VACIA.'
-    Write-Linea ''
-
-    $guion = Join-Path $raizSemilla 'RESTAURAR.ps1'
-    if (Test-Path -LiteralPath $guion -PathType Leaf) {
-        # SE LEE DE VERDAD, no se comprueba solo que exista: un archivo de cero
-        # bytes existe igual de bien que uno bueno.
-        $texto = Get-Content -LiteralPath $guion -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-        if (-not [string]::IsNullOrWhiteSpace($texto)) {
-            $lineasGuion = @($texto -split "`n").Count
-            $semillaOk = $true
-        }
-    }
-
-    # SE GUARDA, no solo se imprime. Sin esto la comprobacion moria al cerrar la
-    # ventana y el tablero no podia decir cuando fue la ultima vez.
-    Write-EstadoDeComprobacion -Tipo 'semilla' -Correcto $semillaOk `
-        -Detalle $(if ($semillaOk) { '{0} archivos, RESTAURAR.ps1 se lee' -f $archivos.Count }
-            else { 'la semilla no esta completa' }) -Confirm:$false
-
-    if (-not $semillaOk) {
-        Write-Veredicto -Nivel 'FALLO' -Frase ('La semilla en el nodo esta incompleta ({0} archivo(s), falta o esta vacio RESTAURAR.ps1).' -f $archivos.Count) `
-            -Accion 'Regenerala con [4] -> [2] del tablero.'
+    $ensayo = '' + $Estado['restauracion_momento']
+    if (-not $ensayo) { $ensayo = '' + $Estado['restauracion_probada'] }
+    if ($ensayo -and ('' + $Estado['restauracion_estado']) -ne 'Falla') {
+        Write-Veredicto -Nivel 'OK' -Frase ('Semilla legible en el NAS: {0} archivos, RESTAURAR.ps1 con {1} lineas. Ultimo ensayo de restauracion: {2}.' -f
+            @($Comprobacion.Archivos).Count, $Comprobacion.LineasGuion, (Format-Antiguedad -Momento $ensayo))
         return
     }
-
-    $estado = Read-EstadoRespaldo
-    if ($estado.ContainsKey('restauracion_probada') -and $estado['restauracion_probada']) {
-        Write-Veredicto -Nivel 'OK' -Frase ('Semilla legible en el nodo: {0} archivos, RESTAURAR.ps1 con {1} lineas. Ultima restauracion real probada: {2}.' -f
-            $archivos.Count, $lineasGuion, $estado['restauracion_probada'])
-    }
-    else {
-        Write-Veredicto -Nivel 'ATENCION' -Frase ('Semilla legible en el nodo ({0} archivos, RESTAURAR.ps1 con {1} lineas), pero NUNCA se ha probado una restauracion real en maquina limpia.' -f
-            $archivos.Count, $lineasGuion) `
-            -Accion 'Criterio 11 abierto: prueba RESTAURAR.ps1 en una VM limpia y anota la fecha (aprovisionar maquinas queda fuera de alcance, seccion 16).'
-    }
+    Write-Veredicto -Nivel 'ATENCION' -Frase ('Semilla legible en el NAS ({0} archivos, RESTAURAR.ps1 con {1} lineas), pero falta un ensayo de restauracion que haya salido bien.' -f
+        @($Comprobacion.Archivos).Count, $Comprobacion.LineasGuion) `
+        -Accion 'Pruebala en una VM limpia y anotalo en [4] -> [2] (criterio 11).'
 }
 
 function Show-HorarioActual {
@@ -2517,7 +2484,7 @@ function Show-Laboratorio {
     }
     if (-not $Vista.NodoLeido) { Write-Warning 'El nodo no respondio: la columna EN EL NODO sale con ?.' }
     if ($Vista.LecturaEnCurso) {
-        Write-Linea ('   Hay una lectura completa en la Pi lanzada {0}: pulsa [7] para ver como va.' -f $Vista.LecturaEnCurso)
+        Write-Linea ('   Hay una lectura en la Pi lanzada {0}: [2] la ensena en vivo.' -f $Vista.LecturaEnCurso)
     }
 
     $noAlDia = @($filas | Where-Object { $_.Desde -notlike 'al dia*' })
@@ -2526,12 +2493,12 @@ function Show-Laboratorio {
         Write-Veredicto -Nivel 'OK' -Frase ('Las {0} carpetas del laboratorio estan al dia en el nodo.' -f $filas.Count)
         return
     }
-    $accion = 'Apaga las VMs y pulsa [5] (Sincronizar al nodo): solo viaja lo que cambio. [3] dice cuanto antes de escribir nada.'
+    $accion = 'Apaga las VMs y pulsa [1] (Guardar en el NAS): solo viaja lo que cambio.'
     if ($Vista.Manifiestos -eq 0) {
-        $accion = 'Antes del primer guardado pulsa [7] (Lectura en Pi): la Pi lee el nodo y anota que tiene (horas; puedes usar las VMs).'
+        $accion = 'Antes del primer guardado la Pi tiene que leer el NAS y anotar que tiene (horas; puedes usar las VMs): [1] lo ofrece.'
     }
     elseif (@($noAlDia | Where-Object { $_.Desde -like 'pendiente*' }).Count -gt 0) {
-        $accion = 'Las pendientes necesitan [7] (Lectura en Pi) antes de [5]: el nodo ya no es lo que anotamos.'
+        $accion = 'Las pendientes hay que leerlas antes en la Pi: el NAS ya no es lo que se anoto. [1] lo ofrece.'
     }
     if ($abiertas.Count -gt 0) { $accion += (' Ahora mismo hay abiertas: {0}.' -f ($abiertas -join ', ')) }
     Write-Veredicto -Nivel 'ATENCION' -Frase ('{0} de {1} carpetas del laboratorio no estan al dia en el nodo.' -f $noAlDia.Count, $filas.Count) -Accion $accion
@@ -2575,7 +2542,7 @@ function Show-GuardadoDelLaboratorio {
     }
     else {
         Write-Veredicto -Nivel 'FALLO' -Frase ('Guardado incompleto ({0} enviados). Lo que esta en rojo o ambar no quedo en destino.' -f $total) `
-            -Accion 'Si hay pendientes de lectura, ejecuta [7] (Lectura en Pi) y vuelve a [5]. El detalle, en el registro de hoy.'
+            -Accion 'Si hay VMs pendientes de leer en la Pi, [3] -> [1] lo ofrece antes de volver a guardar. El detalle, en el registro de hoy.'
     }
 }
 
@@ -2595,75 +2562,13 @@ function Show-LecturaDelLaboratorio {
     if (-not $Resultado) { Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La lectura no devolvio nada.'; return }
     switch ('' + $Resultado.Estado) {
         'Lanzada'  { Write-Veredicto -Nivel 'OK' -Frase $Resultado.Detalle }
-        'EnCurso'  { Write-Veredicto -Nivel 'ATENCION' -Frase ('Todavia en curso: {0}.' -f $Resultado.Detalle) -Accion 'Vuelve a entrar en [3] -> [7] mas tarde para recogerla. Mientras, el guardado al nodo espera.' }
+        'EnCurso'  { Write-Veredicto -Nivel 'ATENCION' -Frase ('Todavia en curso: {0}.' -f $Resultado.Detalle) -Accion 'Se sigue en vivo en [3] -> [2] y se recoge sola al terminar. Mientras, el guardado al NAS espera.' }
         'Recogida' {
             $malos = @($Resultado.Archivos | Where-Object { -not $_.Correcto }).Count
             if ($malos -eq 0) { Write-Veredicto -Nivel 'OK' -Frase ('Lectura recogida: {0}. El guardado diferencial ya sabe que tiene el nodo.' -f $Resultado.Detalle) }
-            else { Write-Veredicto -Nivel 'ATENCION' -Frase ('Lectura recogida con errores: {0}.' -f $Resultado.Detalle) -Accion 'El detalle esta en el registro de hoy. Esas VMs siguen pendientes: vuelve a lanzar la lectura en [3] -> [7].' }
+            else { Write-Veredicto -Nivel 'ATENCION' -Frase ('Lectura recogida con errores: {0}.' -f $Resultado.Detalle) -Accion 'El detalle esta en el registro de hoy. Esas VMs siguen pendientes: [3] -> [2] vuelve a lanzar la lectura.' }
         }
         default    { Write-Veredicto -Nivel 'SIN DATOS' -Frase ('' + $Resultado.Detalle) }
-    }
-}
-
-function Test-HayCorridaEnCurso {
-    <#
-        .SYNOPSIS
-            Dice si ya hay alguien escribiendo, para no lanzar un segundo motor.
-
-        .DESCRIPTION
-            LA PUERTA QUE FALTABA EN EL UNICO SITIO QUE PODIA ABRIRLA.
-
-            El Programador de tareas impide dos corridas automaticas a la vez
-            -MultipleInstances IgnoreNew-, asi que se daba por hecho que dos
-            motores no podian coincidir. Falso: NADA impedia pulsar [1] mientras
-            una corrida programada estaba copiando. Las ventanas son tres al dia
-            a minuto sorteado y una corrida dura ~107 s, de modo que el solape no
-            hay que buscarlo: llega solo.
-
-            LO QUE COSTABA, MEDIDO. Dos procesos anexando al mismo registro del
-            dia perdian entre el 62 % y el 100 % de sus lineas por violacion de
-            uso compartido -- y como Write-RegistroRespaldo corre con
-            ErrorActionPreference 'Stop', esa violacion LANZABA y mataba la
-            corrida a mitad. Ademas el segundo motor pisaba EN_CURSO.lock del
-            primero, el que acabara antes borraba la marca del otro, y los dos
-            robocopy trabajaban sobre el mismo par origen -> destino.
-
-            El registro ya no se rompe -- Write-LineaDeRegistro comparte el
-            archivo y se rinde en silencio -- pero eso arregla el sintoma. Dos
-            motores copiando a la vez al mismo sitio sigue sin tener ningun
-            sentido, y esta es la unica puerta por la que entra el segundo.
-
-            ES LA MISMA COMPROBACION QUE YA HACIA verificar.ps1, movida a donde
-            hacia mas falta. Alli se usa para NO PISAR una marca ajena; aqui para
-            no arrancar. Cotejar mientras se copia es legitimo -- solo lee --, y
-            por eso la opcion [3] no pasa por esta puerta.
-
-            UNA MARCA VIEJA NO CIERRA NADA. Si el proceso que la puso ya no
-            existe, lo que hay no es una corrida en curso sino un cadaver, y
-            negarse a copiar por un cadaver dejaria el respaldo bloqueado hasta
-            que alguien borrase un archivo a mano.
-        .PARAMETER Configuracion
-            El objeto de configuracion, para dar con la carpeta de estado.
-    #>
-    [CmdletBinding()]
-    [OutputType([psobject])]
-    param(
-        [Parameter(Mandatory)][psobject] $Configuracion
-    )
-
-    $marca = Get-MarcaDeCorrida -Carpeta (Get-CarpetaDeEstado -Configuracion $Configuracion)
-    if (-not ($marca.Existe -and -not $marca.Vieja)) {
-        return [pscustomobject]@{ EnCurso = $false; Detalle = '' }
-    }
-    $que = switch ('' + $marca.Tipo) {
-        'disco'        { 'una copia al disco frio' }
-        'verificacion' { 'un cotejo contra el nodo' }
-        default        { 'una corrida al nodo' }
-    }
-    return [pscustomobject]@{
-        EnCurso = $true
-        Detalle = ('Ya hay {0} en marcha (pid {1}, desde hace {2} min). No se lanza una segunda: espera a que termine.' -f
-            $que, $marca.Pid, $marca.Minutos)
     }
 }
 
@@ -2754,13 +2659,14 @@ function Clear-PantallaInteractiva {
 function Get-MetaDeOpcion {
     <#
         .SYNOPSIS
-            Metadatos de navegacion de cada opcion del menu (titulo, refresco, vista propia).
+            Metadatos de navegacion de cada opcion del menu (titulo y vista propia).
         .DESCRIPTION
-            Incluye las 6 subvistas principales numeradas [1]-[6] del tablero
-            consolidado, las operaciones atomicas invocadas por las subvistas y
-            alias CLI heredados fuera del menu interactivo.
+            Solo las seis del menu. Las operaciones sueltas que se podian pedir
+            con -Opcion (NODOCOPIAR, LABGUARDAR, H, L, T...) se retiraron el
+            2026-11-29: cada opcion es ahora un objetivo con sus pasos dentro
+            (vivo.ps1), y las seis gobiernan su propia pantalla.
         .PARAMETER Opcion
-            Digito [1]-[6] o identificador de operacion en mayusculas. Devuelve $null si no existe.
+            Digito [1]-[6]. Devuelve $null si no existe.
     #>
     [CmdletBinding()]
     [OutputType([psobject])]
@@ -2769,44 +2675,20 @@ function Get-MetaDeOpcion {
     )
 
     $tabla = @{
-        # --- Menu principal consolidado [1]-[6] ------------------------------
-        '1' = @{ Titulo = '[1] RESPALDO AL NODO SMB';              Refrescable = $false; PropiaVista = $true  }
-        '2' = @{ Titulo = '[2] COPIA FRIA FUERA DE LINEA';         Refrescable = $false; PropiaVista = $true  }
-        '3' = @{ Titulo = '[3] LABORATORIO DE MAQUINAS VIRTUALES'; Refrescable = $false; PropiaVista = $true  }
-        '4' = @{ Titulo = '[4] RECUPERACION ANTE DESASTRES';       Refrescable = $false; PropiaVista = $true  }
-        '5' = @{ Titulo = '[5] PROGRAMACION Y SERVICIO';           Refrescable = $false; PropiaVista = $true  }
-        '6' = @{ Titulo = '[6] DIAGNOSTICO E INVENTARIO';          Refrescable = $false; PropiaVista = $true  }
-        # --- Operaciones atomicas invocadas por subvistas y CLI --------------
-        'NODOCOPIAR'       = @{ Titulo = 'COPIA AL NODO SMB';                 Refrescable = $false; PropiaVista = $false }
-        'NODOSIMULAR'      = @{ Titulo = 'VISTA PREVIA AL NODO SMB';          Refrescable = $true;  PropiaVista = $false }
-        'NODOVERIFICAR'    = @{ Titulo = 'VERIFICACION DEL NODO SMB';         Refrescable = $true;  PropiaVista = $false }
-        'ESTADOCOMPLETO'   = @{ Titulo = 'ESTADO COMPLETO';                   Refrescable = $true;  PropiaVista = $false }
-        'SEMILLAREGENERAR' = @{ Titulo = 'SEMILLA DE ARRANQUE';               Refrescable = $false; PropiaVista = $false }
-        'SERVICIOVER'      = @{ Titulo = 'ESTADO DEL SERVICIO';               Refrescable = $true;  PropiaVista = $false }
-        'DISCOCOPIAR'      = @{ Titulo = 'COPIA AL DISCO FRIO';               Refrescable = $false; PropiaVista = $false }
-        'DISCOSIMULAR'     = @{ Titulo = 'VISTA PREVIA AL DISCO FRIO';        Refrescable = $true;  PropiaVista = $false }
-        'DISCOAUDITAR'     = @{ Titulo = 'AUDITORIA DEL DISCO FRIO';          Refrescable = $true;  PropiaVista = $false }
-        'SEMILLAPROBAR'    = @{ Titulo = 'ENSAYO DE RESTAURACION';            Refrescable = $true;  PropiaVista = $false }
-        'HUERFANOSVER'     = @{ Titulo = 'CARPETAS SIN CLASIFICAR';           Refrescable = $true;  PropiaVista = $false }
-        'LABVER'           = @{ Titulo = 'VER EL LABORATORIO';                Refrescable = $true;  PropiaVista = $false }
-        'LABSIMULAR'       = @{ Titulo = 'VISTA PREVIA DEL LABORATORIO';      Refrescable = $true;  PropiaVista = $false }
-        'LABGUARDAR'       = @{ Titulo = 'GUARDAR LABORATORIO AL NODO';       Refrescable = $false; PropiaVista = $false }
-        'LABLEERPI'        = @{ Titulo = 'LECTURA DEL LABORATORIO EN LA PI';  Refrescable = $false; PropiaVista = $true  }
-        # --- Alias CLI heredados (solo uso directo via -Opcion) --------------
-        'H' = @{ Titulo = 'CARPETAS SIN CLASIFICAR';           Refrescable = $true;  PropiaVista = $false }
-        'L' = @{ Titulo = 'VER EL LABORATORIO';                Refrescable = $true;  PropiaVista = $false }
-        'V' = @{ Titulo = 'VISTA PREVIA DEL LABORATORIO';      Refrescable = $true;  PropiaVista = $false }
-        'G' = @{ Titulo = 'GUARDAR LABORATORIO AL NODO';       Refrescable = $false; PropiaVista = $false }
-        'T' = @{ Titulo = 'LECTURA DEL LABORATORIO EN LA PI';  Refrescable = $false; PropiaVista = $true  }
+        '1' = '[1] RESPALDO AL NODO SMB'
+        '2' = '[2] COPIA FRIA FUERA DE LINEA'
+        '3' = '[3] MAQUINAS VIRTUALES'
+        '4' = '[4] RECUPERACION ANTE DESASTRES'
+        '5' = '[5] PROGRAMACION Y SERVICIO'
+        '6' = '[6] DIAGNOSTICO E INVENTARIO'
     }
     $clave = ('' + $Opcion).Trim().ToUpperInvariant()
     if (-not $tabla.ContainsKey($clave)) { return $null }
-    $m = $tabla[$clave]
     return [pscustomobject]@{
         Opcion      = $clave
-        Titulo      = $m.Titulo
-        Refrescable = [bool]$m.Refrescable
-        PropiaVista = [bool]$m.PropiaVista
+        Titulo      = $tabla[$clave]
+        Refrescable = $false
+        PropiaVista = $true
     }
 }
 
@@ -2921,33 +2803,6 @@ function Wait-CierreDeVista {
     return 'Volver'
 }
 
-function Show-DiscoFrioNoConectado {
-    <#
-        .SYNOPSIS
-            Explica limpiamente cuando el disco frio no esta conectado y habilita [1] reintentar.
-        .PARAMETER Configuracion
-            El objeto de configuracion completo.
-    #>
-    [CmdletBinding()]
-    [OutputType([void])]
-    param(
-        [Parameter(Mandatory)][psobject] $Configuracion
-    )
-
-    $ficha = $Configuracion.destinos.discoFrio
-    $etiquetaDisco = 'disco frio'
-    if ($ficha.PSObject.Properties.Name -contains 'etiqueta' -and -not [string]::IsNullOrWhiteSpace('' + $ficha.etiqueta)) {
-        $etiquetaDisco = '' + $ficha.etiqueta
-    }
-    $script:Ctx.PermitirReintentoEnVista = $true
-    $script:Ctx.EtiquetaReintentoEnVista = 'reintentar tras conectar'
-    Write-Linea ' '
-    Write-Veredicto -Nivel 'ATENCION' -Frase (
-        'El disco frio ({0}, firma {1}, centinela {2}) no esta conectado o no paso la verificacion. No se toco nada.' -f
-        $etiquetaDisco, $ficha.firma, $ficha.centinela) `
-        -Accion ('Conecta la unidad USB {0} y pulsa [1] para reintentar aqui mismo, o [0 / Enter] para volver al tablero.' -f $etiquetaDisco)
-}
-
 function Format-EstimacionDeDuracion {
     <#
         .SYNOPSIS
@@ -2988,7 +2843,7 @@ function Write-TarjetaDeLecturaPi {
         Write-Linea ('   {0}Estado Pi  {1}  {2}sin conexion ssh{1}' -f $p.Etiqueta, $p.Fin, $p.Ambar)
         Write-Linea ' '
         Write-Veredicto -Nivel 'ATENCION' -Frase $EstadoLectura.Detalle `
-            -Accion 'Comprueba que la Pi responde por ssh y pulsa [2] para refrescar.'
+            -Accion 'Comprueba que la Pi responde por ssh; se vuelve a mirar sola cada 10 s.'
         return
     }
 
@@ -3018,276 +2873,7 @@ function Write-TarjetaDeLecturaPi {
     if (-not $EstadoLectura.ProcesoVivo) {
         Write-Linea ' '
         Write-Veredicto -Nivel 'FALLO' -Frase $EstadoLectura.Detalle `
-            -Accion 'Si la Pi se reinicio o se corto, pulsa [3] para cancelar y limpiar esta lectura y vuelve a lanzarla.'
-    }
-}
-
-function Invoke-VistaLecturaPi {
-    <#
-        .SYNOPSIS
-            Subvista interactiva dedicada para [3] > [7]: plan, pendientes vs completo,
-            seguimiento en vivo con recogida automatica y cancelacion controlada.
-        .PARAMETER Configuracion
-            El objeto de configuracion vigente.
-        .PARAMETER RutaConfiguracion
-            La ruta, si se paso una; vacia para la de 3-Config.
-    #>
-    [CmdletBinding()]
-    [OutputType([void])]
-    param(
-        [Parameter(Mandatory)][psobject] $Configuracion,
-        [AllowEmptyString()][string] $RutaConfiguracion = ''
-    )
-
-    $comunes = @{}
-    if ($RutaConfiguracion) { $comunes['RutaConfiguracion'] = $RutaConfiguracion }
-    $p = $script:Paleta
-    $u = $script:Capacidades.Unicode
-    $carpetaEstado = Get-CarpetaDeEstado -Configuracion $Configuracion
-    $seguirT = $true
-
-    while ($seguirT) {
-        Clear-PantallaInteractiva
-        Write-CabeceraDeVista -Titulo '[3] > [7] LECTURA DEL LABORATORIO EN LA PI'
-
-        $lecturaActiva = Read-LecturaDelLaboratorio -Carpeta $carpetaEstado
-
-        if (-not $lecturaActiva) {
-            Write-Anuncio -Que 'Leer discos virtuales del laboratorio en la Pi' `
-                -Detalle 'La Pi relee el disco del nodo para crear o cotejar manifiestos. Puedes seguir usando tus VMs.'
-            Write-Linea ' '
-            Write-Linea ('   {0}Analizando que discos del nodo necesitan lectura...{1}' -f $p.Tenue, $p.Fin)
-
-            $plan = & "$nucleo\laboratorio.ps1" @comunes -Accion PlanLectura
-            Clear-PantallaInteractiva
-            Write-CabeceraDeVista -Titulo '[3] > [7] LECTURA DEL LABORATORIO EN LA PI'
-            Write-Anuncio -Que 'Leer discos virtuales del laboratorio en la Pi' `
-                -Detalle 'La Pi relee el disco del nodo para crear o cotejar manifiestos. Puedes seguir usando tus VMs.'
-            Write-Linea ' '
-
-            if (-not $plan -or -not $plan.TieneLaboratorio) {
-                Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La configuracion no declara el bloque laboratorio.'
-                if ((Wait-CierreDeVista -Refrescable) -ne 'Refrescar') { $seguirT = $false }
-                continue
-            }
-            if (-not $plan.NodoVivo) {
-                Write-Veredicto -Nivel 'SIN DATOS' -Frase 'El nodo no responde por red: no se puede consultar el laboratorio.' `
-                    -Accion 'Comprueba que el NAS esta encendido y pulsa [1] para reintentar.'
-                if ((Wait-CierreDeVista -Refrescable -EtiquetaRefrescar 'reintentar') -ne 'Refrescar') { $seguirT = $false }
-                continue
-            }
-            if ($plan.TotalArchivos -eq 0) {
-                Write-Veredicto -Nivel 'SIN DATOS' -Frase 'En el nodo no hay discos virtuales grandes que leer.'
-                if ((Wait-CierreDeVista -Refrescable) -ne 'Refrescar') { $seguirT = $false }
-                continue
-            }
-
-            $bytesTotalTxt = Format-BytesDelLaboratorio -Bytes $plan.TotalBytes
-            $durTotalTxt = Format-EstimacionDeDuracion -Minutos $plan.TotalMinutos
-            Write-Linea ('   {0}Laboratorio completo {1}  {2} archivo(s), {3}  (~{4} en la Pi)' -f
-                $p.Etiqueta, $p.Fin, $plan.TotalArchivos, $bytesTotalTxt, $durTotalTxt)
-
-            if ($plan.PendientesArchivos -gt 0) {
-                $bytesPendTxt = Format-BytesDelLaboratorio -Bytes $plan.PendientesBytes
-                $durPendTxt = Format-EstimacionDeDuracion -Minutos $plan.PendientesMinutos
-                Write-Linea ('   {0}Pendientes de leer   {1}  {2}{3} archivo(s), {4}  (~{5} en la Pi){1}' -f
-                    $p.Etiqueta, $p.Fin, $p.Ambar, $plan.PendientesArchivos, $bytesPendTxt, $durPendTxt)
-                if (@($plan.PendientesVms).Count -gt 0) {
-                    Write-Linea ('   {0}VMs pendientes       {1}  {2}' -f $p.Etiqueta, $p.Fin, ($plan.PendientesVms -join ', '))
-                }
-            }
-            else {
-                Write-Linea ('   {0}Pendientes de leer   {1}  {2}0 pendientes: todos los manifiestos cuadran con el nodo{1}' -f
-                    $p.Etiqueta, $p.Fin, $p.Verde)
-            }
-
-            Write-Linea ' '
-            Write-Linea (Get-Regla -Paleta $p -Unicode $u)
-            $hayPendientes = ($plan.PendientesArchivos -gt 0)
-            if ($hayPendientes) {
-                Write-Linea ('   {0}[1]{1} Leer solo las pendientes (~{2})' -f ($p.Fuerte + $p.Valor), $p.Fin, (Format-EstimacionDeDuracion -Minutos $plan.PendientesMinutos))
-                Write-Linea ('   {0}[2]{1} Leer laboratorio completo (~{2})' -f ($p.Fuerte + $p.Valor), $p.Fin, $durTotalTxt)
-                Write-Linea ('   {0}[3]{1} Actualizar analisis' -f ($p.Fuerte + $p.Valor), $p.Fin)
-                Write-Linea ('   {0}[0]{1} Volver a la vista anterior' -f ($p.Fuerte + $p.Valor), $p.Fin)
-            }
-            else {
-                Write-Linea ('   {0}[1]{1} Leer laboratorio completo (~{2}, cotejo total del disco del nodo)' -f ($p.Fuerte + $p.Valor), $p.Fin, $durTotalTxt)
-                Write-Linea ('   {0}[2]{1} Actualizar analisis' -f ($p.Fuerte + $p.Valor), $p.Fin)
-                Write-Linea ('   {0}[0]{1} Volver a la vista anterior' -f ($p.Fuerte + $p.Valor), $p.Fin)
-            }
-            Write-Linea ' '
-
-            $el = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
-            if ($el -eq '' -or $el -eq '0') { $seguirT = $false; continue }
-            if ($hayPendientes) {
-                switch ($el) {
-                    '1' {
-                        $resP = 'Se lanzara en la Pi la lectura de {0} archivo(s) pendientes ({1}, ~{2}). Mientras corre, el guardado al nodo esperara.' -f
-                            $plan.PendientesArchivos, (Format-BytesDelLaboratorio -Bytes $plan.PendientesBytes), (Format-EstimacionDeDuracion -Minutos $plan.PendientesMinutos)
-                        if (Confirm-AccionDeTablero -Resumen $resP -EtiquetaSi 'Lanzar lectura de pendientes') {
-                            $rLanz = & "$nucleo\laboratorio.ps1" @comunes -Accion Leer -SoloPendientes -Confirm:$false
-                            Show-LecturaDelLaboratorio -Resultado $rLanz
-                            if (-not $rLanz -or $rLanz.Estado -ne 'Lanzada') {
-                                [void](Wait-CierreDeVista)
-                                $seguirT = $false
-                            }
-                            else { Start-Sleep -Milliseconds 900 }
-                        }
-                    }
-                    '2' {
-                        $resC = 'Se lanzara en la Pi la lectura COMPLETA de {0} archivo(s) ({1}, ~{2}). Mientras corre, el guardado al nodo esperara.' -f
-                            $plan.TotalArchivos, $bytesTotalTxt, $durTotalTxt
-                        if (Confirm-AccionDeTablero -Resumen $resC -EtiquetaSi 'Lanzar lectura completa') {
-                            $rLanz = & "$nucleo\laboratorio.ps1" @comunes -Accion Leer -Confirm:$false
-                            Show-LecturaDelLaboratorio -Resultado $rLanz
-                            if (-not $rLanz -or $rLanz.Estado -ne 'Lanzada') {
-                                [void](Wait-CierreDeVista)
-                                $seguirT = $false
-                            }
-                            else { Start-Sleep -Milliseconds 900 }
-                        }
-                    }
-                    '3' { }
-                    default {
-                        Write-Veredicto -Nivel 'SIN DATOS' -Frase ('"{0}" no es una opcion valida aqui.' -f $el)
-                        [void](Wait-CierreDeVista -EtiquetaVolver 'continuar')
-                    }
-                }
-            }
-            else {
-                switch ($el) {
-                    '1' {
-                        $resC = 'Se lanzara en la Pi la lectura COMPLETA de {0} archivo(s) ({1}, ~{2}). Mientras corre, el guardado al nodo esperara.' -f
-                            $plan.TotalArchivos, $bytesTotalTxt, $durTotalTxt
-                        if (Confirm-AccionDeTablero -Resumen $resC -EtiquetaSi 'Lanzar lectura completa') {
-                            $rLanz = & "$nucleo\laboratorio.ps1" @comunes -Accion Leer -Confirm:$false
-                            Show-LecturaDelLaboratorio -Resultado $rLanz
-                            if (-not $rLanz -or $rLanz.Estado -ne 'Lanzada') {
-                                [void](Wait-CierreDeVista)
-                                $seguirT = $false
-                            }
-                            else { Start-Sleep -Milliseconds 900 }
-                        }
-                    }
-                    '2' { }
-                    default {
-                        Write-Veredicto -Nivel 'SIN DATOS' -Frase ('"{0}" no es una opcion valida aqui.' -f $el)
-                        [void](Wait-CierreDeVista -EtiquetaVolver 'continuar')
-                    }
-                }
-            }
-            continue
-        }
-
-        # --- Hay lectura activa en la Pi -------------------------------------
-        Write-Linea ('   {0}Consultando avance en la Pi...{1}' -f $p.Tenue, $p.Fin)
-        $estT = & "$nucleo\laboratorio.ps1" @comunes -Accion EstadoLectura
-
-        Clear-PantallaInteractiva
-        Write-CabeceraDeVista -Titulo '[3] > [7] LECTURA DEL LABORATORIO EN LA PI'
-
-        if ($estT -and $estT.Terminada) {
-            Write-Anuncio -Que 'Lectura terminada en la Pi: recogiendo manifiestos' `
-                -Detalle 'Descargando huellas por bloque al equipo y actualizando LABORATORIO.tsv.'
-            Write-Linea ' '
-            $rec = & "$nucleo\laboratorio.ps1" @comunes -Accion Leer -Confirm:$false
-            Show-LecturaDelLaboratorio -Resultado $rec
-            [void](Wait-CierreDeVista)
-            $seguirT = $false
-            continue
-        }
-
-        Write-TarjetaDeLecturaPi -EstadoLectura $estT
-        Write-Linea ' '
-        Write-Linea (Get-Regla -Paleta $p -Unicode $u)
-        Write-Linea ('   {0}[1]{1} Seguir en vivo (cada 10 s; recoge sola al terminar)' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[2]{1} Refrescar avance ahora' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[3]{1} Cancelar lectura en la Pi' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[0]{1} Volver a la vista anterior (la Pi sigue trabajando)' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ' '
-
-        $el2 = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
-        switch ($el2) {
-            ''  { $seguirT = $false }
-            '0' { $seguirT = $false }
-            '2' { }
-            '3' {
-                $resX = 'Se detendra blkhash.py en la Pi y se limpiara lectura.json. El disco del nodo y los manifiestos previos no se tocan.'
-                if (Confirm-AccionDeTablero -Resumen $resX -EtiquetaSi 'Cancelar lectura en la Pi') {
-                    $cRes = & "$nucleo\laboratorio.ps1" @comunes -Accion CancelarLectura -Confirm:$false
-                    if ($cRes -and $cRes.Cancelada) {
-                        Write-Veredicto -Nivel 'OK' -Frase $cRes.Detalle
-                        [void](Wait-CierreDeVista)
-                        $seguirT = $false
-                    }
-                    else {
-                        Write-Veredicto -Nivel 'FALLO' -Frase $(if ($cRes) { $cRes.Detalle } else { 'No se pudo cancelar la lectura.' })
-                        [void](Wait-CierreDeVista -EtiquetaVolver 'continuar')
-                    }
-                }
-            }
-            '1' {
-                $enVivo = $true
-                while ($enVivo) {
-                    $estVivo = & "$nucleo\laboratorio.ps1" @comunes -Accion EstadoLectura
-                    Clear-PantallaInteractiva
-                    Write-CabeceraDeVista -Titulo '[3] > [7] LECTURA EN LA PI (EN VIVO)'
-
-                    if (-not $estVivo -or -not $estVivo.EnCurso) {
-                        Write-Veredicto -Nivel 'SIN DATOS' -Frase 'Ya no hay ninguna lectura en curso.'
-                        [void](Wait-CierreDeVista)
-                        $enVivo = $false
-                        $seguirT = $false
-                        break
-                    }
-                    if ($estVivo.Terminada) {
-                        Write-Anuncio -Que 'Lectura terminada: recogiendo manifiestos automaticamente' `
-                            -Detalle 'Descargando huellas por bloque al equipo...'
-                        Write-Linea ' '
-                        $recVivo = & "$nucleo\laboratorio.ps1" @comunes -Accion Leer -Confirm:$false
-                        Show-LecturaDelLaboratorio -Resultado $recVivo
-                        [void](Wait-CierreDeVista)
-                        $enVivo = $false
-                        $seguirT = $false
-                        break
-                    }
-
-                    Write-TarjetaDeLecturaPi -EstadoLectura $estVivo
-                    Write-Linea ' '
-                    Write-Linea (Get-Regla -Paleta $p -Unicode $u)
-                    Write-Linea ('   {0}Ultima consulta {1:HH:mm:ss}   -   refresco automatico cada 10 s{2}' -f $p.Tenue, (Get-Date), $p.Fin)
-                    Write-Linea ('   {0}[1]{1} Refrescar ya     {0}[0 / Esc]{1} Volver (la Pi sigue trabajando)' -f
-                        ($p.Fuerte + $p.Valor), $p.Fin)
-
-                    # Espera 10 s en tramos de 200 ms para responder al instante a 0 / Esc / 1.
-                    for ($paso = 0; $paso -lt 50; $paso++) {
-                        try {
-                            if ([Console]::KeyAvailable) {
-                                $tecla = [Console]::ReadKey($true)
-                                if ($tecla.Key -eq [System.ConsoleKey]::Escape -or
-                                    $tecla.KeyChar -eq '0') {
-                                    $enVivo = $false
-                                    $seguirT = $false
-                                    break
-                                }
-                                if ($tecla.KeyChar -eq '1' -or $tecla.Key -eq [System.ConsoleKey]::Enter) {
-                                    break
-                                }
-                            }
-                        }
-                        catch {
-                            $enVivo = $false
-                            break
-                        }
-                        Start-Sleep -Milliseconds 200
-                    }
-                }
-            }
-            default {
-                Write-Veredicto -Nivel 'SIN DATOS' -Frase ('"{0}" no es una opcion valida aqui.' -f $el2)
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar')
-            }
-        }
+            -Accion 'Si la Pi se reinicio o se corto, pulsa [C] para cancelar y limpiar esta lectura, y vuelve a lanzarla.'
     }
 }
 
@@ -3447,10 +3033,327 @@ function Read-AccionEnVivo {
     return [pscustomobject]@{ Tipo = 'Refrescar'; Tecla = '' }
 }
 
-function Invoke-VistaNodo {
+# ---------------------------------------------------------------------------
+#  LAS SEIS OPCIONES  -  2026-11-29
+#
+#  Cada opcion es un objetivo y sus pasos van dentro (vivo.ps1 cuenta el
+#  porque y las fuentes). Las que escriben corren en su propio proceso
+#  (operacion.ps1) y se siguen en vivo; si algo falla, se ofrece reintentar y
+#  ver que paso. Ningun submenu pasa de tres opciones, y ninguna opcion es
+#  "actualizar": la pantalla se rehace sola al volver a ella.
+# ---------------------------------------------------------------------------
+
+function Get-NivelDeOperacion {
     <#
         .SYNOPSIS
-            Subvista [1]: operaciones y verificacion contra el nodo SMB.
+            El veredicto de una operacion a partir de sus pasos. Funcion pura.
+        .DESCRIPTION
+            El peor paso manda: un fallo es FALLO; un aviso o una parada,
+            ATENCION; todo hecho, OK. Sin pasos -la operacion no llego a
+            empezar- o con pasos sin terminar, SIN DATOS: "no se sabe" no puede
+            parecerse a un verde.
+        .PARAMETER Pasos
+            Los pasos con su Estado (pasos.json).
+    #>
+    [CmdletBinding()]
+    [OutputType([psobject])]
+    param([AllowNull()][AllowEmptyCollection()][psobject[]] $Pasos = @())
+
+    $lista = @($Pasos | Where-Object { $null -ne $_ })
+    if ($lista.Count -eq 0) { return [pscustomobject]@{ Nivel = 'SIN DATOS'; Paso = $null } }
+    foreach ($par in @(@('fallo', 'FALLO'), @('detenido', 'ATENCION'), @('aviso', 'ATENCION'))) {
+        $c = @($lista | Where-Object { $_.Estado -eq $par[0] })
+        if ($c.Count -gt 0) { return [pscustomobject]@{ Nivel = $par[1]; Paso = $c[0] } }
+    }
+    if (@($lista | Where-Object { $_.Estado -notin @('hecho', 'omitido') }).Count -gt 0) {
+        return [pscustomobject]@{ Nivel = 'SIN DATOS'; Paso = $null }
+    }
+    return [pscustomobject]@{ Nivel = 'OK'; Paso = $null }
+}
+
+function Get-DuracionDeOperacion {
+    <#
+        .SYNOPSIS
+            Cuanto tardo una operacion, del primer paso al ultimo. Funcion pura.
+        .PARAMETER Pasos
+            Los pasos con su Inicio y Fin.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()][AllowEmptyCollection()][psobject[]] $Pasos = @())
+    $ini = $null
+    $fin = $null
+    foreach ($p in @($Pasos | Where-Object { $null -ne $_ })) {
+        [datetime] $t = [datetime]::MinValue
+        if ($p.Inicio -and [datetime]::TryParse(('' + $p.Inicio), [ref]$t) -and ($null -eq $ini -or $t -lt $ini)) { $ini = $t }
+        if ($p.Fin -and [datetime]::TryParse(('' + $p.Fin), [ref]$t) -and ($null -eq $fin -or $t -gt $fin)) { $fin = $t }
+    }
+    if ($null -eq $ini -or $null -eq $fin) { return '' }
+    return (Format-Duracion -Segundos ($fin - $ini).TotalSeconds)
+}
+
+function Get-AccionDeRecuperacion {
+    <#
+        .SYNOPSIS
+            Que hacer despues de un paso que no salio bien. Funcion pura.
+        .DESCRIPTION
+            TODA ALERTA TIENE QUE SER ACCIONABLE (seccion 11, ANSI/ISA-18.2).
+            Se reconoce la causa por lo que el motor ya dice -sus frases son
+            estables y estan probadas- y se traduce a un gesto concreto.
+        .PARAMETER Flujo
+            La operacion.
+        .PARAMETER Resumen
+            Lo que dijo el paso.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowEmptyString()][string] $Flujo = '',
+        [AllowEmptyString()][string] $Resumen = ''
+    )
+    if ($Resumen -match 'Ya hay una corrida en marcha') { return 'Espera a que termine (el tablero la ensena) y vuelve a intentarlo.' }
+    if ($Resumen -match 'CENTINELA') { return 'Un archivo centinela cambio o falta: no se copio nada, a proposito. Mira [6] -> [2] y el registro antes de reintentar.' }
+    if ($Resumen -match 'NO CABE|No cabe') { return 'Libera espacio en el NAS y vuelve a intentarlo.' }
+    if ($Resumen -match 'no es UNC alcanzable|no responde|no respondio') { return 'Comprueba que el NAS esta encendido y en la red, y vuelve a intentarlo.' }
+    if ($Resumen -match 'no esta conectado') { return 'Conecta el disco frio y vuelve a intentarlo.' }
+    if ($Resumen -match 'VMs encendidas|vmrun dice') { return 'Apaga las VMs (sin suspender) y vuelve a intentarlo.' }
+    if ($Resumen -match 'leer en la Pi|leerla en la Pi|lectura en la Pi') { return '[3] -> [1] ofrece leerlas en la Pi antes de guardar.' }
+    if ($Resumen -match 'NO coinciden') { return 'Reintenta: si se repite, el problema no es la copia sino el original o el disco del NAS.' }
+    if ($Resumen -match 'DEGRADADO') { return 'El NAS conserva su copia. Repite la comprobacion en unos dias; si vuelve a salir, el disco USB se esta estropeando: cambialo.' }
+    switch ($Flujo) {
+        'respaldo'   { return 'Reintenta: solo se copia lo que falta. Si se repite, mira que paso.' }
+        'copiafria'  { return 'Reintenta: lo ya copiado no se repite.' }
+        'guardarvms' { return 'Reintenta: solo viaja lo que no esta confirmado en el NAS.' }
+        default      { return 'Mira que paso y vuelve a intentarlo.' }
+    }
+}
+
+function Get-TituloDeFlujo {
+    <#
+        .SYNOPSIS
+            El nombre de una operacion para la persona. Funcion pura.
+        .PARAMETER Flujo
+            La operacion, o 'externa' si no la lanzo este menu.
+        .PARAMETER Tipo
+            Para 'externa': el tipo de su marca.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][string] $Flujo = '', [AllowEmptyString()][string] $Tipo = '')
+    switch ($Flujo) {
+        'respaldo'     { return 'Respaldo al NAS' }
+        'copiafria'    { return 'Copia fria al disco USB' }
+        'revisardisco' { return 'Comprobacion a fondo del disco frio (solo lee)' }
+        'reparardisco' { return 'Reparacion del disco frio' }
+        'guardarvms'   { return 'Guardar las VMs en el NAS' }
+        'semilla'      { return 'Semilla de recuperacion' }
+        default {
+            if ($Tipo -eq 'disco') { return 'Copia fria en marcha (lanzada fuera de este menu)' }
+            if ($Tipo -eq 'laboratorio') { return 'Guardado de las VMs en marcha (lanzado fuera de este menu)' }
+            return 'Respaldo en marcha (lanzado fuera de este menu)'
+        }
+    }
+}
+
+function Show-VeredictoDeOperacion {
+    <#
+        .SYNOPSIS
+            El cierre de una operacion: un veredicto con su cifra y que hacer.
+        .DESCRIPTION
+            Las cifras ya vienen en el resumen de cada paso (operacion.ps1), asi
+            que el veredicto las junta en una frase. Devuelve el nivel para que
+            quien llama decida si ofrece reintentar.
+        .PARAMETER Fin
+            Lo que devuelve Watch-OperacionEnVivo.
+        .PARAMETER Flujo
+            La operacion.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][psobject] $Fin,
+        [AllowEmptyString()][string] $Flujo = ''
+    )
+
+    Write-Linea ' '
+    if ($Fin.Final -eq 'Detenida') {
+        $donde = switch ($Flujo) { 'respaldo' { '[1]' } 'copiafria' { '[2] -> [1]' } 'guardarvms' { '[3] -> [1]' } default { '' } }
+        $accion = 'No se escribio nada.'
+        if ($donde) { $accion = 'Lo ya hecho se queda. {0} la termina, y antes arregla lo que haya quedado a medias.' -f $donde }
+        Write-Veredicto -Nivel 'ATENCION' -Frase 'Detenida por ti.' -Accion $accion
+        return 'ATENCION'
+    }
+    $pasos = @($Fin.Pasos)
+    $res = Get-NivelDeOperacion -Pasos $pasos
+    $dur = Get-DuracionDeOperacion -Pasos $pasos
+    $tardo = ''
+    if ($dur) { $tardo = ' Tardo {0}.' -f $dur }
+    if ($res.Nivel -eq 'SIN DATOS') {
+        $err = 'La operacion no llego a terminar sus pasos.'
+        if ($Fin.Resultado -and $Fin.Resultado.Error) { $err = '' + $Fin.Resultado.Error }
+        Write-Veredicto -Nivel 'SIN DATOS' -Frase $err -Accion 'Mira que paso en el registro de hoy y vuelve a intentarlo.'
+        return 'SIN DATOS'
+    }
+    if ($res.Nivel -eq 'OK') {
+        $frase = switch ($Flujo) {
+            'respaldo'     { 'Respaldo hecho y comprobado' }
+            'copiafria'    { 'Copia fria al dia' }
+            'revisardisco' { 'El disco frio esta sano' }
+            'reparardisco' { 'Archivos reescritos con su original' }
+            'guardarvms'   { 'VMs guardadas en el NAS y confirmadas por la Pi' }
+            'semilla'      { 'Semilla actualizada y legible' }
+            default        { 'Terminada' }
+        }
+        $cifras = @($pasos | Where-Object { $_.Resumen } | ForEach-Object { '' + $_.Resumen }) -join '; '
+        if ($cifras) { $frase = '{0}: {1}' -f $frase, $cifras }
+        Write-Veredicto -Nivel 'OK' -Frase ('{0}.{1}' -f $frase, $tardo)
+        return 'OK'
+    }
+    Write-Veredicto -Nivel $res.Nivel -Frase ('{0}: {1}.{2}' -f $res.Paso.Titulo, $res.Paso.Resumen, $tardo) `
+        -Accion (Get-AccionDeRecuperacion -Flujo $Flujo -Resumen ('' + $res.Paso.Resumen))
+    return $res.Nivel
+}
+
+function Wait-DiscoFrio {
+    <#
+        .SYNOPSIS
+            Espera a que se conecte el disco frio, mirando solo cada 2 s.
+        .DESCRIPTION
+            Sustituye a la opcion de volver a buscar el USB: nadie tiene que pedir que se
+            mire otra vez. Devuelve el disco, o $null si se vuelve con [0].
+        .PARAMETER Configuracion
+            La configuracion vigente.
+    #>
+    [CmdletBinding()]
+    [OutputType([psobject])]
+    param([Parameter(Mandatory)][psobject] $Configuracion)
+
+    $disco = Get-DiscoFrio -Configuracion $Configuracion 2>$null
+    if ($disco -or -not (Test-ConsolaInteractiva)) { return $disco }
+    $ficha = $Configuracion.destinos.discoFrio
+    $etiqueta = 'el disco frio'
+    if ($ficha.PSObject.Properties.Name -contains 'etiqueta' -and $ficha.etiqueta) { $etiqueta = '' + $ficha.etiqueta }
+    $p = $script:Paleta
+    Write-Anuncio -Que ('Conecta {0}' -f $etiqueta) `
+        -Detalle ('Se reconoce por su firma ({0}) y su archivo centinela, no por la letra. Se detecta solo.' -f $ficha.firma)
+    Write-Linea ' '
+    Write-Linea ('   {0}Esperando el disco...{1}    {2}[0 / Esc]{1} volver' -f $p.Tenue, $p.Fin, ($p.Fuerte + $p.Valor))
+    $reloj = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        if ([Console]::KeyAvailable) {
+            $k = [Console]::ReadKey($true)
+            if ($k.KeyChar -eq '0' -or $k.Key -eq [ConsoleKey]::Escape -or $k.Key -eq [ConsoleKey]::Enter) { return $null }
+        }
+        if ($reloj.ElapsedMilliseconds -ge 2000) {
+            $reloj.Restart()
+            $disco = Get-DiscoFrio -Configuracion $Configuracion 2>$null
+            if ($disco) { return $disco }
+        }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+function Get-VmEncendida {
+    <#
+        .SYNOPSIS
+            Las VMs del laboratorio encendidas o suspendidas ahora mismo.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][psobject] $Configuracion)
+    $ficha = Get-FichaDelLaboratorio -Configuracion $Configuracion
+    if (-not $ficha) { return @() }
+    $abiertas = @(Get-VmAbiertaDelLaboratorio -Ficha $ficha)
+    if ($abiertas.Count -eq 0 -and (Test-VmxEnMarcha)) { $abiertas = @('vmware-vmx sigue activo') }
+    return $abiertas
+}
+
+function Confirm-VmApagada {
+    <#
+        .SYNOPSIS
+            Si hay VMs encendidas lo dice y espera a que se apaguen.
+        .DESCRIPTION
+            Devuelve 'Apagadas', 'Seguir' (solo si se permite seguir sin ellas)
+            o 'Volver'. "[1] comprobar otra vez" vuelve a mirar sin salir.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER QuePasa
+            Que pasa si siguen encendidas.
+        .PARAMETER PermitirSeguir
+            Ofrece seguir sin ellas.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][psobject] $Configuracion,
+        [Parameter(Mandatory)][string] $QuePasa,
+        [switch] $PermitirSeguir
+    )
+    $p = $script:Paleta
+    while ($true) {
+        $abiertas = @(Get-VmEncendida -Configuracion $Configuracion)
+        if ($abiertas.Count -eq 0) { return 'Apagadas' }
+        if (-not (Test-ConsolaInteractiva)) { if ($PermitirSeguir) { return 'Seguir' } else { return 'Volver' } }
+        Write-Veredicto -Nivel 'ATENCION' -Frase ('Hay VMs encendidas o suspendidas: {0}.' -f ($abiertas -join ', ')) -Accion $QuePasa
+        Write-Linea ' '
+        Write-Linea ('   {0}[1]{1} Ya las apague: comprobar otra vez' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        if ($PermitirSeguir) { Write-Linea ('   {0}[S]{1} Seguir sin ellas' -f ($p.Fuerte + $p.Valor), $p.Fin) }
+        Write-Linea ('   {0}[0 / Enter]{1} Volver' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        Write-Linea ' '
+        $r = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
+        if ($r -eq '1') { Write-Linea ' '; continue }
+        if ($r -eq 'S' -and $PermitirSeguir) { return 'Seguir' }
+        return 'Volver'
+    }
+}
+
+function Watch-OperacionYaEnCurso {
+    <#
+        .SYNOPSIS
+            Ensena en vivo la operacion que ya estaba corriendo y su cierre.
+        .PARAMETER Operacion
+            Lo que devuelve Get-OperacionEnCurso.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER Cabecera
+            La ruta de la vista.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][psobject] $Operacion,
+        [Parameter(Mandatory)][psobject] $Configuracion,
+        [Parameter(Mandatory)][string] $Cabecera
+    )
+    $titulo = Get-TituloDeFlujo -Flujo $Operacion.Flujo -Tipo $Operacion.Tipo
+    $fin = Watch-OperacionEnVivo -Operacion $Operacion -Titulo ('Ya estaba en marcha: {0}' -f $titulo) `
+        -Configuracion $Configuracion -Cabecera $Cabecera -SoloLectura:($Operacion.Flujo -eq 'revisardisco')
+    if ($fin.Final -eq 'SegundoPlano') { return }
+    [void](Show-VeredictoDeOperacion -Fin $fin -Flujo $Operacion.Flujo)
+    [void](Wait-CierreDeVista -EtiquetaVolver 'volver')
+}
+
+function Invoke-FlujoRespaldo {
+    <#
+        .SYNOPSIS
+            [1]: respalda ya. Arregla lo que quedo a medias, copia y comprueba.
+        .DESCRIPTION
+            SIN ENSAYO EN SECO Y SIN CONFIRMAR, Y NO ES UN DESCUIDO. Es lo
+            mismo que la tarea programada hace tres veces al dia sin nadie
+            delante: el motor revisa antes de copiar -centinelas, origen,
+            espacio, deuda- y no escribe nada si algo no cuadra. Lo que antes
+            eran cuatro opciones (simular, ejecutar, verificar, actualizar) son
+            los pasos de esta, a la vista mientras pasan.
+
+            SI YA HAY UNA COPIA EN MARCHA no se lanza otra: se ensena esa.
+            SI ALGO FALLA se ofrece reintentar -solo copia lo que falta- y ver
+            que paso.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
     #>
     [CmdletBinding()]
     [OutputType([void])]
@@ -3459,65 +3362,49 @@ function Invoke-VistaNodo {
         [AllowEmptyString()][string] $RutaConfiguracion = ''
     )
 
-    $p = $script:Paleta; $u = $script:Capacidades.Unicode
-    $carpeta = Get-CarpetaDeEstado -Configuracion $Configuracion
-    $seguirV = $true
-    while ($seguirV) {
+    $cab = '[1] RESPALDO AL NODO SMB'
+    while ($true) {
+        $enCurso = Get-OperacionEnCurso -Configuracion $Configuracion
+        if ($enCurso) { Watch-OperacionYaEnCurso -Operacion $enCurso -Configuracion $Configuracion -Cabecera $cab; return }
+
         Clear-PantallaInteractiva
-        Write-CabeceraDeVista -Titulo '[1] RESPALDO AL NODO SMB'
+        Write-CabeceraDeVista -Titulo $cab
         $unc = '' + $Configuracion.destinos.nodo.unc
-        $vivo = [bool](Test-Path -LiteralPath $unc -ErrorAction SilentlyContinue)
-        $lib = if ($vivo) { Format-Espacio -Bytes (Get-EspacioLibre -Ruta $unc) } else { 'no disponible' }
-        $est = Read-EstadoRespaldo -Carpeta $carpeta
-        $ult = Format-Antiguedad -Momento ('' + $est['copia_momento'])
-        $colorN = if ($vivo) { $p.Verde } else { $p.Rojo }
-        $sitN = if ($vivo) { 'En linea' } else { 'FUERA DE LINEA' }
-
-        Write-Linea ('   {0}Destino SMB   {1}  {2}' -f $p.Etiqueta, $p.Fin, $unc)
-        Write-Linea ('   {0}Estado        {1}  {2}{3}{1}   ({4})' -f $p.Etiqueta, $p.Fin, $colorN, $sitN, $lib)
-        Write-Linea ('   {0}Ultima copia  {1}  {2}' -f $p.Etiqueta, $p.Fin, $ult)
-        Write-Linea ' '
-        Write-Linea (Get-Regla -Paleta $p -Unicode $u -Ancho $script:AnchoTablero)
-        Write-Linea ('   {0}[1]{1} Simulacion previa (sin escritura)' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[2]{1} Ejecutar respaldo al nodo SMB' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[3]{1} Verificar integridad (estructura y SHA-256)' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[4]{1} Actualizar estado' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[0]{1} Volver a la consola' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ' '
-
-        $el = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
-        switch ($el) {
-            ''  { $seguirV = $false }
-            '0' { $seguirV = $false }
-            '4' { }
-            '1' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[1] > [1] SIMULACION AL NODO SMB'
-                Invoke-OpcionDelTablero -Opcion 'NodoSimular' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Nodo SMB')
-            }
-            '2' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[1] > [2] EJECUTAR RESPALDO AL NODO SMB'
-                Invoke-OpcionDelTablero -Opcion 'NodoCopiar' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                if (-not $script:Ctx.CanceladaEnVista) { [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Nodo SMB') }
-                $script:Ctx.CanceladaEnVista = $false
-            }
-            '3' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[1] > [3] VERIFICACION DE INTEGRIDAD (SHA-256)'
-                Invoke-OpcionDelTablero -Opcion 'NodoVerificar' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Nodo SMB')
-            }
-            default {
-                Write-Veredicto -Nivel 'SIN DATOS' -Frase ('Opcion "{0}" no valida en esta vista.' -f $el)
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Nodo SMB')
-            }
+        if (-not (Test-Path -LiteralPath $unc -ErrorAction SilentlyContinue)) {
+            Write-Veredicto -Nivel 'SIN DATOS' -Frase ('El NAS no responde en {0}: no se copio nada.' -f $unc) `
+                -Accion 'Comprueba que esta encendido y en la red.'
+            if ((Read-OpcionDeRecuperacion -Configuracion $Configuracion) -eq 'Reintentar') { continue }
+            return
         }
+
+        $op = Start-OperacionDeFondo -Flujo 'respaldo' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Confirm:$false
+        $fin = Watch-OperacionEnVivo -Operacion $op -Titulo (Get-TituloDeFlujo -Flujo 'respaldo') -Configuracion $Configuracion -Cabecera $cab
+        if ($fin.Final -eq 'SegundoPlano') { return }
+
+        # Si fallo el cotejo, su propia pantalla dice que raiz y cuantos
+        # archivos: es la que ya estaba probada (Show-VeredictoDelCotejo).
+        $pasoCotejo = @($fin.Pasos | Where-Object { $_.Id -eq 'comprobar' -and $_.Estado -in @('fallo', 'aviso') })
+        $cotejo = $null
+        if ($fin.Resultado -and $fin.Resultado.Resultados) { $cotejo = $fin.Resultado.Resultados['comprobar'] }
+        if ($fin.Final -eq 'Terminada' -and $pasoCotejo.Count -gt 0 -and $cotejo) {
+            Show-VeredictoDelCotejo -Resultado $cotejo
+            $nivel = 'FALLO'
+        }
+        else { $nivel = Show-VeredictoDeOperacion -Fin $fin -Flujo 'respaldo' }
+
+        if ($nivel -eq 'OK' -or $fin.Final -eq 'Detenida') { [void](Wait-CierreDeVista); return }
+        if ((Read-OpcionDeRecuperacion -Configuracion $Configuracion -Desde $op.Inicio) -ne 'Reintentar') { return }
     }
 }
 
 function Invoke-VistaDiscoFrio {
     <#
         .SYNOPSIS
-            Subvista [2]: operaciones y auditoria del disco frio fuera de linea.
+            [2]: la copia fria. Hacerla, o comprobar a fondo el disco.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
     #>
     [CmdletBinding()]
     [OutputType([void])]
@@ -3529,66 +3416,193 @@ function Invoke-VistaDiscoFrio {
     $p = $script:Paleta; $u = $script:Capacidades.Unicode
     $carpeta = Get-CarpetaDeEstado -Configuracion $Configuracion
     $ficha = $Configuracion.destinos.discoFrio
-    $seguirV = $true
-    while ($seguirV) {
+    while ($true) {
         Clear-PantallaInteractiva
         Write-CabeceraDeVista -Titulo '[2] COPIA FRIA FUERA DE LINEA'
         $disco = Get-DiscoFrio -Configuracion $Configuracion 2>$null
         $est = Read-EstadoRespaldo -Carpeta $carpeta
-        $ult = Format-Antiguedad -Momento ('' + $est['disco_momento'])
-
         if ($disco) {
             $lib = Format-Espacio -Bytes (Get-EspacioLibre -Ruta $disco.Raiz)
-            Write-Linea ('   {0}Unidad        {1}  {2}Montado en {3}{1}  (firma {4}, {5})' -f $p.Etiqueta, $p.Fin, $p.Verde, $disco.Raiz, $disco.Firma, $lib)
+            Write-Linea ('   {0}Disco         {1}  {2}Conectado en {3}{1}  (firma {4}, {5})' -f $p.Etiqueta, $p.Fin, $p.Verde, $disco.Raiz, $disco.Firma, $lib)
         }
         else {
-            Write-Linea ('   {0}Unidad        {1}  {2}Desconectado{1}  (esperada firma {3}, centinela {4})' -f $p.Etiqueta, $p.Fin, $p.Ambar, $ficha.firma, $ficha.centinela)
+            Write-Linea ('   {0}Disco         {1}  {2}Desconectado{1}  (se reconoce por su firma {3}, no por la letra)' -f $p.Etiqueta, $p.Fin, $p.Tenue, $ficha.firma)
         }
-        Write-Linea ('   {0}Politica      {1}  Aditiva estricta (equipo + nodo + laboratorio VM; nunca borra)' -f $p.Etiqueta, $p.Fin)
-        Write-Linea ('   {0}Ultima copia  {1}  {2}' -f $p.Etiqueta, $p.Fin, $ult)
+        $tonoU = switch ('' + $est['disco_estado']) { 'Protegido' { $p.Valor } 'Falla' { $p.Rojo } 'Atencion' { $p.Ambar } default { $p.Tenue } }
+        Write-Linea ('   {0}Ultima copia  {1}  {2}{3}{1}' -f $p.Etiqueta, $p.Fin, $tonoU, (Format-Antiguedad -Momento ('' + $est['disco_momento'])))
+        if ($est['disco_detalle']) { Write-Linea ('   {0}              {1}{2}' -f $p.Tenue, $est['disco_detalle'], $p.Fin) }
+        $corte = Read-CorteDeCorrida -Tipo 'disco' -Estado $est
+        if ($corte) { Write-Linea ('   {0}Se corto el {1:dd/MM HH:mm}: [1] arregla primero lo que quedo a medias.{2}' -f $p.Ambar, $corte.Desde, $p.Fin) }
+        Write-Linea ('   {0}Siempre suma: copia lo nuevo del PC, del NAS y de las VMs, y nunca borra nada.{1}' -f $p.Tenue, $p.Fin)
         Write-Linea ' '
         Write-Linea (Get-Regla -Paleta $p -Unicode $u -Ancho $script:AnchoTablero)
-        Write-Linea ('   {0}[1]{1} Simulacion previa (3 pasadas, sin escritura)' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[2]{1} Ejecutar copia fria aditiva completa' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[3]{1} Auditar archivos incompletos en disco frio' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[4]{1} Re-detectar unidad USB' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        Write-Linea ('   {0}[1]{1} Hacer la copia fria ahora' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        Write-Linea ('   {0}[2]{1} Comprobar a fondo el disco (lo relee entero; no escribe)' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ('   {0}[0]{1} Volver a la consola' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ' '
 
         $el = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
         switch ($el) {
-            ''  { $seguirV = $false }
-            '0' { $seguirV = $false }
-            '4' { }
-            '1' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[2] > [1] SIMULACION DE COPIA FRIA'
-                Invoke-OpcionDelTablero -Opcion 'DiscoSimular' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Disco frio')
-            }
-            '2' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[2] > [2] EJECUTAR COPIA FRIA ADITIVA'
-                Invoke-OpcionDelTablero -Opcion 'DiscoCopiar' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                if (-not $script:Ctx.CanceladaEnVista) { [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Disco frio') }
-                $script:Ctx.CanceladaEnVista = $false
-            }
-            '3' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[2] > [3] AUDITORIA DE ARCHIVOS INCOMPLETOS'
-                Invoke-OpcionDelTablero -Opcion 'DiscoAuditar' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Disco frio')
-            }
+            '1' { Invoke-FlujoCopiaFria -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            '2' { Invoke-FlujoRevisarDisco -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            { $_ -in @('', '0') } { return }
             default {
                 Write-Veredicto -Nivel 'SIN DATOS' -Frase ('Opcion "{0}" no valida en esta vista.' -f $el)
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Disco frio')
+                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar')
             }
         }
     }
 }
 
+function Invoke-FlujoCopiaFria {
+    <#
+        .SYNOPSIS
+            [2] -> [1]: la copia fria entera, en vivo: PC, NAS y VMs al disco USB.
+        .DESCRIPTION
+            Antes eran tres opciones -simular, ejecutar y copiar las VMs aparte-
+            que hacian lo mismo por partes: la copia fria ya lleva las VMs en su
+            tercera pasada, y es aditiva, asi que no hay nada que confirmar.
+
+            SI EL DISCO NO ESTA, SE ESPERA A QUE SE CONECTE. Y si al conectarlo
+            la copia automatica arranca sola, se ensena esa en vez de lanzar
+            otra.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][psobject] $Configuracion,
+        [AllowEmptyString()][string] $RutaConfiguracion = ''
+    )
+
+    $cab = '[2] > [1] COPIA FRIA'
+    $p = $script:Paleta
+    while ($true) {
+        $enCurso = Get-OperacionEnCurso -Configuracion $Configuracion
+        if ($enCurso) { Watch-OperacionYaEnCurso -Operacion $enCurso -Configuracion $Configuracion -Cabecera $cab; return }
+
+        Clear-PantallaInteractiva
+        Write-CabeceraDeVista -Titulo $cab
+        $estaba = $null -ne (Get-DiscoFrio -Configuracion $Configuracion 2>$null)
+        $disco = Wait-DiscoFrio -Configuracion $Configuracion
+        if (-not $disco) { return }
+        if (-not $estaba) {
+            # LA TAREA DEL DISCO ARRANCA SOLA AL CONECTARLO (automatismo). Se le
+            # dan unos segundos para que tome el disco: dos copias a la vez al
+            # mismo disco no tienen sentido.
+            $auto = $null
+            try { $auto = Get-AutomatismoDeDiscoFrio -Configuracion $Configuracion } catch { $auto = $null }
+            if ($auto -and $auto.Habilitado -and $auto.AlConectar) {
+                Write-Linea ('   {0}Disco conectado. Mirando si la copia automatica empieza sola...{1}' -f $p.Tenue, $p.Fin)
+                $espera = [System.Diagnostics.Stopwatch]::StartNew()
+                while ($espera.Elapsed.TotalSeconds -lt 12 -and -not $enCurso) {
+                    Start-Sleep -Milliseconds 500
+                    $enCurso = Get-OperacionEnCurso -Configuracion $Configuracion
+                }
+                if ($enCurso) { Watch-OperacionYaEnCurso -Operacion $enCurso -Configuracion $Configuracion -Cabecera $cab; return }
+            }
+        }
+        $vms = Confirm-VmApagada -Configuracion $Configuracion -PermitirSeguir `
+            -QuePasa 'Sus discos no se copiaran ahora y la copia quedara INCOMPLETA. Apagalas (sin suspender) para incluirlas.'
+        if ($vms -eq 'Volver') { return }
+
+        $op = Start-OperacionDeFondo -Flujo 'copiafria' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Confirm:$false
+        $fin = Watch-OperacionEnVivo -Operacion $op -Titulo ('{0} ({1})' -f (Get-TituloDeFlujo -Flujo 'copiafria'), $disco.Raiz) `
+            -Configuracion $Configuracion -Cabecera $cab
+        if ($fin.Final -eq 'SegundoPlano') { return }
+        $nivel = Show-VeredictoDeOperacion -Fin $fin -Flujo 'copiafria'
+        if ($nivel -eq 'OK') {
+            Write-Linea ('   {0}Ya puedes desconectar el disco (Quitar hardware de forma segura).{1}' -f $p.Tenue, $p.Fin)
+        }
+        if ($nivel -eq 'OK' -or $fin.Final -eq 'Detenida') { [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Copia fria'); return }
+        if ((Read-OpcionDeRecuperacion -Configuracion $Configuracion -Desde $op.Inicio) -ne 'Reintentar') { return }
+    }
+}
+
+function Invoke-FlujoRevisarDisco {
+    <#
+        .SYNOPSIS
+            [2] -> [2]: relee el disco frio entero y dice si algo se rompio.
+        .DESCRIPTION
+            JUNTA LO QUE ANTES ERAN DOS OPCIONES EN DOS MENUS: "auditar archivos
+            incompletos" ([2]) y "validacion profunda del disco frio" ([3]).
+            Las dos contestan lo mismo -lo que hay en el disco sigue bien?-,
+            una para lo que copia robocopy y otra para las VMs. Solo lee; si
+            encuentra archivos rotos ofrece reescribirlos con su original.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][psobject] $Configuracion,
+        [AllowEmptyString()][string] $RutaConfiguracion = ''
+    )
+
+    $cab = '[2] > [2] COMPROBAR A FONDO EL DISCO'
+    $p = $script:Paleta
+    $enCurso = Get-OperacionEnCurso -Configuracion $Configuracion
+    if ($enCurso) { Watch-OperacionYaEnCurso -Operacion $enCurso -Configuracion $Configuracion -Cabecera $cab; return }
+    Clear-PantallaInteractiva
+    Write-CabeceraDeVista -Titulo $cab
+    $disco = Wait-DiscoFrio -Configuracion $Configuracion
+    if (-not $disco) { return }
+
+    $op = Start-OperacionDeFondo -Flujo 'revisardisco' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Confirm:$false
+    $fin = Watch-OperacionEnVivo -Operacion $op -Titulo (Get-TituloDeFlujo -Flujo 'revisardisco') -Configuracion $Configuracion -Cabecera $cab -SoloLectura
+    $resultados = $null
+    if ($fin.Resultado) { $resultados = $fin.Resultado.Resultados }
+    $archivos = $null
+    if ($resultados) { $archivos = $resultados['archivos'] }
+
+    if ($fin.Final -eq 'Terminada' -and $archivos -and @($archivos.Rotos).Count -gt 0) {
+        Write-Linea ' '
+        Show-RevisionDelDisco -Revision $archivos.Revision -Rotos @($archivos.Rotos)
+        Write-Linea ' '
+        Write-Linea ('   {0}[1]{1} Reescribir esos {2} archivo(s) con su original (nunca borra)' -f ($p.Fuerte + $p.Valor), $p.Fin, @($archivos.Rotos).Count)
+        Write-Linea ('   {0}[0 / Enter]{1} Volver sin tocar nada' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        Write-Linea ' '
+        if (('' + (Read-Host '   accion')).Trim() -ne '1') { return }
+        $op2 = Start-OperacionDeFondo -Flujo 'reparardisco' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion `
+            -Opciones @{ Rotos = @($archivos.Rotos); Completa = [bool]$archivos.Completa } -Confirm:$false
+        $fin2 = Watch-OperacionEnVivo -Operacion $op2 -Titulo (Get-TituloDeFlujo -Flujo 'reparardisco') -Configuracion $Configuracion -Cabecera $cab
+        if ($fin2.Final -ne 'SegundoPlano') { [void](Show-VeredictoDeOperacion -Fin $fin2 -Flujo 'reparardisco'); [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Copia fria') }
+        return
+    }
+    [void](Show-VeredictoDeOperacion -Fin $fin -Flujo 'revisardisco')
+    $vms = $null
+    if ($resultados) { $vms = $resultados['vms'] }
+    if ($vms) {
+        foreach ($f in @($vms.Archivos | Where-Object { $_.Frio -notin @('OK', 'n/a') } | Select-Object -First 15)) {
+            Write-Linea ('   {0}{1}: NAS {2}, disco frio {3}{4}' -f $p.Tenue, $f.Relativa, $f.Nodo, $f.Frio, $p.Fin)
+        }
+    }
+    [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Copia fria')
+}
+
 function Invoke-VistaLaboratorio {
     <#
         .SYNOPSIS
-            Subvista [3]: gestion integral del laboratorio VM (nodo, disco frio,
-            validacion en 3 sitios y lectura de manifiestos en la Pi).
+            [3]: las maquinas virtuales. Guardarlas en el NAS, o comprobar a
+            fondo la copia del NAS en la Pi.
+        .DESCRIPTION
+            DE OCHO OPCIONES A DOS. Las simulaciones son pasos del guardado, la
+            copia de las VMs al disco frio va en [2] (es su tercera pasada) y la
+            validacion en tres sitios es esta misma pantalla. La lectura en la
+            Pi deja de ser una opcion suelta: el guardado la ofrece cuando hace
+            falta, y comprobar a fondo el NAS es justo eso.
+
+            UNA LECTURA QUE YA TERMINO EN LA PI SE RECOGE SOLA al abrir esta
+            pantalla: no hay que acordarse de volver a pedirla.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
     #>
     [CmdletBinding()]
     [OutputType([void])]
@@ -3600,85 +3614,302 @@ function Invoke-VistaLaboratorio {
     $comunes = @{}
     if ($RutaConfiguracion) { $comunes['RutaConfiguracion'] = $RutaConfiguracion }
     $p = $script:Paleta; $u = $script:Capacidades.Unicode
-    $seguirV = $true
-    while ($seguirV) {
+    $carpeta = Get-CarpetaDeEstado -Configuracion $Configuracion
+    while ($true) {
         Clear-PantallaInteractiva
-        Write-CabeceraDeVista -Titulo '[3] LABORATORIO DE MAQUINAS VIRTUALES'
-        $vista = & "$nucleo\laboratorio.ps1" @comunes -Accion Ver
-        Show-Laboratorio -Vista $vista
+        Write-CabeceraDeVista -Titulo '[3] MAQUINAS VIRTUALES'
+        $lectura = Read-LecturaDelLaboratorio -Carpeta $carpeta
+        if ($lectura) {
+            try {
+                $estL = & "$nucleo\laboratorio.ps1" @comunes -Accion EstadoLectura
+                if ($estL -and $estL.Terminada) {
+                    Write-Anuncio -Que 'La lectura en la Pi termino: recogiendo lo leido' -Detalle 'Se bajan las huellas por bloque y se anota lo que el NAS tiene.'
+                    Show-LecturaDelLaboratorio -Resultado (& "$nucleo\laboratorio.ps1" @comunes -Accion Leer -Confirm:$false)
+                    Write-Linea ' '
+                    $lectura = Read-LecturaDelLaboratorio -Carpeta $carpeta
+                }
+            }
+            catch { Write-Verbose "No se pudo consultar la lectura en la Pi: $($_.Exception.Message)" }
+        }
+        Show-Laboratorio -Vista (& "$nucleo\laboratorio.ps1" @comunes -Accion Ver)
         Write-Linea ' '
         Write-Linea (Get-Regla -Paleta $p -Unicode $u -Ancho $script:AnchoTablero)
-        Write-Linea ('   {0}[1]{1} Validacion 3 sitios (D: / Nodo / Frio)   {0}[5]{1} Sincronizar lab al nodo SMB' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[2]{1} Validacion profunda del disco frio       {0}[6]{1} Copia fria de VMs al USB' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[3]{1} Simulacion diferencial al nodo SMB       {0}[7]{1} Lectura de manifiestos en Pi' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[4]{1} Simulacion local al disco frio           {0}[8]{1} Actualizar vista' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        Write-Linea ('   {0}[1]{1} Guardar las VMs en el NAS (solo viaja lo que cambio)' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        if ($lectura) {
+            [datetime] $desdeL = [datetime]::MinValue
+            $textoL = '' + $lectura.Inicio
+            if ([datetime]::TryParse($textoL, [ref]$desdeL)) { $textoL = '{0:dd/MM HH:mm}' -f $desdeL }
+            Write-Linea ('   {0}[2]{1} Seguir la lectura en la Pi (en curso desde {2})' -f ($p.Fuerte + $p.Valor), $p.Fin, $textoL)
+        }
+        else {
+            Write-Linea ('   {0}[2]{1} Comprobar a fondo la copia del NAS (la Pi relee las VMs; horas)' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        }
         Write-Linea ('   {0}[0]{1} Volver a la consola' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ' '
 
         $el = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
         switch ($el) {
-            ''  { $seguirV = $false }
-            '0' { $seguirV = $false }
-            '8' { }
-            '1' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[3] > [1] VALIDACION 3 SITIOS'
-                Write-Anuncio -Que 'Validacion del laboratorio en D:, nodo SMB y disco frio' `
-                    -Detalle 'Solo lectura (~3 s). Verifica presencia, tamano, fecha y vigencia de manifiestos.'
-                Write-Linea ' '
-                & "$nucleo\laboratorio.ps1" @comunes -Accion Validar
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Laboratorio VM')
-            }
-            '2' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[3] > [2] VALIDACION PROFUNDA DEL DISCO FRIO'
-                Write-Anuncio -Que 'Validacion profunda contra manifiestos del disco frio' `
-                    -Detalle 'Solo lectura. Relee fisicamente los bloques del USB (decenas de minutos).'
-                if (Confirm-AccionDeTablero -Resumen 'Se releeran los discos virtuales en el disco frio para detectar degradacion de bits contra sus manifiestos.' -EtiquetaSi 'Iniciar lectura profunda') {
-                    & "$nucleo\laboratorio.ps1" @comunes -Accion Validar -Profundo
-                    [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Laboratorio VM')
-                }
-                $script:Ctx.CanceladaEnVista = $false
-            }
-            '3' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[3] > [3] SIMULACION AL NODO SMB'
-                Invoke-OpcionDelTablero -Opcion 'LabSimular' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Laboratorio VM')
-            }
-            '4' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[3] > [4] SIMULACION AL DISCO FRIO'
-                Write-Anuncio -Que 'Vista previa de copia fria del laboratorio VM' `
-                    -Detalle 'NO escribe nada en el disco USB. Mide bloques a copiar y espacio requerido.'
-                $pf = & "$nucleo\laboratorio.ps1" @comunes -Accion PreviaFrio
-                Show-GuardadoDelLaboratorio -Resultado $pf
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Laboratorio VM')
-            }
-            '5' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[3] > [5] SINCRONIZAR LABORATORIO AL NODO'
-                Invoke-OpcionDelTablero -Opcion 'LabGuardar' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                if (-not $script:Ctx.CanceladaEnVista) { [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Laboratorio VM') }
-                $script:Ctx.CanceladaEnVista = $false
-            }
-            '6' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[3] > [6] COPIA FRIA DE VMS AL USB'
-                Write-Anuncio -Que 'Copia fria diferencial de VMs al disco USB' `
-                    -Detalle 'Escribe bloques en el disco frio (aditivo, reanudable, sin red). Requiere VMs apagadas.'
-                $discoLab = Get-DiscoFrio -Configuracion $Configuracion 2>$null
-                if (-not $discoLab) {
-                    Show-DiscoFrioNoConectado -Configuracion $Configuracion
-                    [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Laboratorio VM')
-                }
-                elseif (Confirm-AccionDeTablero -Resumen ('Se copiara el laboratorio VM por bloques al disco frio en {0} (firma {1}). Confirme que todas las VMs estan apagadas.' -f $discoLab.Raiz, $discoLab.Firma)) {
-                    $gf = & "$nucleo\laboratorio.ps1" @comunes -Accion GuardarFrio -Confirm:$false
-                    Show-GuardadoDelLaboratorio -Resultado $gf
-                    [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Laboratorio VM')
-                }
-                $script:Ctx.CanceladaEnVista = $false
-            }
-            '7' {
-                Invoke-VistaLecturaPi -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-            }
+            '1' { Invoke-FlujoGuardarVm -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            '2' { Invoke-VistaLecturaPi -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            { $_ -in @('', '0') } { return }
             default {
                 Write-Veredicto -Nivel 'SIN DATOS' -Frase ('Opcion "{0}" no valida en esta vista.' -f $el)
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Laboratorio VM')
+                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar')
+            }
+        }
+    }
+}
+
+function Invoke-FlujoGuardarVm {
+    <#
+        .SYNOPSIS
+            [3] -> [1]: guarda las VMs en el NAS. Solo viaja lo que cambio.
+        .DESCRIPTION
+            ANTES DE EMPEZAR SE MIRA LO QUE HARIA FALLAR EL GUARDADO, y se dice
+            con su salida: VMs encendidas (apagarlas y comprobar otra vez), una
+            lectura en la Pi sin recoger, o VMs que el NAS tiene distintas de lo
+            anotado y hay que leer antes en la Pi (se ofrece lanzarla).
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][psobject] $Configuracion,
+        [AllowEmptyString()][string] $RutaConfiguracion = ''
+    )
+
+    $cab = '[3] > [1] GUARDAR LAS VMS EN EL NAS'
+    $comunes = @{}
+    if ($RutaConfiguracion) { $comunes['RutaConfiguracion'] = $RutaConfiguracion }
+    $p = $script:Paleta
+    $carpeta = Get-CarpetaDeEstado -Configuracion $Configuracion
+    while ($true) {
+        $enCurso = Get-OperacionEnCurso -Configuracion $Configuracion
+        if ($enCurso) { Watch-OperacionYaEnCurso -Operacion $enCurso -Configuracion $Configuracion -Cabecera $cab; return }
+
+        Clear-PantallaInteractiva
+        Write-CabeceraDeVista -Titulo $cab
+        if (-not (Get-FichaDelLaboratorio -Configuracion $Configuracion)) {
+            Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La configuracion no declara el laboratorio.' -Accion 'Anade el bloque laboratorio a 3-Config/respaldo.jsonc.'
+            [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return
+        }
+        if (Read-LecturaDelLaboratorio -Carpeta $carpeta) {
+            Write-Veredicto -Nivel 'ATENCION' -Frase 'Hay una lectura en la Pi sin recoger: mientras tanto no se puede guardar.' `
+                -Accion '[3] -> [2] la ensena en vivo; al terminar se recoge sola y ya se puede guardar.'
+            [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return
+        }
+        $vms = Confirm-VmApagada -Configuracion $Configuracion -QuePasa 'Las VMs tienen que estar apagadas (sin suspender) todo el guardado.'
+        if ($vms -ne 'Apagadas') { return }
+
+        Write-Linea ('   {0}Mirando si alguna VM hay que leerla antes en la Pi...{1}' -f $p.Tenue, $p.Fin)
+        $plan = & "$nucleo\laboratorio.ps1" @comunes -Accion PlanLectura
+        if ($plan -and $plan.NodoVivo -and $plan.PendientesArchivos -gt 0) {
+            Write-Linea ' '
+            Write-Veredicto -Nivel 'ATENCION' -Frase ('{0} VM(s) estan en el NAS distintas de lo anotado y hay que leerlas antes en la Pi: {1} ({2}, unos {3}).' -f
+                @($plan.PendientesVms).Count, ($plan.PendientesVms -join ', '), (Format-BytesDelLaboratorio -Bytes $plan.PendientesBytes),
+                (Format-EstimacionDeDuracion -Minutos $plan.PendientesMinutos)) `
+                -Accion 'Sin esa lectura no se sabe que tiene el NAS de ellas y no se escribe encima.'
+            Write-Linea ' '
+            Write-Linea ('   {0}[1]{1} Leerlas ahora en la Pi (trabaja sola; puedes usar el PC y las VMs)' -f ($p.Fuerte + $p.Valor), $p.Fin)
+            Write-Linea ('   {0}[2]{1} Guardar ya las demas' -f ($p.Fuerte + $p.Valor), $p.Fin)
+            Write-Linea ('   {0}[0 / Enter]{1} Volver' -f ($p.Fuerte + $p.Valor), $p.Fin)
+            Write-Linea ' '
+            $r = ('' + (Read-Host '   accion')).Trim()
+            if ($r -eq '1') {
+                Show-LecturaDelLaboratorio -Resultado (& "$nucleo\laboratorio.ps1" @comunes -Accion Leer -SoloPendientes -Confirm:$false)
+                Start-Sleep -Milliseconds 900
+                Invoke-VistaLecturaPi -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
+                return
+            }
+            if ($r -ne '2') { return }
+        }
+
+        $op = Start-OperacionDeFondo -Flujo 'guardarvms' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Confirm:$false
+        $fin = Watch-OperacionEnVivo -Operacion $op -Titulo (Get-TituloDeFlujo -Flujo 'guardarvms') -Configuracion $Configuracion -Cabecera $cab
+        if ($fin.Final -eq 'SegundoPlano') { return }
+        $guardado = $null
+        if ($fin.Resultado -and $fin.Resultado.Resultados) { $guardado = $fin.Resultado.Resultados['guardar'] }
+        if ($fin.Final -eq 'Terminada' -and $guardado) {
+            Write-Linea ' '
+            Show-GuardadoDelLaboratorio -Resultado $guardado
+            $nivel = if ($guardado.Estado -eq 'Protegido' -and -not $guardado.Abortada) { 'OK' } else { 'FALLO' }
+        }
+        else { $nivel = Show-VeredictoDeOperacion -Fin $fin -Flujo 'guardarvms' }
+        if ($nivel -eq 'OK' -or $fin.Final -eq 'Detenida') { [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return }
+        if ((Read-OpcionDeRecuperacion -Configuracion $Configuracion -Desde $op.Inicio) -ne 'Reintentar') { return }
+    }
+}
+
+function Invoke-VistaLecturaPi {
+    <#
+        .SYNOPSIS
+            [3] -> [2]: la lectura de las VMs del NAS en la Pi. Lanzarla,
+            seguirla en vivo, cancelarla y recogerla.
+        .DESCRIPTION
+            LA PI RELEE CADA DISCO VIRTUAL DEL NAS, Y SON HORAS. Sirve para dos
+            cosas: comprobar a fondo que la copia del NAS no se ha degradado, y
+            anotar lo que el NAS tiene de una VM que se toco por fuera. Corre en
+            la Pi: el PC y las VMs se pueden usar mientras tanto.
+
+            SIN OPCIONES DE "ACTUALIZAR". Con una lectura en marcha la pantalla
+            se refresca sola y la recoge al terminar; sin lectura, dice cuanto
+            costaria leer lo pendiente o todo.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][psobject] $Configuracion,
+        [AllowEmptyString()][string] $RutaConfiguracion = ''
+    )
+
+    $comunes = @{}
+    if ($RutaConfiguracion) { $comunes['RutaConfiguracion'] = $RutaConfiguracion }
+    $p = $script:Paleta; $u = $script:Capacidades.Unicode
+    $carpeta = Get-CarpetaDeEstado -Configuracion $Configuracion
+    $cab = '[3] > [2] LECTURA DE LAS VMS EN LA PI'
+    $anunciar = {
+        Write-Anuncio -Que 'Leer en la Pi las VMs del NAS' `
+            -Detalle 'La Pi relee cada disco virtual del NAS y anota lo que tiene. Puedes seguir usando el PC y las VMs.'
+        Write-Linea ' '
+    }
+
+    while ($true) {
+        Clear-PantallaInteractiva
+        Write-CabeceraDeVista -Titulo $cab
+        if (Read-LecturaDelLaboratorio -Carpeta $carpeta) {
+            Watch-LecturaPi -Comunes $comunes -Cabecera $cab
+            return
+        }
+        & $anunciar
+        Write-Linea ('   {0}Mirando que hay que leer...{1}' -f $p.Tenue, $p.Fin)
+        $plan = & "$nucleo\laboratorio.ps1" @comunes -Accion PlanLectura
+        Clear-PantallaInteractiva
+        Write-CabeceraDeVista -Titulo $cab
+        & $anunciar
+        if (-not $plan -or -not $plan.TieneLaboratorio) {
+            Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La configuracion no declara el laboratorio.'
+            [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return
+        }
+        if (-not $plan.NodoVivo) {
+            Write-Veredicto -Nivel 'SIN DATOS' -Frase 'El NAS no responde: no se puede consultar el laboratorio.' `
+                -Accion 'Comprueba que esta encendido y vuelve a entrar.'
+            [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return
+        }
+        if ($plan.TotalArchivos -eq 0) {
+            Write-Veredicto -Nivel 'SIN DATOS' -Frase 'En el NAS no hay discos virtuales grandes que leer.'
+            [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return
+        }
+
+        $durTodo = Format-EstimacionDeDuracion -Minutos $plan.TotalMinutos
+        Write-Linea ('   {0}Todas las VMs        {1}  {2} archivo(s), {3}  (unos {4} en la Pi)' -f
+            $p.Etiqueta, $p.Fin, $plan.TotalArchivos, (Format-BytesDelLaboratorio -Bytes $plan.TotalBytes), $durTodo)
+        $hayPendientes = ($plan.PendientesArchivos -gt 0)
+        if ($hayPendientes) {
+            Write-Linea ('   {0}Pendientes de leer   {1}  {2}{3} archivo(s) de {4}, {5}  (unos {6}){1}' -f
+                $p.Etiqueta, $p.Fin, $p.Ambar, $plan.PendientesArchivos, ($plan.PendientesVms -join ', '),
+                (Format-BytesDelLaboratorio -Bytes $plan.PendientesBytes), (Format-EstimacionDeDuracion -Minutos $plan.PendientesMinutos))
+        }
+        else {
+            Write-Linea ('   {0}Pendientes de leer   {1}  {2}ninguna: lo anotado cuadra con el NAS{1}' -f $p.Etiqueta, $p.Fin, $p.Verde)
+        }
+        Write-Linea ' '
+        Write-Linea (Get-Regla -Paleta $p -Unicode $u)
+        if ($hayPendientes) {
+            Write-Linea ('   {0}[1]{1} Leer solo las pendientes (unos {2})' -f ($p.Fuerte + $p.Valor), $p.Fin, (Format-EstimacionDeDuracion -Minutos $plan.PendientesMinutos))
+            Write-Linea ('   {0}[2]{1} Leer todas: comprobacion completa (unos {2})' -f ($p.Fuerte + $p.Valor), $p.Fin, $durTodo)
+        }
+        else {
+            Write-Linea ('   {0}[1]{1} Leer todas: comprobacion completa (unos {2})' -f ($p.Fuerte + $p.Valor), $p.Fin, $durTodo)
+        }
+        Write-Linea ('   {0}[0]{1} Volver' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        Write-Linea ' '
+
+        $el = ('' + (Read-Host '   accion')).Trim()
+        $soloPendientes = $false
+        if ($hayPendientes -and $el -eq '1') { $soloPendientes = $true }
+        elseif (($hayPendientes -and $el -eq '2') -or (-not $hayPendientes -and $el -eq '1')) { $soloPendientes = $false }
+        else { return }
+
+        $cuantos = if ($soloPendientes) { $plan.PendientesArchivos } else { $plan.TotalArchivos }
+        $bytes = if ($soloPendientes) { $plan.PendientesBytes } else { $plan.TotalBytes }
+        $minutos = if ($soloPendientes) { $plan.PendientesMinutos } else { $plan.TotalMinutos }
+        $resumen = 'Se lanzara en la Pi la lectura de {0} archivo(s) ({1}, unos {2}). Mientras corre no se pueden guardar las VMs en el NAS.' -f
+            $cuantos, (Format-BytesDelLaboratorio -Bytes $bytes), (Format-EstimacionDeDuracion -Minutos $minutos)
+        if (-not (Confirm-AccionDeTablero -Resumen $resumen -EtiquetaSi 'Lanzar la lectura')) { return }
+        $argsLeer = @{ Accion = 'Leer'; Confirm = $false }
+        if ($soloPendientes) { $argsLeer['SoloPendientes'] = $true }
+        $lanzada = & "$nucleo\laboratorio.ps1" @comunes @argsLeer
+        Show-LecturaDelLaboratorio -Resultado $lanzada
+        if (-not $lanzada -or $lanzada.Estado -ne 'Lanzada') { [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return }
+        Start-Sleep -Milliseconds 900
+    }
+}
+
+function Watch-LecturaPi {
+    <#
+        .SYNOPSIS
+            Sigue en vivo una lectura en la Pi: se refresca cada 10 s, la recoge
+            al terminar y se puede cancelar.
+        .PARAMETER Comunes
+            Los parametros comunes para laboratorio.ps1 (la ruta de config).
+        .PARAMETER Cabecera
+            La ruta de la vista.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][hashtable] $Comunes,
+        [Parameter(Mandatory)][string] $Cabecera
+    )
+
+    $p = $script:Paleta; $u = $script:Capacidades.Unicode
+    while ($true) {
+        $est = & "$nucleo\laboratorio.ps1" @Comunes -Accion EstadoLectura
+        Clear-PantallaInteractiva
+        Write-CabeceraDeVista -Titulo $Cabecera
+        if (-not $est -or -not $est.EnCurso) {
+            Write-Veredicto -Nivel 'SIN DATOS' -Frase 'Ya no hay ninguna lectura en curso.'
+            [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return
+        }
+        if ($est.Terminada) {
+            Write-Anuncio -Que 'Lectura terminada en la Pi: recogiendo lo leido' -Detalle 'Se bajan las huellas por bloque y se anota lo que el NAS tiene.'
+            Write-Linea ' '
+            Show-LecturaDelLaboratorio -Resultado (& "$nucleo\laboratorio.ps1" @Comunes -Accion Leer -Confirm:$false)
+            [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return
+        }
+        Write-TarjetaDeLecturaPi -EstadoLectura $est
+        Write-Linea ' '
+        Write-Linea (Get-Regla -Paleta $p -Unicode $u)
+        Write-Linea ('   {0}Ultima consulta {1:HH:mm:ss} - se refresca sola cada 10 s y se recoge al terminar{2}' -f $p.Tenue, (Get-Date), $p.Fin)
+        Write-Linea ('   {0}[0 / Esc]{1} volver (la Pi sigue)    {0}[C]{1} cancelar la lectura' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        if (-not (Test-ConsolaInteractiva)) { return }
+
+        $accion = ''
+        for ($paso = 0; $paso -lt 50 -and -not $accion; $paso++) {
+            if ([Console]::KeyAvailable) {
+                $k = [Console]::ReadKey($true)
+                $c = ('' + $k.KeyChar).ToUpperInvariant()
+                if ($c -eq '0' -or $k.Key -eq [ConsoleKey]::Escape) { $accion = 'Volver' }
+                elseif ($c -eq 'C') { $accion = 'Cancelar' }
+                elseif ($k.Key -eq [ConsoleKey]::Enter) { $accion = 'Refrescar' }
+            }
+            if (-not $accion) { Start-Sleep -Milliseconds 200 }
+        }
+        if ($accion -eq 'Volver') { return }
+        if ($accion -eq 'Cancelar') {
+            $resumen = 'Se detendra la lectura en la Pi. El disco del NAS y lo ya anotado no se tocan; lo que faltaba se puede volver a leer.'
+            if (Confirm-AccionDeTablero -Resumen $resumen -EtiquetaSi 'Cancelar la lectura') {
+                $c2 = & "$nucleo\laboratorio.ps1" @Comunes -Accion CancelarLectura -Confirm:$false
+                if ($c2 -and $c2.Cancelada) { Write-Veredicto -Nivel 'OK' -Frase $c2.Detalle }
+                else { Write-Veredicto -Nivel 'FALLO' -Frase $(if ($c2) { '' + $c2.Detalle } else { 'No se pudo cancelar la lectura.' }) }
+                [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Maquinas virtuales'); return
             }
         }
     }
@@ -3687,7 +3918,11 @@ function Invoke-VistaLaboratorio {
 function Invoke-VistaRecuperacion {
     <#
         .SYNOPSIS
-            Subvista [4]: recuperacion ante desastres (_SEMILLA y estado DR).
+            [4]: la semilla para rehacer este equipo desde cero, y el ensayo.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
     #>
     [CmdletBinding()]
     [OutputType([void])]
@@ -3698,52 +3933,156 @@ function Invoke-VistaRecuperacion {
 
     $p = $script:Paleta; $u = $script:Capacidades.Unicode
     $carpeta = Get-CarpetaDeEstado -Configuracion $Configuracion
-    $seguirV = $true
-    while ($seguirV) {
+    while ($true) {
         Clear-PantallaInteractiva
         Write-CabeceraDeVista -Titulo '[4] RECUPERACION ANTE DESASTRES (_SEMILLA)'
         $est = Read-EstadoRespaldo -Carpeta $carpeta
-        $sem = Format-Antiguedad -Momento ('' + $est['semilla_momento'])
-        $dr = if ($est.ContainsKey('restauracion_probada') -and $est['restauracion_probada']) { '' + $est['restauracion_probada'] } else { 'pendiente (nunca registrada)' }
-        Write-Linea ('   {0}Ultima verificacion  {1}  {2}' -f $p.Etiqueta, $p.Fin, $sem)
-        Write-Linea ('   {0}Ensayo DR en limpio  {1}  {2}' -f $p.Etiqueta, $p.Fin, $dr)
+        $tonoS = switch ('' + $est['semilla_estado']) { 'OK' { $p.Valor } 'Falla' { $p.Rojo } default { $p.Ambar } }
+        $ensayo = '' + $est['restauracion_momento']
+        if (-not $ensayo) { $ensayo = '' + $est['restauracion_probada'] }
+        $textoEnsayo = 'nunca (criterio 11)'
+        $tonoE = $p.Ambar
+        if ($ensayo) {
+            $textoEnsayo = Format-Antiguedad -Momento $ensayo
+            if ($est['restauracion_detalle']) { $textoEnsayo += (' - ' + $est['restauracion_detalle']) }
+            $tonoE = if (('' + $est['restauracion_estado']) -eq 'Falla') { $p.Rojo } else { $p.Valor }
+        }
+        Write-Linea ('   {0}Semilla en el NAS    {1}  {2}{3}{1}  {4}' -f $p.Etiqueta, $p.Fin, $tonoS, (Format-Antiguedad -Momento ('' + $est['semilla_momento'])), ('' + $est['semilla_detalle']))
+        Write-Linea ('   {0}Ensayo en limpio     {1}  {2}{3}{1}' -f $p.Etiqueta, $p.Fin, $tonoE, $textoEnsayo)
+        Write-Linea ('   {0}La semilla es la lista de programas y el guion RESTAURAR.ps1 para rehacer este PC{1}' -f $p.Tenue, $p.Fin)
+        Write-Linea ('   {0}desde cero (menos de 1 MB). No guarda programas ni llaves privadas.{1}' -f $p.Tenue, $p.Fin)
         Write-Linea ' '
         Write-Linea (Get-Regla -Paleta $p -Unicode $u -Ancho $script:AnchoTablero)
-        Write-Linea ('   {0}[1]{1} Verificar integridad de _SEMILLA y RESTAURAR.ps1 en el nodo' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[2]{1} Regenerar _SEMILLA en el nodo (sin llaves privadas)' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[3]{1} Actualizar estado' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        Write-Linea ('   {0}[1]{1} Actualizar la semilla y comprobar que se lee' -f ($p.Fuerte + $p.Valor), $p.Fin)
+        Write-Linea ('   {0}[2]{1} Anotar un ensayo de restauracion hecho en una maquina limpia' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ('   {0}[0]{1} Volver a la consola' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ' '
 
         $el = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
         switch ($el) {
-            ''  { $seguirV = $false }
-            '0' { $seguirV = $false }
-            '3' { }
-            '1' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[4] > [1] VERIFICACION DE _SEMILLA'
-                Invoke-OpcionDelTablero -Opcion 'SemillaProbar' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Recuperacion')
-            }
-            '2' {
-                Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[4] > [2] REGENERAR _SEMILLA'
-                Invoke-OpcionDelTablero -Opcion 'SemillaRegenerar' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-                if (-not $script:Ctx.CanceladaEnVista) { [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Recuperacion') }
-                $script:Ctx.CanceladaEnVista = $false
-            }
+            '1' { Invoke-FlujoSemilla -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            '2' { Register-EnsayoDeRestauracion -Configuracion $Configuracion }
+            { $_ -in @('', '0') } { return }
             default {
                 Write-Veredicto -Nivel 'SIN DATOS' -Frase ('Opcion "{0}" no valida en esta vista.' -f $el)
-                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Recuperacion')
+                [void](Wait-CierreDeVista -EtiquetaVolver 'continuar')
             }
         }
     }
 }
 
+function Invoke-FlujoSemilla {
+    <#
+        .SYNOPSIS
+            [4] -> [1]: regenera la semilla en el NAS y comprueba que se lee.
+        .DESCRIPTION
+            Antes eran dos opciones -regenerar y verificar- que solo tienen
+            sentido juntas: una semilla recien escrita que no se comprueba es
+            una promesa. Escribe menos de 1 MB en el NAS (_SEMILLA) y no lleva
+            llaves privadas (ADR-0080).
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][psobject] $Configuracion,
+        [AllowEmptyString()][string] $RutaConfiguracion = ''
+    )
+
+    $cab = '[4] > [1] SEMILLA DE RECUPERACION'
+    while ($true) {
+        Clear-PantallaInteractiva
+        Write-CabeceraDeVista -Titulo $cab
+        $unc = '' + $Configuracion.destinos.nodo.unc
+        if (-not (Test-Path -LiteralPath $unc -ErrorAction SilentlyContinue)) {
+            Write-Veredicto -Nivel 'SIN DATOS' -Frase ('El NAS no responde en {0}: no se escribio nada.' -f $unc) `
+                -Accion 'Comprueba que esta encendido y en la red.'
+            if ((Read-OpcionDeRecuperacion -Configuracion $Configuracion) -eq 'Reintentar') { continue }
+            return
+        }
+        $op = Start-OperacionDeFondo -Flujo 'semilla' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Confirm:$false
+        $fin = Watch-OperacionEnVivo -Operacion $op -Titulo (Get-TituloDeFlujo -Flujo 'semilla') -Configuracion $Configuracion -Cabecera $cab
+        if ($fin.Final -eq 'SegundoPlano') { return }
+        $comprobacion = $null
+        if ($fin.Resultado -and $fin.Resultado.Resultados) { $comprobacion = $fin.Resultado.Resultados['comprobar'] }
+        Write-Linea ' '
+        if ($fin.Final -eq 'Terminada' -and $comprobacion) {
+            Show-EstadoDeSemilla -Comprobacion $comprobacion -Estado (Read-EstadoRespaldo -Carpeta (Get-CarpetaDeEstado -Configuracion $Configuracion))
+            $nivel = if ($comprobacion.Correcto) { 'OK' } else { 'FALLO' }
+        }
+        else { $nivel = Show-VeredictoDeOperacion -Fin $fin -Flujo 'semilla' }
+        if ($nivel -eq 'OK' -or $fin.Final -eq 'Detenida') { [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Recuperacion'); return }
+        if ((Read-OpcionDeRecuperacion -Configuracion $Configuracion -Desde $op.Inicio) -ne 'Reintentar') { return }
+    }
+}
+
+function Register-EnsayoDeRestauracion {
+    <#
+        .SYNOPSIS
+            [4] -> [2]: anota un ensayo de restauracion que hizo una persona.
+        .DESCRIPTION
+            EL CRITERIO 11 LO CUMPLE UNA PERSONA, NO ESTE PROGRAMA: restaurar en
+            una maquina limpia y cronometrarlo (aprovisionar maquinas queda
+            fuera de alcance, seccion 16). Aqui se explica como y se anota cuando
+            se hizo, cuanto tardo y si salio bien. Hasta el 2026-11-29 no habia
+            donde anotarlo, y INTEGRIDAD se quedaba en ambar para siempre.
+
+            UN ENSAYO QUE SALIO MAL TAMBIEN SE ANOTA, y no pone nada en verde:
+            es la informacion mas util que puede dar un ensayo.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param([Parameter(Mandatory)][psobject] $Configuracion)
+
+    $p = $script:Paleta
+    Clear-PantallaInteractiva
+    Write-CabeceraDeVista -Titulo '[4] > [2] ENSAYO DE RESTAURACION'
+    $nodo = $Configuracion.destinos.nodo
+    $semilla = '{0}\{1}\{2}\_SEMILLA' -f ('' + $nodo.unc).TrimEnd('\'), $nodo.raiz, $nodo.prefijoEquipo
+    Write-Anuncio -Que 'Ensayo de restauracion en una maquina limpia' -Detalle 'Lo haces tu; esta pantalla solo lo anota.'
+    Write-Linea ' '
+    Write-Linea '     1. Crea una VM limpia de Windows en VMware.'
+    Write-Linea ('     2. Copia a ella la carpeta de la semilla: {0}' -f $semilla)
+    Write-Linea '     3. Ejecuta RESTAURAR.ps1 y cronometra hasta tener el equipo usable.'
+    Write-Linea '     4. Vuelve aqui y anota como fue.'
+    Write-Linea ' '
+    $minutos = ('' + (Read-Host '   Minutos que tardo (Enter para volver sin anotar)')).Trim()
+    if (-not $minutos) { return }
+    [int] $n = 0
+    if (-not [int]::TryParse($minutos, [ref]$n) -or $n -lt 1 -or $n -gt 10000) {
+        Write-Veredicto -Nivel 'SIN DATOS' -Frase ('"{0}" no son minutos. No se anoto nada.' -f $minutos)
+        [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Recuperacion'); return
+    }
+    $bien = Test-ConfirmacionPositiva -Respuesta (Read-Host '   Quedo el equipo usable? [S] si / [N] no')
+    $nota = ('' + (Read-Host '   Nota breve (opcional)')).Trim()
+    $detalle = '{0} en {1} min' -f $(if ($bien) { 'restaurado' } else { 'NO quedo usable' }), $n
+    if ($nota) { $detalle += (': ' + $nota) }
+    Write-EstadoDeComprobacion -Tipo 'restauracion' -Correcto $bien -Detalle $detalle `
+        -Carpeta (Get-CarpetaDeEstado -Configuracion $Configuracion) -Confirm:$false
+    Write-RegistroRespaldo -Nivel $(if ($bien) { 'OK' } else { 'ATENCION' }) -Etapa 'restauracion' -Mensaje ('Ensayo de restauracion anotado: {0}.' -f $detalle)
+    Write-Linea ' '
+    if ($bien) { Write-Veredicto -Nivel 'OK' -Frase ('Ensayo anotado: {0}. INTEGRIDAD ya lo cuenta.' -f $detalle) }
+    else {
+        Write-Veredicto -Nivel 'ATENCION' -Frase ('Ensayo anotado: {0}.' -f $detalle) `
+            -Accion 'Lo que fallo es lo que hay que arreglar en la semilla o en RESTAURAR.ps1; despues repite el ensayo.'
+    }
+    Write-Linea ('   {0}Anotado en ESTADO.txt (restauracion_*).{1}' -f $p.Tenue, $p.Fin)
+    [void](Wait-CierreDeVista -EtiquetaVolver 'volver a Recuperacion')
+}
+
 function Invoke-VistaProgramacion {
     <#
         .SYNOPSIS
-            Subvista [5]: unifica estado de tareas/integridad del motor y
-            gestion de ventanas de ejecucion.
+            [5]: estado de las tareas e integridad del motor, y el horario.
+        .PARAMETER Configuracion
+            La configuracion vigente.
+        .PARAMETER RutaConfiguracion
+            La ruta, si no es la de 3-Config.
     #>
     [CmdletBinding()]
     [OutputType([void])]
@@ -3753,26 +4092,20 @@ function Invoke-VistaProgramacion {
     )
 
     $p = $script:Paleta; $u = $script:Capacidades.Unicode
-    $seguirV = $true
-    while ($seguirV) {
+    while ($true) {
         Clear-PantallaInteractiva
         Write-CabeceraDeVista -Titulo '[5] PROGRAMACION Y SERVICIO'
         Show-VeredictoDelAutomatismo
         Write-Linea ' '
         Write-Linea (Get-Regla -Paleta $p -Unicode $u -Ancho $script:AnchoTablero)
         Write-Linea ('   {0}[1]{1} Administrar ventanas de ejecucion y umbral de alerta' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[2]{1} Re-evaluar servicio' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ('   {0}[0]{1} Volver a la consola' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ' '
 
         $el = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
         switch ($el) {
-            ''  { $seguirV = $false }
-            '0' { $seguirV = $false }
-            '2' { }
-            '1' {
-                $null = Show-Reparto -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-            }
+            '1' { $null = Show-Reparto -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            { $_ -in @('', '0') } { return }
             default {
                 Write-Veredicto -Nivel 'SIN DATOS' -Frase ('Opcion "{0}" no valida en esta vista.' -f $el)
                 [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Programacion')
@@ -3784,19 +4117,19 @@ function Invoke-VistaProgramacion {
 function Invoke-VistaDiagnostico {
     <#
         .SYNOPSIS
-            Subvista [6]: cola completa de alertas priorizadas, carpetas sin
-            clasificar, estado completo y eventos recientes del registro diario.
+            [6]: alertas priorizadas, carpetas sin clasificar, estado completo y
+            ultimos eventos del registro del dia. Solo lee.
+        .PARAMETER Configuracion
+            La configuracion vigente.
     #>
     [CmdletBinding()]
     [OutputType([void])]
     param(
-        [Parameter(Mandatory)][psobject] $Configuracion,
-        [AllowEmptyString()][string] $RutaConfiguracion = ''
+        [Parameter(Mandatory)][psobject] $Configuracion
     )
 
     $p = $script:Paleta; $u = $script:Capacidades.Unicode
-    $seguirV = $true
-    while ($seguirV) {
+    while ($true) {
         Clear-PantallaInteractiva
         Write-CabeceraDeVista -Titulo '[6] DIAGNOSTICO E INVENTARIO'
         $dDiag = Get-DatosDeVentana -Configuracion $Configuracion
@@ -3816,23 +4149,25 @@ function Invoke-VistaDiagnostico {
         Write-Linea ('   {0}[1]{1} Carpetas sin clasificar en contenedores' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ('   {0}[2]{1} Registro de estado completo (ESTADO.txt)' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ('   {0}[3]{1} Ultimos 20 eventos del registro de hoy' -f ($p.Fuerte + $p.Valor), $p.Fin)
-        Write-Linea ('   {0}[4]{1} Actualizar diagnostico' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ('   {0}[0]{1} Volver a la consola' -f ($p.Fuerte + $p.Valor), $p.Fin)
         Write-Linea ' '
 
         $el = ('' + (Read-Host '   accion')).Trim().ToUpperInvariant()
         switch ($el) {
-            ''  { $seguirV = $false }
-            '0' { $seguirV = $false }
-            '4' { }
             '1' {
                 Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[6] > [1] CARPETAS SIN CLASIFICAR'
-                Invoke-OpcionDelTablero -Opcion 'HuerfanosVer' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
+                Write-Anuncio -Que 'Carpetas sin clasificar en contenedores' -Detalle 'Solo lee en local (milisegundos). Excluye junctions de Windows.'
+                Show-Huerfano -Configuracion $Configuracion
                 [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Diagnostico')
             }
             '2' {
                 Clear-PantallaInteractiva; Write-CabeceraDeVista -Titulo '[6] > [2] ESTADO COMPLETO'
-                Invoke-OpcionDelTablero -Opcion 'EstadoCompleto' -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
+                Write-Anuncio -Que 'Estado completo del cliente' -Detalle 'Solo lee ESTADO.txt y las raices locales vigentes.'
+                $est = Read-EstadoRespaldo -Carpeta (Get-CarpetaDeEstado -Configuracion $Configuracion)
+                Show-Texto -Objeto $est -Vacio 'No hay estado escrito todavia.'
+                $raices = @(Get-RaicesDeRespaldo -Configuracion $Configuracion)
+                $nivel = switch ('' + $est['estado']) { 'Protegido' { 'OK' } 'Falla' { 'FALLO' } 'SinDatos' { 'SIN DATOS' } default { 'ATENCION' } }
+                Write-Veredicto -Nivel $nivel -Frase ('Estado {0}: {1} ({2} raices activas en disco).' -f ('' + $est['estado']), ('' + $est['detalle']), $raices.Count)
                 [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Diagnostico')
             }
             '3' {
@@ -3849,6 +4184,7 @@ function Invoke-VistaDiagnostico {
                 }
                 [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Diagnostico')
             }
+            { $_ -in @('', '0') } { return }
             default {
                 Write-Veredicto -Nivel 'SIN DATOS' -Frase ('Opcion "{0}" no valida en esta vista.' -f $el)
                 [void](Wait-CierreDeVista -EtiquetaVolver 'continuar en Diagnostico')
@@ -3871,279 +4207,28 @@ function Invoke-OpcionDelTablero {
             se vuelve al menu: el dia que algo va mal es justo el dia que hace
             falta el tablero.
         .PARAMETER Opcion
-            Lo que se tecleo, ya en mayusculas.
+            Lo que se tecleo: un digito de [1] a [6].
         .PARAMETER Configuracion
             El objeto de configuracion vigente.
         .PARAMETER RutaConfiguracion
             La ruta, si se paso una; vacia para la de 3-Config.
-        .PARAMETER Interactivo
-            Activa confirmaciones de 1 paso en acciones de escritura y reintento
-            guiado cuando el disco frio no esta conectado.
     #>
     [CmdletBinding()]
+    [OutputType([void])]
     param(
         [Parameter(Mandatory)][AllowEmptyString()][string] $Opcion,
         [Parameter(Mandatory)][psobject] $Configuracion,
-        [AllowEmptyString()][string] $RutaConfiguracion = '',
-        [switch] $Interactivo
+        [AllowEmptyString()][string] $RutaConfiguracion = ''
     )
-
-    $comunes = @{}
-    if ($RutaConfiguracion) { $comunes['RutaConfiguracion'] = $RutaConfiguracion }
 
     try {
         switch ($Opcion.ToUpperInvariant()) {
-            '1' {
-                Invoke-VistaNodo -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-            }
-            '2' {
-                Invoke-VistaDiscoFrio -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-            }
-            '3' {
-                Invoke-VistaLaboratorio -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-            }
-            '4' {
-                Invoke-VistaRecuperacion -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-            }
-            '5' {
-                Invoke-VistaProgramacion -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-            }
-            '6' {
-                Invoke-VistaDiagnostico -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-            }
-            'NODOCOPIAR' {
-                # NO HAY NADA QUE AUTORIZAR DESDE AQUI (ADR-0085). Cuando
-                # existia el freno, autorizarlo estaba deliberadamente fuera
-                # del menu para que no fuera un clic. Retirada la capa 2, los
-                # abortos que quedan -centinela, origen inutilizable, deuda- no
-                # se autorizan de ninguna manera, ni aqui ni en la consola.
-                $puerta = Test-HayCorridaEnCurso -Configuracion $Configuracion
-                if ($puerta.EnCurso) {
-                    Write-Veredicto -Nivel 'ATENCION' -Frase $puerta.Detalle
-                }
-                else {
-                    Write-Anuncio -Que 'Copia al NODO' `
-                        -Detalle 'Escribe en el nodo. Migra renombres NN_ reconocidos por centinela y omite raices sin cambios.'
-                    if ($Interactivo -and -not (Confirm-AccionDeTablero -Resumen 'Se copiaran al nodo las raices con cambios y se verificaran las huellas de lo copiado.')) {
-                        return
-                    }
-                    $r1 = & "$nucleo\respaldo.ps1" @comunes -Confirm:$false
-                    if ($null -eq $r1) {
-                        Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La corrida no devolvio resultado.'
-                    }
-                    elseif ($r1.Abortada) {
-                        Write-Veredicto -Nivel 'FALLO' -Frase ('' + $r1.Motivo) `
-                            -Accion 'No se escribio nada. Revisa el registro de hoy en LOCALAPPDATA\NasRespaldo\registro.'
-                    }
-                    else {
-                        $fallos1 = @($r1.Copias | Where-Object { -not $_.Correcto }).Count
-                        $copiados1 = 0
-                        foreach ($c1 in @($r1.Copias)) { $copiados1 += [int]$c1.NumACopiar }
-                        $ren1 = if ($r1.PSObject.Properties.Name -contains 'Renombres') { @($r1.Renombres).Count } else { 0 }
-                        $notaRen = if ($ren1 -gt 0) { ', {0} renombre(s) migrado(s)' -f $ren1 } else { '' }
-                        if ($fallos1 -gt 0) {
-                            Write-Veredicto -Nivel 'FALLO' -Frase ('{0} de {1} raices fallaron al copiar ({2} archivos copiados{3}).' -f $fallos1, @($r1.Copias).Count, $copiados1, $notaRen) `
-                                -Accion 'Revisa el registro de hoy para ver que raiz devolvio error de robocopy.'
-                        }
-                        else {
-                            Write-Veredicto -Nivel 'OK' -Frase ('{0} raices al dia en el nodo, {1} archivos copiados{2}.' -f @($r1.Copias).Count, $copiados1, $notaRen)
-                        }
-                    }
-                }
-            }
-            'NODOSIMULAR' {
-                Write-Anuncio -Que 'Simulacion de la copia al NODO' `
-                    -Detalle 'NO escribe nada. Mide que cambiaria en las raices actuales. ~1 min.'
-                $r2 = & "$nucleo\respaldo.ps1" @comunes -SoloSimular -Confirm:$false
-                Show-VeredictoDeSimulacion -Resultado $r2
-            }
-            'NODOVERIFICAR' {
-                Write-Anuncio -Que 'Cotejar lo guardado en el NODO contra el original de este equipo' `
-                    -Detalle 'NO escribe nada. Lee archivos ENTEROS por la red: tarda MINUTOS y no esta colgado.'
-                Show-VeredictoDelCotejo -Resultado (& "$nucleo\verificar.ps1" @comunes)
-            }
-            'ESTADOCOMPLETO' {
-                Write-Anuncio -Que 'Estado completo del cliente' `
-                    -Detalle 'Solo lee ESTADO.txt y las raices locales vigentes.'
-                $est4 = Read-EstadoRespaldo -Carpeta (Get-CarpetaDeEstado -Configuracion $Configuracion)
-                Show-Texto -Objeto $est4 -Vacio 'No hay estado escrito todavia.'
-                $raices4 = @(Get-RaicesDeRespaldo -Configuracion $Configuracion)
-                $nivel4 = switch ('' + $est4['estado']) { 'Protegido' { 'OK' } 'Falla' { 'FALLO' } 'SinDatos' { 'SIN DATOS' } default { 'ATENCION' } }
-                Write-Veredicto -Nivel $nivel4 -Frase ('Estado {0}: {1} ({2} raices activas en disco).' -f ('' + $est4['estado']), ('' + $est4['detalle']), $raices4.Count)
-            }
-            'SEMILLAREGENERAR' {
-                $destino = '{0}\{1}\{2}\_SEMILLA' -f `
-                    $Configuracion.destinos.nodo.unc.TrimEnd('\'),
-                    $Configuracion.destinos.nodo.raiz,
-                    $Configuracion.destinos.nodo.prefijoEquipo
-                Write-Anuncio -Que 'Regenerar la semilla de arranque en el NODO' `
-                    -Detalle ('Escribe listas de programas/entorno y RESTAURAR.ps1 en {0}. Menos de 1 MB.' -f $destino)
-                if ($Interactivo -and -not (Confirm-AccionDeTablero -Resumen ('Se regenerara _SEMILLA en {0} (sin llaves SSH).' -f $destino))) {
-                    return
-                }
-                $r5 = & "$nucleo\semilla.ps1" -Destino $destino -Confirm:$false
-                if ($null -eq $r5) {
-                    Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La semilla no devolvio resultado.'
-                }
-                else {
-                    Write-Linea ' '
-                    Show-Texto -Objeto @($r5.Escritas) -Vacio 'No se escribio ninguna pieza.'
-                    Write-Linea ' '
-                    $nEsc5 = @($r5.Escritas).Count
-                    $nFal5 = @($r5.Fallidas).Count
-                    if ($nFal5 -gt 0) {
-                        Write-Veredicto -Nivel 'ATENCION' -Frase ('Semilla regenerada con {0} piezas ({1:N0} B) y {2} pieza(s) fallida(s).' -f $nEsc5, $r5.Bytes, $nFal5) `
-                            -Accion 'Revisa MANIFIESTO.txt en _SEMILLA o el registro de hoy para ver que pieza falto.'
-                    }
-                    else {
-                        Write-Veredicto -Nivel 'OK' -Frase ('Semilla regenerada en el nodo: {0} piezas, {1:N0} bytes, 0 fallos (RESTAURAR.ps1 listo).' -f $nEsc5, $r5.Bytes)
-                    }
-                }
-            }
-            'SERVICIOVER' {
-                Write-Anuncio -Que 'Estado del automatismo' `
-                    -Detalle 'Solo lee. Comprueba las dos tareas y que las piezas del motor sigan ahi.'
-                Show-VeredictoDelAutomatismo
-            }
-            'DISCOCOPIAR' {
-                # Las pasadas completas (equipo, nodo y laboratorio). Si el nodo
-                # no responde o hay VMs encendidas, queda declarada INCOMPLETA.
-                $puerta = Test-HayCorridaEnCurso -Configuracion $Configuracion
-                if ($puerta.EnCurso) {
-                    Write-Veredicto -Nivel 'ATENCION' -Frase $puerta.Detalle
-                }
-                else {
-                    Write-Anuncio -Que 'Copia al DISCO FRIO (tres pasadas, siempre aditiva)' `
-                        -Detalle 'Escribe en el disco USB (equipo, nodo y laboratorio de D:). Nunca borra.'
-                    if ($Interactivo) {
-                        $disco7 = Get-DiscoFrio -Configuracion $Configuracion 2>$null
-                        if (-not $disco7) {
-                            Show-DiscoFrioNoConectado -Configuracion $Configuracion
-                            return
-                        }
-                        $libres7 = Format-Espacio -Bytes (Get-EspacioLibre -Ruta $disco7.Raiz)
-                        $resumen7 = 'Disco frio listo en {0} (firma {1}{2}). Se ejecutaran las pasadas aditivas (equipo -> disco, nodo -> disco y el laboratorio de D: por bloques; con VMs encendidas el laboratorio se difiere).' -f
-                            $disco7.Raiz, $disco7.Firma, $(if ($libres7) { ', ' + $libres7 } else { '' })
-                        if (-not (Confirm-AccionDeTablero -Resumen $resumen7)) {
-                            return
-                        }
-                    }
-                    $rd = & "$nucleo\disco.ps1" @comunes -Confirm:$false
-                    if ($rd.Abortada) {
-                        Write-Veredicto -Nivel 'FALLO' -Frase ('' + $rd.Motivo)
-                    }
-                    elseif (@($rd.Fallidas).Count -gt 0) {
-                        # ANTES QUE "COMPLETA". El 2026-10-18 salia "COMPLETA"
-                        # justo debajo de "FALLO C:\dev".
-                        Write-Veredicto -Nivel 'FALLO' -Frase ('COPIA FRIA CON FALLOS: {0} raices sin dar por buenas ({1}).' -f @($rd.Fallidas).Count, (@($rd.Fallidas) -join ', ')) `
-                            -Accion 'Lo demas se copio; revisa el registro de hoy.'
-                    }
-                    elseif (-not $rd.Completa) {
-                        Write-Veredicto -Nivel 'ATENCION' -Frase ('COPIA FRIA INCOMPLETA: ' + $rd.MotivoIncompleta) `
-                            -Accion 'Resuelve eso (nodo respondiendo, VMs apagadas) y vuelve a ejecutar [2] -> [2]; lo ya copiado no se repite.'
-                    }
-                    elseif ($rd.ArchivosCopiados -eq 0) {
-                        Write-Veredicto -Nivel 'OK' -Frase 'Copia fria AL DIA: todas las pasadas corrieron y no habia nada nuevo que copiar.'
-                    }
-                    else {
-                        Write-Veredicto -Nivel 'OK' -Frase ('Copia fria COMPLETA: {0} archivos nuevos copiados.' -f $rd.ArchivosCopiados)
-                    }
-                }
-            }
-            'DISCOSIMULAR' {
-                Write-Anuncio -Que 'Vista previa de la copia al DISCO FRIO' `
-                    -Detalle 'NO escribe nada. Mide que copiaria desde el equipo, el nodo y el laboratorio.'
-                if ($Interactivo) {
-                    $disco8 = Get-DiscoFrio -Configuracion $Configuracion 2>$null
-                    if (-not $disco8) {
-                        Show-DiscoFrioNoConectado -Configuracion $Configuracion
-                        return
-                    }
-                }
-                $r8 = & "$nucleo\disco.ps1" @comunes -SoloSimular -Confirm:$false
-                if ($null -eq $r8) {
-                    Write-Veredicto -Nivel 'SIN DATOS' -Frase 'La simulacion no devolvio nada.'
-                }
-                elseif ($r8.Abortada) {
-                    Write-Veredicto -Nivel 'ATENCION' -Frase ('' + $r8.Motivo)
-                }
-                else {
-                    $todas8 = @(@($r8.PasadaEquipo) + @($r8.PasadaNodo) | Where-Object { $null -ne $_ })
-                    Show-Texto -Objeto ($todas8 | Select-Object Origen, NumACopiar, Codigo, Correcto)
-                    $n8 = 0; foreach ($x8 in $todas8) { $n8 += [int]$x8.NumACopiar }
-                    $nivel8 = if ($r8.Completa) { 'OK' } else { 'ATENCION' }
-                    Write-Veredicto -Nivel $nivel8 -Frase ('Vista previa: copiaria {0} archivos en {1} raices (completa: {2}).' -f $n8, $todas8.Count, $r8.Completa)
-                }
-            }
-            { $_ -in @('HUERFANOSVER', 'H') } {
-                Write-Anuncio -Que 'Carpetas sin clasificar en contenedores' `
-                    -Detalle 'Solo lee en local (milisegundos). Excluye junctions de Windows.'
-                Show-Huerfano -Configuracion $Configuracion
-            }
-            'DISCOAUDITAR' {
-                # Busca lo que una copia cortada dejo a medias.
-                Write-Anuncio -Que 'Cotejar el DISCO FRIO contra el equipo y el nodo' `
-                    -Detalle 'NO escribe nada. Busca archivos cortados o a medias en las pasadas (puede tardar).'
-                if ($Interactivo) {
-                    $disco9 = Get-DiscoFrio -Configuracion $Configuracion 2>$null
-                    if (-not $disco9) {
-                        Show-DiscoFrioNoConectado -Configuracion $Configuracion
-                        return
-                    }
-                }
-                $r9 = & "$nucleo\verificar.ps1" @comunes -RevisarDisco -TamanoMuestra 0
-                Show-RevisionDelDisco -Revision $r9.DiscoEnVuelo
-            }
-            'SEMILLAPROBAR' {
-                Write-Anuncio -Que 'Ensayo de restauracion (semilla en el NODO)' `
-                    -Detalle 'NO escribe nada. Comprueba que _SEMILLA y RESTAURAR.ps1 existen y se leen desde el nodo.'
-                Show-PruebaDeRestauracion -Configuracion $Configuracion
-            }
-            # EL LABORATORIO DE D: (seccion 5.2, ADR-0104). Va en LABORATORIO.lock
-            # y no pasa por Test-HayCorridaEnCurso: no comparte destino con el
-            # motor, y laboratorio.ps1 ya se niega si hay otro guardado suyo.
-            { $_ -in @('LABVER', 'L') } {
-                Write-Anuncio -Que 'El laboratorio de D:, VM por VM' `
-                    -Detalle 'Solo lee: D: en local y el nodo por la red. Segundos.'
-                Show-Laboratorio -Vista (& "$nucleo\laboratorio.ps1" @comunes -Accion Ver)
-            }
-            { $_ -in @('LABSIMULAR', 'V') } {
-                Write-Anuncio -Que 'Vista previa del laboratorio al nodo' `
-                    -Detalle 'NO escribe nada. Lee en D: los discos que cambiaron para medir cuanto viajaria. Con las VMs apagadas.'
-                Show-GuardadoDelLaboratorio -Resultado (& "$nucleo\laboratorio.ps1" @comunes -Accion Previa)
-            }
-            { $_ -in @('LABGUARDAR', 'G') } {
-                Write-Anuncio -Que 'Laboratorio al nodo: solo lo que cambio' `
-                    -Detalle 'Escribe en el nodo. Las VMs APAGADAS todo el rato; si cambio poco, son minutos.'
-                if ($Interactivo) {
-                    $carpetaG = Get-CarpetaDeEstado -Configuracion $Configuracion
-                    $lectG = Read-LecturaDelLaboratorio -Carpeta $carpetaG
-                    if ($lectG) {
-                        Write-Veredicto -Nivel 'ATENCION' -Frase 'Hay una lectura en la Pi sin recoger: el guardado no puede escribir hasta que termine o se cancele.' `
-                            -Accion 'Entra en [3] -> [7] para ver su avance en vivo, recogerla o cancelarla.'
-                        return
-                    }
-                    $marcaG = Get-MarcaDeCorrida -Carpeta $carpetaG -Archivo 'LABORATORIO.lock'
-                    if ($marcaG.Existe -and -not $marcaG.Vieja) {
-                        Write-Veredicto -Nivel 'ATENCION' -Frase ('Ya hay un guardado del laboratorio en marcha (pid {0}, hace {1} min).' -f $marcaG.Pid, $marcaG.Minutos)
-                        return
-                    }
-                    if (-not (Confirm-AccionDeTablero -Resumen 'Se enviaran al nodo solo los bloques cambiados de D:\VMware_LAB. Asegurate de tener las VMs apagadas.')) {
-                        return
-                    }
-                }
-                Show-GuardadoDelLaboratorio -Resultado (& "$nucleo\laboratorio.ps1" @comunes -Accion Guardar -Confirm:$false)
-            }
-            { $_ -in @('LABLEERPI', 'T') } {
-                if ($Interactivo) {
-                    Invoke-VistaLecturaPi -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
-                }
-                else {
-                    Write-Anuncio -Que 'Leer el laboratorio entero en la Pi' `
-                        -Detalle 'La Pi relee del disco del nodo cada disco virtual: horas. La primera vez la lanza; despues dice como va o la recoge. Puedes usar las VMs.'
-                    Show-LecturaDelLaboratorio -Resultado (& "$nucleo\laboratorio.ps1" @comunes -Accion Leer -Confirm:$false)
-                }
-            }
+            '1' { Invoke-FlujoRespaldo -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            '2' { Invoke-VistaDiscoFrio -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            '3' { Invoke-VistaLaboratorio -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            '4' { Invoke-VistaRecuperacion -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            '5' { Invoke-VistaProgramacion -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion }
+            '6' { Invoke-VistaDiagnostico -Configuracion $Configuracion }
             default { Write-Warning 'Opcion no reconocida.' }
         }
     }
@@ -4151,14 +4236,14 @@ function Invoke-OpcionDelTablero {
         Write-Veredicto -Nivel 'FALLO' -Frase ('La opcion fallo: {0}' -f $_.Exception.Message) `
             -Accion 'Revisa el registro de hoy en LOCALAPPDATA\NasRespaldo\registro.'
         Write-Verbose ('' + $_.ScriptStackTrace)
+        [void](Wait-CierreDeVista)
     }
 }
 
 function Invoke-VistaDeOpcion {
     <#
         .SYNOPSIS
-            Ciclo de vida completo de una subvista interactiva: pantalla limpia,
-            cabecera con ruta, ejecucion, pausa de cierre y refresco opcional.
+            Abre una de las seis opciones con sus banderas de vista limpias.
         .PARAMETER Opcion
             Opcion elegida del menu.
         .PARAMETER Configuracion
@@ -4179,31 +4264,8 @@ function Invoke-VistaDeOpcion {
         Write-Warning 'Opcion no reconocida.'
         return
     }
-
-    # [A] y [T] gobiernan su propia pantalla, cabecera y bucle de vuelta.
-    if ($meta.PropiaVista) {
-        Invoke-OpcionDelTablero -Opcion $meta.Opcion -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-        return
-    }
-
-    $seguirVista = $true
-    while ($seguirVista) {
-        Reset-EstadoDeVista -Contexto $script:Ctx
-
-        Clear-PantallaInteractiva
-        Write-CabeceraDeVista -Titulo $meta.Titulo
-        Invoke-OpcionDelTablero -Opcion $meta.Opcion -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion -Interactivo
-
-        if ($script:Ctx.CanceladaEnVista) {
-            # Confirmacion cancelada con Enter/V: volver al tablero de inmediato.
-            return
-        }
-
-        $puedeRefrescar = $meta.Refrescable -or $script:Ctx.PermitirReintentoEnVista
-        $etiqR = if ($script:Ctx.PermitirReintentoEnVista) { $script:Ctx.EtiquetaReintentoEnVista } else { 'actualizar' }
-        $paso = Wait-CierreDeVista -Refrescable:$puedeRefrescar -EtiquetaRefrescar $etiqR
-        if ($paso -ne 'Refrescar') { $seguirVista = $false }
-    }
+    Reset-EstadoDeVista -Contexto $script:Ctx
+    Invoke-OpcionDelTablero -Opcion $meta.Opcion -Configuracion $Configuracion -RutaConfiguracion $RutaConfiguracion
 }
 
 # CARGADO CON PUNTO SE EXPONEN LAS FUNCIONES Y NO SE ABRE NADA. Es la misma

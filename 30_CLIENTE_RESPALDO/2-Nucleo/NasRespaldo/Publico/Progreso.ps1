@@ -16,7 +16,7 @@ function Write-ProgresoDeOperacion {
     [OutputType([void])]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('nodo', 'disco', 'verificacion', 'laboratorio', 'laboratorio-frio', 'validacion-profunda')]
+        [ValidateSet('nodo', 'disco', 'verificacion', 'laboratorio', 'laboratorio-frio', 'validacion-profunda', 'reparacion')]
         [string] $Operacion,
 
         [Parameter(Mandatory)]

@@ -174,7 +174,7 @@ function Show-VentanaRica {
     }
     $tabla = @(Get-FilasDeTabla @argsTabla)
     if ($tabla.Count -eq 0) {
-        Write-SpectreHost (Format-Marcado -Texto 'Sin registro de volumenes todavia. Ejecute [1] Respaldo al nodo SMB.' -Tono 'Tenue')
+        Write-SpectreHost (Format-Marcado -Texto 'Sin registro de volumenes todavia. Pulse [1] Respaldar ahora.' -Tono 'Tenue')
     }
     else {
         # Descuenta los 16 caracteres de bordes/relleno de la tabla Spectre (5 columnas)

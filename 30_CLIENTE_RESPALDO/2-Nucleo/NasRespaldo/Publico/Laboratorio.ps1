@@ -369,7 +369,7 @@ function Get-FilasDelLaboratorio {
 
             De peor a mejor:
               el ultimo guardado de la VM fallo      FALLO            rojo
-              pendiente de leer en la Pi ([T])       pendiente [T]    ambar
+              pendiente de leer en la Pi             pendiente: leer Pi ambar
               no esta en el nodo                     nueva            ambar
               nunca se guardo                        sin guardar      ambar
               cambio despues del guardado            cambiada dd/mm   ambar
@@ -415,7 +415,7 @@ function Get-FilasDelLaboratorio {
         }
 
         if ($fila -and $fila.Estado -eq 'Falla') { $desde = 'FALLO'; $tono = 'Rojo' }
-        elseif ($fila -and $fila.Estado -eq 'Pendiente') { $desde = 'pendiente [T]'; $tono = 'Ambar' }
+        elseif ($fila -and $fila.Estado -eq 'Pendiente') { $desde = 'pendiente: leer Pi'; $tono = 'Ambar' }
         elseif (-not $estaEnNodo) { $desde = 'nueva'; $tono = 'Ambar' }
         elseif (-not $hayGuardado) { $desde = 'sin guardar'; $tono = 'Ambar' }
         elseif ($v.Cambio -gt $tGuardado.AddSeconds(2)) { $desde = 'cambiada {0:dd/MM}' -f $v.Cambio; $tono = 'Ambar' }
@@ -488,7 +488,7 @@ function Get-ResumenDelLaboratorio {
 function Read-LecturaDelLaboratorio {
     <#
         .SYNOPSIS
-            Lee laboratorio\lectura.json si hay una lectura [T] en curso. Nunca lanza.
+            Lee laboratorio\lectura.json si hay una lectura en la Pi en curso. Nunca lanza.
         .DESCRIPTION
             Solo lectura local en disco (< 1 ms, sin SSH) para que el tablero
             sepa de inmediato si la Pi tiene una lectura lanzada sin recoger y

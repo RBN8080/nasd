@@ -167,14 +167,16 @@ function Test-MotorIntacto {
     # LAS PIEZAS SIN LAS QUE NO HAY RESPALDO. Se nombran una a una en vez de
     # recorrer la carpeta: recorrer no puede detectar una AUSENCIA, que es
     # justamente lo que hay que detectar.
+    # recuperar.ps1 lo carga verificar.ps1; vivo.ps1 y operacion.ps1, el menu:
+    # sin ellos [1] y [2] no pueden lanzar ni seguir una copia.
     $piezas = @(
         '2-Nucleo\respaldo.ps1', '2-Nucleo\comun.ps1', '2-Nucleo\clasificar.ps1',
         '2-Nucleo\NasRespaldo\NasRespaldo.psd1', '2-Nucleo\NasRespaldo\NasRespaldo.psm1',
         '2-Nucleo\verificar.ps1', '2-Nucleo\disco.ps1', '2-Nucleo\semilla.ps1',
-        '2-Nucleo\notificar.ps1', '2-Nucleo\testigo.ps1',
+        '2-Nucleo\notificar.ps1', '2-Nucleo\testigo.ps1', '2-Nucleo\recuperar.ps1',
         '1-Interfaz\tablero.ps1', '1-Interfaz\indicador.ps1',
         '1-Interfaz\Registrar-Tarea.ps1', '1-Interfaz\estilo.ps1',
-        '1-Interfaz\panel.ps1',
+        '1-Interfaz\panel.ps1', '1-Interfaz\vivo.ps1', '1-Interfaz\operacion.ps1',
         '3-Config\respaldo.jsonc'
     )
 
@@ -350,11 +352,16 @@ function Write-EstadoRespaldo {
         # VEZ: el muestreo semanal se hacia en todas las corridas, que es justo
         # el coste que 51161fd habia quitado. Se vio el 2026-10-09 porque
         # muestreo_momento y huellas_momento eran el mismo segundo.
+        #
+        # `corte_*` ES LA COPIA QUE SE CORTO A MEDIAS (Write-CorteDeCorrida).
+        # Si la siguiente corrida la borrara al escribir su estado, se perderia
+        # desde cuando hay que buscar archivos a medias, y /XO los saltaria
+        # para siempre. Solo la quita quien los revisa (Clear-CorteDeCorrida).
         if ($clave -like 'disco_*' -or $clave -like 'huellas_*' -or
             $clave -like 'estructura_*' -or
             $clave -like 'semilla_*' -or $clave -like 'restauracion_*' -or
             $clave -like 'copia_*' -or $clave -like 'laboratorio_*' -or
-            $clave -like 'muestreo_*') {
+            $clave -like 'muestreo_*' -or $clave -like 'corte_*') {
             if (-not $Datos.ContainsKey($clave)) { $heredadas[$clave] = $previo[$clave] }
         }
     }
@@ -464,6 +471,25 @@ function Enter-MarcaDeCorrida {
     }
     $ruta = Join-Path $Carpeta $Archivo
     if (-not $PSCmdlet.ShouldProcess($ruta, 'Marcar corrida en curso')) { return $ruta }
+
+    # UNA MARCA HUERFANA NO SE PISA SIN ANOTARLA. Si la corrida anterior murio
+    # copiando -apagon, cierre de sesion, o detenida desde el menu-, el archivo
+    # que iba escribiendo se quedo con la fecha de ese momento y /XO lo saltara
+    # en todas las corridas siguientes (Get-ArchivosEnVuelo). Su marca es lo
+    # unico que dice desde cuando buscar, y esta linea la iba a sobrescribir.
+    # Se anota antes como corte; la reparacion la hace quien la pide desde el
+    # menu ([1] o [2]), como manda la seccion 9: reparar pisa archivos.
+    if ($Archivo -eq 'EN_CURSO.lock') {
+        try {
+            $previa = Get-MarcaDeCorrida -Carpeta $Carpeta
+            if ($previa.Existe -and -not $previa.ProcesoVivo -and $previa.Inicio -and
+                $previa.Tipo -in @('nodo', 'disco')) {
+                Write-CorteDeCorrida -Tipo $previa.Tipo -Desde $previa.Inicio -Carpeta $Carpeta `
+                    -Detalle 'la corrida anterior se corto sin terminar' -Confirm:$false
+            }
+        }
+        catch { Write-Verbose "No se pudo anotar la corrida cortada: $($_.Exception.Message)" }
+    }
     $texto = "pid={0}`ninicio={1}`nequipo={2}`ntipo={3}`n" -f $PID, (Get-Date -Format 's'), $env:COMPUTERNAME, $Tipo
     Set-ContenidoAtomico -Ruta $ruta -Contenido $texto -Confirm:$false
     return $ruta
@@ -1070,8 +1096,11 @@ function Write-EstadoDeComprobacion {
         # cotejo; el muestreo, solo tras el que leyo de la raiz ENTERA. De su
         # fecha depende cuando toca el siguiente (seccion 9), y si el cotejo de
         # lo recien copiado la pisara, el pase semanal no llegaria nunca.
+        # 'restauracion' ES EL CRITERIO 11: un ensayo en una maquina limpia que
+        # hace una persona. Hasta el 2026-11-29 nada lo podia anotar y el
+        # tablero quedaba en ambar para siempre; lo anota [4] -> [2].
         [Parameter(Mandatory)]
-        [ValidateSet('huellas', 'estructura', 'muestreo', 'semilla')]
+        [ValidateSet('huellas', 'estructura', 'muestreo', 'semilla', 'restauracion')]
         [string] $Tipo,
 
         [Parameter(Mandatory)]
@@ -1113,4 +1142,156 @@ function Write-EstadoDeComprobacion {
         [void]$sb.AppendLine(('{0}={1}' -f $clave, (('' + $datos[$clave]) -replace '[\r\n]+', ' ')))
     }
     Set-ContenidoAtomico -Ruta (Join-Path $Carpeta 'ESTADO.txt') -Contenido $sb.ToString() -Confirm:$false
+}
+
+function Set-ClaveDeEstado {
+    <#
+        .SYNOPSIS
+            Pone o quita claves sueltas de ESTADO.txt sin tocar el veredicto.
+        .DESCRIPTION
+            La misma fusion que Write-EstadoDeComprobacion, para las claves que
+            no son de ninguna comprobacion: estado, momento y detalle se
+            conservan TAL CUAL -de `momento` depende Test-RastroDeCorridaProgramada-
+            y todo lo demas tambien, salvo lo que se pide quitar o poner.
+        .PARAMETER Carpeta
+            Donde vive ESTADO.txt.
+        .PARAMETER Quitar
+            Patrones (-like) de las claves que se retiran.
+        .PARAMETER Poner
+            Claves que se escriben, con su valor.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([void])]
+    param(
+        [ValidateNotNullOrEmpty()][string] $Carpeta = (Get-CarpetaDeEstado),
+        [string[]] $Quitar = @(),
+        [hashtable] $Poner = @{}
+    )
+
+    $previo = Read-EstadoRespaldo -Carpeta $Carpeta
+    $datos = @{}
+    foreach ($clave in $previo.Keys) {
+        if ($clave -in @('estado', 'momento', 'detalle')) { continue }
+        $fuera = $false
+        foreach ($patron in $Quitar) { if ($clave -like $patron) { $fuera = $true; break } }
+        if (-not $fuera) { $datos[$clave] = $previo[$clave] }
+    }
+    foreach ($k in $Poner.Keys) { $datos[$k] = $Poner[$k] }
+
+    $estadoPrincipal = '' + $previo['estado']
+    if ($estadoPrincipal -notin @('Protegido', 'Copiando', 'Atencion', 'Falla', 'SinDatos')) {
+        $estadoPrincipal = 'SinDatos'
+    }
+    if (-not $PSCmdlet.ShouldProcess((Join-Path $Carpeta 'ESTADO.txt'), 'Actualizar claves de estado')) { return }
+
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine('# ESTADO.txt - lo que lee el indicador (seccion 10.2)')
+    [void]$sb.AppendLine('# Escrito de forma atomica: nunca se lee a medias.')
+    [void]$sb.AppendLine(('estado={0}' -f $estadoPrincipal))
+    [void]$sb.AppendLine(('momento={0}' -f ('' + $previo['momento'])))
+    [void]$sb.AppendLine(('detalle={0}' -f (('' + $previo['detalle']) -replace '[\r\n]+', ' ')))
+    foreach ($clave in ($datos.Keys | Sort-Object)) {
+        [void]$sb.AppendLine(('{0}={1}' -f $clave, (('' + $datos[$clave]) -replace '[\r\n]+', ' ')))
+    }
+    Set-ContenidoAtomico -Ruta (Join-Path $Carpeta 'ESTADO.txt') -Contenido $sb.ToString() -Confirm:$false
+}
+
+function Write-CorteDeCorrida {
+    <#
+        .SYNOPSIS
+            Anota que una copia se corto a medias y desde cuando hay que revisarla.
+        .DESCRIPTION
+            EL PUNTO CIEGO DE /XO, VISTO DESDE EL ESTADO. Una copia cortada deja
+            el archivo que iba escribiendo con la fecha de ese momento, y /XO lo
+            salta despues para siempre (Get-ArchivosEnVuelo). Saber DESDE CUANDO
+            buscar es lo que hace la revision barata y exacta: solo cuenta lo
+            que se escribio durante la corrida cortada, y un archivo legitimo
+            del destino nunca entra en la lista.
+
+            SE CONSERVA LA FECHA MAS ANTIGUA: dos cortes seguidos sin revisar
+            entre medias se cubren con una sola revision desde el primero.
+
+            No toca estado, momento ni detalle (Set-ClaveDeEstado): anotar un
+            corte no es una corrida.
+        .PARAMETER Tipo
+            'nodo' o 'disco': que destino quedo a medias.
+        .PARAMETER Desde
+            Cuando empezo la corrida que se corto.
+        .PARAMETER Detalle
+            Por que se corto, para la persona.
+        .PARAMETER Carpeta
+            Donde vive ESTADO.txt.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][ValidateSet('nodo', 'disco')][string] $Tipo,
+        [Parameter(Mandatory)][datetime] $Desde,
+        [ValidateNotNull()][string] $Detalle = '',
+        [ValidateNotNullOrEmpty()][string] $Carpeta = (Get-CarpetaDeEstado)
+    )
+
+    $previo = Read-CorteDeCorrida -Tipo $Tipo -Carpeta $Carpeta
+    if ($previo -and $previo.Desde -le $Desde) { return }
+    if (-not $PSCmdlet.ShouldProcess((Join-Path $Carpeta 'ESTADO.txt'), ('Anotar la copia cortada ({0})' -f $Tipo))) { return }
+    $clave = 'corte_' + $Tipo
+    Set-ClaveDeEstado -Carpeta $Carpeta -Quitar @($clave, ($clave + '_*')) `
+        -Poner @{ $clave = $Desde.ToString('s'); ($clave + '_detalle') = $Detalle } -Confirm:$false
+}
+
+function Read-CorteDeCorrida {
+    <#
+        .SYNOPSIS
+            Lee la copia cortada pendiente de revisar. $null si no hay ninguna.
+        .PARAMETER Tipo
+            'nodo' o 'disco'.
+        .PARAMETER Carpeta
+            Donde vive ESTADO.txt.
+        .PARAMETER Estado
+            ESTADO.txt ya leido, para no releerlo.
+    #>
+    [CmdletBinding()]
+    [OutputType([psobject])]
+    param(
+        [Parameter(Mandatory)][ValidateSet('nodo', 'disco')][string] $Tipo,
+        [ValidateNotNullOrEmpty()][string] $Carpeta = (Get-CarpetaDeEstado),
+        [AllowNull()][hashtable] $Estado = $null
+    )
+
+    $e = $Estado
+    if ($null -eq $e) { $e = Read-EstadoRespaldo -Carpeta $Carpeta }
+    $clave = 'corte_' + $Tipo
+    [datetime] $desde = [datetime]::MinValue
+    if (-not $e.ContainsKey($clave) -or -not [datetime]::TryParse(('' + $e[$clave]), [ref]$desde)) { return $null }
+    return [pscustomobject]@{
+        Tipo    = $Tipo
+        Desde   = $desde
+        Detalle = ('' + $e[($clave + '_detalle')])
+    }
+}
+
+function Clear-CorteDeCorrida {
+    <#
+        .SYNOPSIS
+            Retira la copia cortada una vez revisada y reparada.
+        .DESCRIPTION
+            Solo lo llama quien reviso de verdad lo que quedo a medias
+            (Invoke-ReparacionDeCorte). Quitarla sin revisar seria esconder el
+            unico rastro de un archivo que /XO no va a volver a copiar.
+        .PARAMETER Tipo
+            'nodo' o 'disco'.
+        .PARAMETER Carpeta
+            Donde vive ESTADO.txt.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory)][ValidateSet('nodo', 'disco')][string] $Tipo,
+        [ValidateNotNullOrEmpty()][string] $Carpeta = (Get-CarpetaDeEstado)
+    )
+
+    if (-not (Read-CorteDeCorrida -Tipo $Tipo -Carpeta $Carpeta)) { return }
+    if (-not $PSCmdlet.ShouldProcess((Join-Path $Carpeta 'ESTADO.txt'), ('Retirar la copia cortada ({0})' -f $Tipo))) { return }
+    $clave = 'corte_' + $Tipo
+    Set-ClaveDeEstado -Carpeta $Carpeta -Quitar @($clave, ($clave + '_*')) -Confirm:$false
 }

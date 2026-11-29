@@ -491,7 +491,7 @@ $resultado.Causa = 'sinRaices'
     }
     if ($huerfanosNuevos.Count -gt 0) {
         Write-RegistroRespaldo -Nivel 'ATENCION' -Etapa 'huerfano' -Mensaje (
-            '{0} carpetas sin numerar, no se copian. La lista, en el registro de hoy o en [H] del tablero.' -f $huerfanosNuevos.Count)
+            '{0} carpetas sin numerar, no se copian. La lista, en el registro de hoy o en [6] -> [1] del tablero.' -f $huerfanosNuevos.Count)
     }
 
     # --- Etapa 0: la deuda de la seccion 8 ---------------------------------
@@ -676,13 +676,37 @@ $resultado.Causa = 'destinoInalcanzable'
         if ($c -and $c.Raiz) { $cambiosPorRaiz[$c.Raiz.ToLowerInvariant()] = $c }
     }
 
+    # EL AVANCE SE CUENTA EN ARCHIVOS, NO EN RAICES. La etapa 3 ya midio cuantos
+    # hay que copiar, asi que la barra puede decir "312 de 1076" en vez de
+    # quedarse quieta en "3 de 8" mientras C:\dev copia mil archivos: una barra
+    # parada se lee como colgado, y es lo que llevo a matar una corrida a mano
+    # el 2026-09-02. Sin nada que copiar se sigue contando en raices.
+    $totalACopiar = 0
+    foreach ($c in @($resultado.Cambios)) { if ($c) { $totalACopiar += [int]$c.ACopiar } }
+    $hechosCopia = 0
+
     $copias = New-Object System.Collections.Generic.List[psobject]
     $idxCop = 0
     foreach ($r in $raices) {
         $idxCop++
-        if ($carpetaProg) {
+        $hojaCop = Split-Path -Path $r.Ruta -Leaf
+        $detalleCop = 'raiz {0} de {1}' -f $idxCop, $totalRaices
+        $avanceCop = $null
+        if ($carpetaProg -and $totalACopiar -gt 0) {
             Write-ProgresoDeOperacion -Operacion 'nodo' -Fase 'copiando' -Objetivo 'Nodo SMB' `
-                -Elemento (Split-Path -Path $r.Ruta -Leaf) -Hechos ($idxCop - 1) -Totales $totalRaices `
+                -Elemento $hojaCop -Hechos $hechosCopia -Totales $totalACopiar -Unidad 'archivos' `
+                -Detalle $detalleCop -Carpeta $carpetaProg -Confirm:$false
+            $baseCop = $hechosCopia
+            $avanceCop = {
+                param($n)
+                Write-ProgresoDeOperacion -Operacion 'nodo' -Fase 'copiando' -Objetivo 'Nodo SMB' `
+                    -Elemento $hojaCop -Hechos ([Math]::Min($totalACopiar, $baseCop + $n)) -Totales $totalACopiar `
+                    -Unidad 'archivos' -Detalle $detalleCop -Carpeta $carpetaProg -Confirm:$false
+            }.GetNewClosure()
+        }
+        elseif ($carpetaProg) {
+            Write-ProgresoDeOperacion -Operacion 'nodo' -Fase 'copiando' -Objetivo 'Nodo SMB' `
+                -Elemento $hojaCop -Hechos ($idxCop - 1) -Totales $totalRaices `
                 -Unidad 'raices' -Carpeta $carpetaProg -Confirm:$false
         }
         $destino = Get-RutaEnDestino -RutaOrigen $r.Ruta -RaizDestino $raizNodo -Traducciones $traducciones
@@ -718,8 +742,11 @@ $resultado.Causa = 'destinoInalcanzable'
             continue
         }
 
-        $res = Invoke-Robocopy -Origen $r.Ruta -Destino $destino -Clase $r.Clase
+        $res = Invoke-Robocopy -Origen $r.Ruta -Destino $destino -Clase $r.Clase -AlAvanzar $avanceCop
         $copias.Add($res)
+        # Lo medido manda sobre lo contado al vuelo: robocopy lista tambien
+        # algun archivo que ya no tiene que copiar, y la barra no debe pasarse.
+        if ($med) { $hechosCopia += [int]$med.ACopiar } else { $hechosCopia += [int]$res.NumACopiar }
         if ($res.Correcto) {
             Write-RegistroRespaldo -Etapa 'copia' -Mensaje "OK $($r.Ruta) -> $destino (robocopy $($res.Codigo))"
         }
@@ -836,6 +863,26 @@ function Invoke-CorridaConEstado {
     catch {
         Write-RegistroRespaldo -Nivel 'ATENCION' -Etapa 'cadencia' `
             -Mensaje "No se pudo situar la corrida en su ventana: $($_.Exception.Message)"
+    }
+
+    # UNA SOLA CORRIDA A LA VEZ, Y LA PUERTA VA EN EL MOTOR. Hasta el
+    # 2026-11-29 la ponia solo el tablero, asi que una corrida programada que
+    # cayera mientras otra -lanzada a mano, o la copia fria- seguia viva entraba
+    # igual: dos robocopy sobre el mismo destino y una sola marca, que el que
+    # acabara antes retiraba dejando al otro sin rastro. Se sale sin escribir
+    # estado: no hay nada que juzgar, la que esta corriendo lo escribira.
+    if (-not $Simular) {
+        $viva = Get-MarcaDeCorrida -Carpeta $carpetaEstado
+        if ($viva.Existe -and $viva.ProcesoVivo -and -not $viva.Vieja -and $viva.Pid -ne $PID) {
+            $motivoViva = 'Ya hay una corrida en marcha ({0}, pid {1}, desde hace {2} min): esta no arranca.' -f $viva.Tipo, $viva.Pid, $viva.Minutos
+            Write-RegistroRespaldo -Nivel 'ATENCION' -Etapa 'corrida' -Mensaje $motivoViva
+            return [pscustomobject]@{
+                Inicio = Get-Date; Fin = Get-Date; Simulada = $false; Abortada = $true; Omitida = $true
+                Motivo = $motivoViva; Causa = 'otraCorridaEnCurso'
+                Raices = @(); Huerfanos = @(); Secretos = @(); Cambios = @(); Copias = @(); Renombres = @()
+                Deuda = $null; Centinelas = $null; Espacio = $null
+            }
+        }
     }
 
     $resultado = $null
@@ -1206,7 +1253,7 @@ function Invoke-AutomatismoPostCorrida {
                 $salida.MotivoLab = "origen del laboratorio ausente ($($fichaLab.Origen))"
             }
             elseif ($null -ne (Read-LecturaDelLaboratorio -Carpeta $carpeta)) {
-                $salida.MotivoLab = 'lectura [T] en la Pi en curso'
+                $salida.MotivoLab = 'lectura en la Pi en curso'
             }
             else {
                 $marcaLab = Get-MarcaDeCorrida -Carpeta $carpeta -Archivo 'LABORATORIO.lock'

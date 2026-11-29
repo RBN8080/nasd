@@ -143,10 +143,24 @@ function Invoke-PasadaAlDisco {
         }
 
         if (-not $PSCmdlet.ShouldProcess($r.Ruta, "Copiar al disco frio en $destino")) { continue }
+        # EL AVANCE DENTRO DE LA RAIZ. Al disco no se mide antes de copiar, asi
+        # que no hay total: se dice cuantos archivos lleva esta raiz, que basta
+        # para ver que se mueve en una raiz de una hora (seccion 10.2).
+        $avance = $null
+        if ($CarpetaEstado) {
+            $hojaP = Split-Path -Path $r.Ruta -Leaf
+            $hechosP = $idxPasada - 1
+            $avance = {
+                param($n)
+                Write-ProgresoDeOperacion -Operacion 'disco' -Fase $NombrePasada -Objetivo 'Disco frio' `
+                    -Elemento $hojaP -Hechos $hechosP -Totales $totalPasada -Unidad 'raices' `
+                    -Detalle ('{0} archivos en esta raiz' -f $n) -Carpeta $CarpetaEstado -Confirm:$false
+            }.GetNewClosure()
+        }
         # UN SOLO HILO: con /MT las lineas "*Archivo EXTRA" del disco salian
         # partidas y daban por FALLO una copia hecha (Invoke-Robocopy). El disco
         # es un solo cabezal por USB: ocho hilos no le compran gran cosa.
-        $res = Invoke-Robocopy -Origen $r.Ruta -Destino $destino -Clase 'A' -UnSoloHilo
+        $res = Invoke-Robocopy -Origen $r.Ruta -Destino $destino -Clase 'A' -UnSoloHilo -AlAvanzar $avance
         $resultados.Add($res)
 
         if ($res.Correcto) {

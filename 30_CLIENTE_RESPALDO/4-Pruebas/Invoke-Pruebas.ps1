@@ -196,7 +196,12 @@ function Write-ConfiguracionDeCaja {
                     @{ de = $Caja.Origen; a = 'origen' }
                 )
             }
+            # LA FIRMA VA AUNQUE NINGUN DISCO LA TENGA: desde ADR-0102 el disco
+            # se reconoce por ella, y sin la clave Get-DiscoFrio lanza bajo
+            # StrictMode. verificar.ps1 entero contra el arenero -lo que hace
+            # [1] al comprobar lo copiado- la necesita.
             discoFrio = [ordered]@{
+                firma = 'PRUEBA-SIN-DISCO'
                 serie = 'NO-EXISTE'; etiqueta = 'NINGUNA'; sistemaDeArchivos = 'NTFS'
                 centinela = '_no_existe.txt'; modo = 'aditivo'; cadencia = 'pruebas'
                 prefijoEquipo = 'CAJA'; prefijoNodo = 'NODO'
@@ -1415,13 +1420,18 @@ $cruzado = Read-EstadoRespaldo -Carpeta $cajaEstado
 Test-Afirmacion -Nombre 'Una copia fria buena NO pone en verde un nodo que fallo' `
     -Esperado 'Falla' -Obtenido ('' + $cruzado['estado'])
 
-# 'semilla' y 'restauracion' NO son lo mismo, y el tipo lo impide por
-# construccion: leer la semilla no es haber restaurado nada (criterio 11).
-$rechazado = $false
-try { Write-EstadoDeComprobacion -Tipo 'restauracion' -Correcto $true -Carpeta $cajaEstado -Confirm:$false }
-catch { $rechazado = $true }
-Test-Afirmacion -Nombre 'El tipo "restauracion" se rechaza: comprobar la semilla no es haber restaurado' `
-    -Esperado $true -Obtenido $rechazado
+# 'semilla' y 'restauracion' NO son lo mismo: leer la semilla no es haber
+# restaurado nada (criterio 11). Hasta el 2026-11-29 el tipo se rechazaba sin
+# mas, y eso dejaba el ensayo sin ningun sitio donde anotarse: INTEGRIDAD en
+# ambar para siempre. Ahora lo anota una persona en [4] -> [2], y la regla se
+# vigila donde se escribe: esa es la UNICA llamada del cliente que lo hace.
+$llamadasRestauracion = @(Get-ChildItem -LiteralPath (Split-Path $PSScriptRoot -Parent) -Recurse -Filter '*.ps1' -File |
+        Where-Object { $_.FullName -notlike '*\4-Pruebas\*' } |
+        ForEach-Object { Select-String -LiteralPath $_.FullName -SimpleMatch -Pattern "-Tipo 'restauracion'" })
+$fuenteEnsayo = [regex]::Match((Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) '1-Interfaz\tablero.ps1') -Raw),
+    '(?s)function Register-EnsayoDeRestauracion \{.*?\n\}').Value
+Test-Afirmacion -Nombre 'Solo el ensayo de [4] -> [2] anota "restauracion": comprobar la semilla no es haber restaurado' `
+    -Esperado '1|True' -Obtenido ('{0}|{1}' -f $llamadasRestauracion.Count, ($fuenteEnsayo -match "-Tipo 'restauracion'"))
 
 # EL MUESTREO SEMANAL TIENE FECHA PROPIA (seccion 9). Si el cotejo de cada
 # corrida la pisara, el muestreo de la raiz entera no volveria a tocar nunca.
@@ -1519,7 +1529,7 @@ else {
         Test-Afirmacion -Nombre 'Y ensena la tabla entera: cada raiz y el FALLO en su celda' `
             -Esperado $true -Obtenido ($textoPanel -match 'C:\\dev' -and $textoPanel -match 'homeUsers' -and $textoPanel -match 'FALLO')
         Test-Afirmacion -Nombre 'Los corchetes salen tal cual: el texto se escapa antes del marcado' `
-            -Esperado $true -Obtenido ($textoPanel -match '\[corchetes\]' -and $textoPanel -match '\[1\] Respaldo al nodo SMB')
+            -Esperado $true -Obtenido ($textoPanel -match '\[corchetes\]' -and $textoPanel -match '\[1\] Respaldar ahora')
         Test-Afirmacion -Nombre 'Y la fila del laboratorio sale con los destinos (seccion 5.2)' `
             -Esperado $true -Obtenido ($textoPanel -match 'LAB VMWARE' -and $textoPanel -match 'guardando')
     }
@@ -2210,8 +2220,8 @@ Test-Afirmacion -Nombre 'Hay una medida por raiz, que es lo que la opcion [2] ti
 $intacto = Test-MotorIntacto -RaizProyecto (Split-Path $PSScriptRoot -Parent) -Tareas @()
 Test-Afirmacion -Nombre 'Con el proyecto entero, el motor se declara INTACTO' `
     -Esperado $true -Obtenido $intacto.Intacto
-Test-Afirmacion -Nombre 'Y son 16 piezas (incluye manifiesto y modulo NasRespaldo), no una cuenta al vuelo' `
-    -Esperado 16 -Obtenido $intacto.PiezasTotal
+Test-Afirmacion -Nombre 'Y son 19 piezas (incluye manifiesto, modulo NasRespaldo y la vista en vivo), no una cuenta al vuelo' `
+    -Esperado 19 -Obtenido $intacto.PiezasTotal
 
 # UNA PIEZA QUE FALTA SE TIENE QUE VER. Se comprueba contra una carpeta vacia,
 # que es lo que deja un antivirus que se lleva los archivos.
@@ -2220,8 +2230,8 @@ New-Item -ItemType Directory -Path $cajaVacia -Force | Out-Null
 $roto = Test-MotorIntacto -RaizProyecto $cajaVacia -Tareas @()
 Test-Afirmacion -Nombre 'Si faltan las piezas, NO se declara intacto' `
     -Esperado $false -Obtenido $roto.Intacto
-Test-Afirmacion -Nombre 'Y se nombran las 16 que faltan, no un "algo falla"' `
-    -Esperado 16 -Obtenido @($roto.PiezasFallan).Count
+Test-Afirmacion -Nombre 'Y se nombran las 19 que faltan, no un "algo falla"' `
+    -Esperado 19 -Obtenido @($roto.PiezasFallan).Count
 
 # UN ARCHIVO DE CERO BYTES EXISTE IGUAL DE BIEN QUE UNO BUENO Y NO SIRVE PARA
 # NADA. Es la misma comprobacion que ya hace la prueba de restauracion.
@@ -2232,9 +2242,9 @@ foreach ($sub in @('1-Interfaz', '2-Nucleo', '2-Nucleo\NasRespaldo', '3-Config')
 foreach ($p in @('2-Nucleo\respaldo.ps1', '2-Nucleo\comun.ps1', '2-Nucleo\clasificar.ps1',
         '2-Nucleo\NasRespaldo\NasRespaldo.psd1', '2-Nucleo\NasRespaldo\NasRespaldo.psm1',
         '2-Nucleo\verificar.ps1', '2-Nucleo\disco.ps1', '2-Nucleo\semilla.ps1',
-        '2-Nucleo\notificar.ps1', '2-Nucleo\testigo.ps1', '1-Interfaz\tablero.ps1',
+        '2-Nucleo\notificar.ps1', '2-Nucleo\testigo.ps1', '2-Nucleo\recuperar.ps1', '1-Interfaz\tablero.ps1',
         '1-Interfaz\indicador.ps1', '1-Interfaz\Registrar-Tarea.ps1', '1-Interfaz\estilo.ps1',
-        '1-Interfaz\panel.ps1', '3-Config\respaldo.jsonc')) {
+        '1-Interfaz\panel.ps1', '1-Interfaz\vivo.ps1', '1-Interfaz\operacion.ps1', '3-Config\respaldo.jsonc')) {
     'contenido' | Set-Content -LiteralPath (Join-Path $cajaVacia2 $p) -Encoding ASCII
 }
 Set-Content -LiteralPath (Join-Path $cajaVacia2 '2-Nucleo\respaldo.ps1') -Value '' -NoNewline -Encoding ASCII
@@ -2571,7 +2581,19 @@ Test-Afirmacion -Nombre 'El menu pide una "opcion", no una "tecla"' `
 Test-Afirmacion -Nombre 'Ninguna opcion se sigue llamando "simular": no decia simular QUE' `
     -Esperado $true -Obtenido ($fuenteMenu -notmatch "\[\d\]\s+simular")
 Test-Afirmacion -Nombre 'El menu consolidado agrupa operaciones en [1]-[6] sin vistas previas sangradas sueltas' `
-    -Esperado $true -Obtenido ($fuenteMenu -match '\[1\] Respaldo al nodo SMB' -and $fuenteMenu -notmatch '\[2\]\s\s+vista previa')
+    -Esperado $true -Obtenido ($fuenteMenu -match '\[1\] Respaldar ahora' -and $fuenteMenu -notmatch '\[2\]\s\s+vista previa')
+
+# CADA OPCION ES UN OBJETIVO (2026-11-29): "simular", "actualizar" y
+# "re-detectar" eran pasos o trabajo administrativo, no objetivos, y vuelven
+# solos si nada lo vigila. Ningun submenu pasa de tres opciones (Cowan 2001).
+foreach ($excisa in @('Simulacion previa', 'Actualizar estado', 'Actualizar vista', 'Actualizar diagnostico', 'Re-detectar unidad', 'Re-evaluar servicio', 'Simulacion diferencial', 'Simulacion local')) {
+    Test-Afirmacion -Nombre ('El menu ya no ofrece "{0}"' -f $excisa) -Esperado $false -Obtenido ($fuenteMenu -match [regex]::Escape($excisa))
+}
+foreach ($vistaMenu in @('Invoke-VistaDiscoFrio', 'Invoke-VistaLaboratorio', 'Invoke-VistaRecuperacion', 'Invoke-VistaProgramacion', 'Invoke-VistaDiagnostico')) {
+    $cuerpoVista = [regex]::Match($fuenteMenu, ('(?s)function {0} \{{.*?\n\}}' -f $vistaMenu)).Value
+    $numeradas = @([regex]::Matches($cuerpoVista, "\[[1-9]\]\{1\} ") | ForEach-Object { $_.Value } | Sort-Object -Unique).Count
+    Test-Afirmacion -Nombre ('{0} ofrece como mucho tres opciones' -f $vistaMenu) -Esperado $true -Obtenido ($numeradas -ge 1 -and $numeradas -le 3)
+}
 
 # ---------------------------------------------------------------------------
 #  LA AUDITORIA DEL 2026-09-14 -- siete defectos, y seis eran el mismo camino
@@ -2738,29 +2760,49 @@ $cajaPuerta = Join-Path $caja.Raiz 'estado-puerta'
 New-Item -ItemType Directory -Path $cajaPuerta -Force | Out-Null
 $cfgPuerta = [pscustomobject]@{ carpetaEstado = $cajaPuerta }
 
-Test-Afirmacion -Nombre 'Sin marca, el tablero deja arrancar una corrida' `
-    -Esperado $false -Obtenido (Test-HayCorridaEnCurso -Configuracion $cfgPuerta).EnCurso
+Test-Afirmacion -Nombre 'Sin marca, el tablero no ve nada en marcha y deja arrancar' `
+    -Esperado $true -Obtenido ($null -eq (Get-OperacionEnCurso -Configuracion $cfgPuerta))
 
+# DESDE EL 2026-11-29 LA PUERTA NO DICE SOLO QUE NO: devuelve la operacion para
+# ensenarla en vivo (vivo.ps1). Pulsar [1] con una copia en marcha la ensena.
 [void](Enter-MarcaDeCorrida -Carpeta $cajaPuerta -Confirm:$false)
-$puertaCerrada = Test-HayCorridaEnCurso -Configuracion $cfgPuerta
-Test-Afirmacion -Nombre 'Con una corrida VIVA en marcha, el tablero se niega a lanzar otra' `
-    -Esperado $true -Obtenido $puertaCerrada.EnCurso
-Test-Afirmacion -Nombre 'Y dice quien la tiene tomada, no solo que no' `
-    -Esperado $true -Obtenido ($puertaCerrada.Detalle -match ('pid {0}' -f $PID))
+$puertaCerrada = Get-OperacionEnCurso -Configuracion $cfgPuerta
+Test-Afirmacion -Nombre 'Con una corrida VIVA en marcha, el tablero la ensena en vez de lanzar otra' `
+    -Esperado 'externa|nodo' -Obtenido ('{0}|{1}' -f $puertaCerrada.Flujo, $puertaCerrada.Tipo)
+Test-Afirmacion -Nombre 'Y sabe que proceso es, para poder seguirla o detenerla' `
+    -Esperado $PID -Obtenido $puertaCerrada.Pid
 
 # UNA MARCA VIEJA NO BLOQUEA. Negarse a copiar por un cadaver dejaria el
 # respaldo parado hasta que alguien borrase un archivo a mano.
 Set-Content -LiteralPath (Join-Path $cajaPuerta 'EN_CURSO.lock') -Encoding UTF8 `
     -Value "pid=999999`ninicio=$((Get-Date).AddHours(-5).ToString('s'))`nequipo=CAJA`ntipo=nodo`n"
 Test-Afirmacion -Nombre 'Una marca VIEJA no bloquea: es un cadaver, no una corrida' `
-    -Esperado $false -Obtenido (Test-HayCorridaEnCurso -Configuracion $cfgPuerta).EnCurso
+    -Esperado $true -Obtenido ($null -eq (Get-OperacionEnCurso -Configuracion $cfgPuerta))
 Exit-MarcaDeCorrida -Carpeta $cajaPuerta -Confirm:$false
 
-# Y la puerta esta puesta donde se escribe, no donde solo se lee: cotejar
-# mientras se copia es legitimo.
+# Y la puerta esta puesta donde se escribe: las tres opciones que escriben
+# (respaldo, copia fria y guardar las VMs) miran antes si ya hay algo en marcha.
 $fuenteTablero = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) '1-Interfaz\tablero.ps1') -Raw -Encoding UTF8
-Test-Afirmacion -Nombre 'Las dos opciones que ESCRIBEN pasan por la puerta' `
-    -Esperado 2 -Obtenido ([regex]::Matches($fuenteTablero, 'Test-HayCorridaEnCurso -Configuracion \$configuracion', 'IgnoreCase').Count)
+foreach ($flujoPuerta in @('Invoke-FlujoRespaldo', 'Invoke-FlujoCopiaFria', 'Invoke-FlujoGuardarVm')) {
+    $cuerpoPuerta = [regex]::Match($fuenteTablero, ('(?s)function {0} \{{.*?\n\}}' -f $flujoPuerta)).Value
+    Test-Afirmacion -Nombre ('{0} mira si ya hay algo en marcha antes de lanzar' -f $flujoPuerta) `
+        -Esperado $true -Obtenido ($cuerpoPuerta -match 'Get-OperacionEnCurso -Configuracion \$Configuracion' -and
+            $cuerpoPuerta.IndexOf('Get-OperacionEnCurso') -lt $cuerpoPuerta.IndexOf('Start-OperacionDeFondo'))
+}
+
+# LA PUERTA ESTA TAMBIEN EN EL MOTOR. Una corrida programada que cae mientras
+# otra sigue viva no arranca y no escribe estado: la que corre lo escribira.
+# Se usa el PID 4 (System) porque esta vivo y no es este proceso.
+$cajaMotorVivo = Join-Path $caja.Raiz 'motor-otra-viva'
+New-Item -ItemType Directory -Path $cajaMotorVivo -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $cajaMotorVivo 'EN_CURSO.lock') -Encoding UTF8 `
+    -Value "pid=4`ninicio=$((Get-Date).ToString('s'))`nequipo=CAJA`ntipo=nodo`n"
+$cfgMotorVivo = Get-ConfiguracionRespaldo -Ruta $caja.Config
+$cfgMotorVivo.carpetaEstado = $cajaMotorVivo
+$motorVivo = Invoke-CorridaConEstado -Configuracion $cfgMotorVivo -Confirm:$false
+Test-Afirmacion -Nombre 'Con otra corrida viva, el motor no arranca, lo dice y no escribe estado' `
+    -Esperado 'True|otraCorridaEnCurso|False' -Obtenido ('{0}|{1}|{2}' -f $motorVivo.Omitida, $motorVivo.Causa,
+        (Test-Path -LiteralPath (Join-Path $cajaMotorVivo 'ESTADO.txt')))
 
 # --- 5. LA GUARDA DE ESPACIO ------------------------------------------------
 Test-Afirmacion -Nombre 'Sin nada que escribir no se pregunta por el espacio' `
@@ -3075,7 +3117,7 @@ $filasLab = @(Get-FilasDelLaboratorio -Base '2026-10-10T16:24:00' -EnNodo @{ A =
             [pscustomobject]@{ Vm = 'E'; Bytes = 3; Cambio = [datetime]'2026-10-09T10:00:00' }
             [pscustomobject]@{ Vm = 'F'; Bytes = 2; Cambio = [datetime]'2026-10-09T10:00:00' }))
 Test-Afirmacion -Nombre 'La tabla por VM dice al dia, cambiada, nueva, FALLO y pendiente, y si esta abierta' `
-    -Esperado 'al dia|cambiada 15/10, abierta|nueva|FALLO|pendiente [T]' -Obtenido (($filasLab | ForEach-Object { $_.Desde }) -join '|')
+    -Esperado 'al dia|cambiada 15/10, abierta|nueva|FALLO|pendiente: leer Pi' -Obtenido (($filasLab | ForEach-Object { $_.Desde }) -join '|')
 Test-Afirmacion -Nombre 'Y solo al dia va en verde' `
     -Esperado 'Verde|Ambar|Ambar|Rojo|Ambar' -Obtenido (($filasLab | ForEach-Object { $_.Tono }) -join '|')
 
@@ -3492,13 +3534,17 @@ $fViejaDisco = @($modSoloDisco | Where-Object { $_.Ruta -eq 'C:\01_VIEJA' })[0]
 Test-Afirmacion -Nombre 'Raiz renombrada que solo queda en disco frio se etiqueta "solo en disco" (Gris)' `
     -Esperado 'SoloDisco|solo en disco|Gris' -Obtenido ('{0}|{1}|{2}' -f $fViejaDisco.EstadoVivo, $fViejaDisco.Nodo.Texto, $fViejaDisco.Nodo.Tono)
 
-# 6. Metadatos de navegacion TUI y confirmacion segura por omision.
+# 6. Metadatos de navegacion TUI y confirmacion segura por omision. Desde el
+# 2026-11-29 solo existen las seis opciones del menu: las operaciones sueltas
+# (NODOCOPIAR, L, T...) son pasos de su opcion y ya no se piden por nombre.
 $m1 = Get-MetaDeOpcion -Opcion '1'
+$m3 = Get-MetaDeOpcion -Opcion '3'
 $mL = Get-MetaDeOpcion -Opcion 'L'
-$mT = Get-MetaDeOpcion -Opcion 'T'
+$mCopiar = Get-MetaDeOpcion -Opcion 'NODOCOPIAR'
 $mInv = Get-MetaDeOpcion -Opcion 'Z'
-Test-Afirmacion -Nombre 'Get-MetaDeOpcion distingue escritura, lectura refrescable, vista propia y opcion invalida' `
-    -Esperado 'False|True|True|True' -Obtenido ('{0}|{1}|{2}|{3}' -f $m1.Refrescable, $mL.Refrescable, $mT.PropiaVista, ($null -eq $mInv))
+Test-Afirmacion -Nombre 'Get-MetaDeOpcion conoce solo las seis opciones, con su vista propia' `
+    -Esperado 'True|[3] MAQUINAS VIRTUALES|True|True|True' -Obtenido ('{0}|{1}|{2}|{3}|{4}' -f
+        $m1.PropiaVista, $m3.Titulo, ($null -eq $mL), ($null -eq $mCopiar), ($null -eq $mInv))
 Test-Afirmacion -Nombre 'Test-ConfirmacionPositiva exige S/SI explicito (Enter, N y V son cancelar seguro)' `
     -Esperado 'True|True|False|False|False' -Obtenido ('{0}|{1}|{2}|{3}|{4}' -f
         (Test-ConfirmacionPositiva -Respuesta 's'),
@@ -3943,14 +3989,192 @@ Test-Afirmacion -Nombre 'Registrar-Tarea -Pieza DiscoFrio -WhatIf no crea tarea'
     -Esperado $false -Obtenido ($null -ne (Get-ScheduledTask -TaskName 'NasRespaldo-DiscoFrio-WhatIf' -ErrorAction SilentlyContinue))
 
 # ===========================================================================
+Write-Titulo 'Copias cortadas: se anotan, se arreglan y se pueden detener (2026-11-29)'
+# ===========================================================================
+#
+# Una copia cortada deja el archivo que robocopy iba escribiendo con la fecha
+# de ese momento, y /XO no lo vuelve a tocar nunca (Get-ArchivosEnVuelo). Hasta
+# hoy el corte se perdia en cuanto otra corrida pisaba la marca, y arreglarlo
+# exigia cargar el modulo a mano. Se prueba la cadena entera sobre un arenero.
+
+$cajaCorte = Join-Path $CarpetaCaja 'corte-estado'
+New-Item -ItemType Directory -Path $cajaCorte -Force | Out-Null
+Write-EstadoRespaldo -Estado 'Protegido' -Detalle 'base' -Carpeta $cajaCorte -Confirm:$false
+$momentoBase = (Read-EstadoRespaldo -Carpeta $cajaCorte)['momento']
+$t1 = (Get-Date).AddMinutes(-30)
+$t2 = (Get-Date).AddMinutes(-10)
+Write-CorteDeCorrida -Tipo 'nodo' -Desde $t2 -Carpeta $cajaCorte -Detalle 'segundo' -Confirm:$false
+Write-CorteDeCorrida -Tipo 'nodo' -Desde $t1 -Carpeta $cajaCorte -Detalle 'primero' -Confirm:$false
+Write-CorteDeCorrida -Tipo 'nodo' -Desde (Get-Date) -Carpeta $cajaCorte -Detalle 'tercero' -Confirm:$false
+$corteLeido = Read-CorteDeCorrida -Tipo 'nodo' -Carpeta $cajaCorte
+Test-Afirmacion -Nombre 'Dos cortes sin revisar se cubren con una revision desde el MAS ANTIGUO' `
+    -Esperado ('{0:s}|primero' -f $t1) -Obtenido ('{0:s}|{1}' -f $corteLeido.Desde, $corteLeido.Detalle)
+Test-Afirmacion -Nombre 'Anotar un corte no toca estado ni momento (de ellos depende el rastro del motor)' `
+    -Esperado ('Protegido|{0}' -f $momentoBase) -Obtenido ('{0}|{1}' -f (Read-EstadoRespaldo -Carpeta $cajaCorte)['estado'], (Read-EstadoRespaldo -Carpeta $cajaCorte)['momento'])
+Write-EstadoRespaldo -Estado 'Protegido' -Detalle 'otra corrida buena' -Carpeta $cajaCorte -Confirm:$false
+Test-Afirmacion -Nombre 'La corrida siguiente NO borra el corte: solo lo quita quien revisa' `
+    -Esperado $true -Obtenido ($null -ne (Read-CorteDeCorrida -Tipo 'nodo' -Carpeta $cajaCorte))
+Clear-CorteDeCorrida -Tipo 'nodo' -Carpeta $cajaCorte -Confirm:$false
+Test-Afirmacion -Nombre 'Clear-CorteDeCorrida lo retira entero, detalle incluido' `
+    -Esperado 0 -Obtenido @((Read-EstadoRespaldo -Carpeta $cajaCorte).Keys | Where-Object { $_ -like 'corte_*' }).Count
+
+# LA MARCA HUERFANA SE ANOTA ANTES DE PISARLA: es el unico rastro de desde
+# cuando hay que buscar. Un cotejo muerto no escribia nada y no deja corte.
+$pidCortado = (Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'exit' -PassThru -WindowStyle Hidden).Id
+Start-Sleep -Milliseconds 400
+$inicioCortado = (Get-Date).AddMinutes(-7)
+Set-Content -LiteralPath (Join-Path $cajaCorte 'EN_CURSO.lock') -Encoding UTF8 `
+    -Value "pid=$pidCortado`ninicio=$($inicioCortado.ToString('s'))`nequipo=CAJA`ntipo=disco`n"
+[void](Enter-MarcaDeCorrida -Carpeta $cajaCorte -Confirm:$false)
+$corteDisco = Read-CorteDeCorrida -Tipo 'disco' -Carpeta $cajaCorte
+Test-Afirmacion -Nombre 'Pisar una marca huerfana de la copia fria anota el corte con su inicio' `
+    -Esperado ('{0:s}' -f $inicioCortado) -Obtenido $(if ($corteDisco) { '{0:s}' -f $corteDisco.Desde } else { 'sin corte' })
+Set-Content -LiteralPath (Join-Path $cajaCorte 'EN_CURSO.lock') -Encoding UTF8 `
+    -Value "pid=$pidCortado`ninicio=$((Get-Date).ToString('s'))`nequipo=CAJA`ntipo=verificacion`n"
+[void](Enter-MarcaDeCorrida -Carpeta $cajaCorte -Confirm:$false)
+Test-Afirmacion -Nombre 'Un cotejo cortado no deja corte: solo leia' `
+    -Esperado $null -Obtenido (Read-CorteDeCorrida -Tipo 'nodo' -Carpeta $cajaCorte)
+Exit-MarcaDeCorrida -Carpeta $cajaCorte -Confirm:$false
+
+$alertasCorte = @(Get-AlertaPriorizada -Estado (Read-EstadoRespaldo -Carpeta $cajaCorte) -Disco ([pscustomobject]@{ Raiz = 'F:\' }) -Filas @() -Laboratorio $null)
+Test-Afirmacion -Nombre 'El tablero avisa de la copia fria cortada y lleva a [2]' `
+    -Esperado $true -Obtenido (@($alertasCorte | Where-Object { $_.Opcion -eq '2' -and $_.Mensaje -match 'cortada' }).Count -eq 1)
+
+# --- La operacion de punta a punta, en su propio proceso ---------------------
+# Sin Watch-OperacionEnVivo: con una consola de verdad pintaria encima de la
+# salida de la bateria. Se espera al proceso y se leen sus archivos.
+$cajaOp = New-CajaDePrueba -Carpeta (Join-Path $CarpetaCaja 'operacion') -Confirm:$false
+Write-ConfiguracionDeCaja -Caja $cajaOp -Saldada -Confirm:$false
+$cfgOp = Get-ConfiguracionRespaldo -Ruta $cajaOp.Config
+$esperarOp = {
+    param($Op)
+    Wait-Process -Id $Op.Pid -Timeout 180 -ErrorAction SilentlyContinue
+    [pscustomobject]@{ Pasos = Read-PasoDeOperacion -Trabajo $Op.Trabajo; Resultado = Read-ResultadoDeOperacion -Trabajo $Op.Trabajo }
+}
+$op1 = Start-OperacionDeFondo -Flujo 'respaldo' -Configuracion $cfgOp -RutaConfiguracion $cajaOp.Config -Confirm:$false
+$fin1 = & $esperarOp $op1
+$estados1 = @($fin1.Pasos.Pasos | ForEach-Object { '{0}={1}' -f $_.Id, $_.Estado }) -join ','
+Test-Afirmacion -Nombre '[1] corre aparte: copia y comprueba, y deja sus pasos escritos' `
+    -Esperado 'True|copiar=hecho,comprobar=hecho' -Obtenido ('{0}|{1}' -f [bool]$fin1.Pasos.Terminado, $estados1)
+Test-Afirmacion -Nombre 'El resultado vuelve entero al menu: la copia, con sus raices' `
+    -Esperado $true -Obtenido ($null -ne $fin1.Resultado -and @($fin1.Resultado.Resultados['copiar'].Copias).Count -eq 3)
+Test-Afirmacion -Nombre 'Y el cotejo ha releido algo (leer cero no es comprobar)' `
+    -Esperado $true -Obtenido ($fin1.Pasos.Pasos[1].Resumen -match '^[1-9]\d* archivos releidos')
+Test-Afirmacion -Nombre 'Al terminar no queda marca ni progreso, y el estado dice Protegido' `
+    -Esperado 'False|False|Protegido' -Obtenido ('{0}|{1}|{2}' -f
+        (Test-Path -LiteralPath (Join-Path $cfgOp.carpetaEstado 'EN_CURSO.lock')),
+        (Test-Path -LiteralPath (Join-Path $cfgOp.carpetaEstado 'PROGRESO.json')),
+        (Read-EstadoRespaldo -Carpeta $cfgOp.carpetaEstado)['estado'])
+
+# Un archivo a medias en clase A (Pictures) despues de un corte: mas nuevo que
+# su origen y con otro contenido. /XO no lo tocaria nunca; [1] lo arregla antes
+# de copiar, porque el corte quedo anotado.
+$enVueloOp = Join-Path $cajaOp.Destino 'CAJA\origen\Pictures\01_FOTOS\foto1.txt'
+$origenOp = Join-Path $cajaOp.Origen 'Pictures\01_FOTOS\foto1.txt'
+'medio archivo' | Set-Content -LiteralPath $enVueloOp -Encoding ASCII
+(Get-Item -LiteralPath $enVueloOp).LastWriteTime = (Get-Date)
+Write-CorteDeCorrida -Tipo 'nodo' -Desde (Get-Date).AddMinutes(-5) -Carpeta $cfgOp.carpetaEstado -Detalle 'apagon de prueba' -Confirm:$false
+$op2 = Start-OperacionDeFondo -Flujo 'respaldo' -Configuracion $cfgOp -RutaConfiguracion $cajaOp.Config -Confirm:$false
+$fin2 = & $esperarOp $op2
+$reparar2 = @($fin2.Pasos.Pasos | Where-Object { $_.Id -eq 'reparar' })
+Test-Afirmacion -Nombre 'Con un corte anotado, [1] empieza por arreglar lo que quedo a medias' `
+    -Esperado 'hecho|True' -Obtenido $(if ($reparar2.Count -eq 1) { '{0}|{1}' -f $reparar2[0].Estado, ($reparar2[0].Resumen -match '^1 roto\(s\), 1 reescrito') } else { 'sin paso reparar' })
+Test-Afirmacion -Nombre 'El archivo a medias vuelve a ser el original, y el corte se retira' `
+    -Esperado 'True|True' -Obtenido ('{0}|{1}' -f
+        ((Get-FileHash -LiteralPath $enVueloOp).Hash -eq (Get-FileHash -LiteralPath $origenOp).Hash),
+        ($null -eq (Read-CorteDeCorrida -Tipo 'nodo' -Carpeta $cfgOp.carpetaEstado)))
+
+# DETENER ES UN APAGON ANOTADO. Un proceso de mentira hace de motor: tiene la
+# marca y el progreso. Al detenerlo no queda nada huerfano y el estado lo dice
+# en ambar, con el corte anotado para la proxima vez.
+$motorFalso = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
+    -ArgumentList '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 120' -WindowStyle Hidden -PassThru
+$inicioFalso = (Get-Date).AddMinutes(-2)
+Set-Content -LiteralPath (Join-Path $cfgOp.carpetaEstado 'EN_CURSO.lock') -Encoding UTF8 `
+    -Value "pid=$($motorFalso.Id)`ninicio=$($inicioFalso.ToString('s'))`nequipo=CAJA`ntipo=nodo`n"
+@{ Version = 1; Operacion = 'nodo'; Fase = 'copiando'; Pid = $motorFalso.Id; ActualizadoUtc = [datetime]::UtcNow.ToString('o'); InicioUtc = [datetime]::UtcNow.ToString('o') } |
+    ConvertTo-Json | Set-Content -LiteralPath (Join-Path $cfgOp.carpetaEstado 'PROGRESO.json') -Encoding UTF8
+Stop-OperacionDeFondo -Operacion ([pscustomobject]@{ Pid = $motorFalso.Id; Trabajo = ''; Flujo = 'externa'; Tipo = 'nodo' }) -Configuracion $cfgOp -Confirm:$false
+$estDet = Read-EstadoRespaldo -Carpeta $cfgOp.carpetaEstado
+$corteDet = Read-CorteDeCorrida -Tipo 'nodo' -Carpeta $cfgOp.carpetaEstado
+Test-Afirmacion -Nombre 'Detener mata el proceso y no deja marca ni progreso huerfanos' `
+    -Esperado 'False|False|False' -Obtenido ('{0}|{1}|{2}' -f
+        ($null -ne (Get-Process -Id $motorFalso.Id -ErrorAction SilentlyContinue)),
+        (Test-Path -LiteralPath (Join-Path $cfgOp.carpetaEstado 'EN_CURSO.lock')),
+        (Test-Path -LiteralPath (Join-Path $cfgOp.carpetaEstado 'PROGRESO.json')))
+Test-Afirmacion -Nombre 'Y deja el estado en ambar (ni verde ni rojo) con el corte anotado desde su inicio' `
+    -Esperado ('Atencion|detenida|{0:s}' -f $inicioFalso) -Obtenido ('{0}|{1}|{2}' -f $estDet['estado'], $estDet['causa'],
+        $(if ($corteDet) { '{0:s}' -f $corteDet.Desde } else { 'sin corte' }))
+Test-Afirmacion -Nombre 'La ultima copia buena sigue siendo la ultima copia buena' `
+    -Esperado $true -Obtenido (-not [string]::IsNullOrWhiteSpace('' + $estDet['copia_momento']))
+
+# TRAS UN APAGON LOS PID SE REPARTEN DE NUEVO. Un PowerShell que arranco
+# despues de que empezara la operacion no es ella, aunque tenga su numero: sin
+# esto el menu se quedaria "siguiendo" al icono para siempre.
+Test-Afirmacion -Nombre 'Un proceso que arranco DESPUES de la operacion no se confunde con ella' `
+    -Esperado 'True|False' -Obtenido ('{0}|{1}' -f
+        (Test-ProcesoDeOperacion -Id $PID -Desde (Get-Date)),
+        (Test-ProcesoDeOperacion -Id $PID -Desde (Get-Date).AddDays(-2)))
+
+# --- Piezas puras de la vista en vivo ----------------------------------------
+$progSinTotal = [pscustomobject]@{ Activo = $true; Operacion = 'laboratorio'; Fase = 'verificando'; Objetivo = 'Kali'; Elemento = 'Kali.vmdk'
+    Hechos = 0; Totales = 0; Unidad = 'bytes'; Porcentaje = 0; TasaMBs = 0; EtaSegundos = 600; Detalle = '' }
+$lineaSinTotal = Format-LineaDeProgreso -Progreso $progSinTotal -Unicode $false
+Test-Afirmacion -Nombre 'Sin total no hay porcentaje fingido: fase, VM y tiempo estimado' `
+    -Esperado 'True|False' -Obtenido ('{0}|{1}' -f ($lineaSinTotal -match 'comprobando.*Kali.*quedan ~10 min'), ($lineaSinTotal -match '%'))
+$progConTotal = [pscustomobject]@{ Activo = $true; Operacion = 'nodo'; Fase = 'copiando'; Objetivo = 'Nodo SMB'; Elemento = 'dev'
+    Hechos = 312; Totales = 664; Unidad = 'archivos'; Porcentaje = 47; TasaMBs = 12.3; EtaSegundos = 130; Detalle = '' }
+Test-Afirmacion -Nombre 'Con total, barra, cifra en archivos y ETA redonda' `
+    -Esperado $true -Obtenido ((Format-LineaDeProgreso -Progreso $progConTotal -Unicode $false) -match '47 %.*312 de 664 archivos.*quedan ~3 min')
+Test-Afirmacion -Nombre 'El peor paso manda: un aviso es ATENCION, un fallo FALLO, sin pasos SIN DATOS' `
+    -Esperado 'ATENCION|FALLO|SIN DATOS|OK' -Obtenido ('{0}|{1}|{2}|{3}' -f
+        (Get-NivelDeOperacion -Pasos @([pscustomobject]@{ Estado = 'hecho' }, [pscustomobject]@{ Estado = 'aviso' })).Nivel,
+        (Get-NivelDeOperacion -Pasos @([pscustomobject]@{ Estado = 'aviso' }, [pscustomobject]@{ Estado = 'fallo' })).Nivel,
+        (Get-NivelDeOperacion -Pasos @()).Nivel,
+        (Get-NivelDeOperacion -Pasos @([pscustomobject]@{ Estado = 'hecho' }, [pscustomobject]@{ Estado = 'omitido' })).Nivel)
+Test-Afirmacion -Nombre 'Cada causa conocida trae su gesto concreto' `
+    -Esperado 'True|True|True' -Obtenido ('{0}|{1}|{2}' -f
+        ((Get-AccionDeRecuperacion -Resumen "Guarda de destino: '\\n\d' no es UNC alcanzable.") -match 'encendido'),
+        ((Get-AccionDeRecuperacion -Resumen 'CENTINELA ALTERADO. 1 de 8') -match '\[6\]'),
+        ((Get-AccionDeRecuperacion -Resumen 'Ya hay una corrida en marcha (nodo, pid 4)') -match 'Espera'))
+$vistaPrueba = Format-VistaEnVivo -Unicode $false -Vista ([pscustomobject]@{
+        Titulo = 'Respaldo al NAS'; Inicio = [datetime]'2026-11-29T12:00:00'; Ahora = [datetime]'2026-11-29T12:01:15'
+        Pasos = @([pscustomobject]@{ Titulo = 'Copiar'; Estado = 'hecho'; Resumen = '8 raices al dia' },
+            [pscustomobject]@{ Titulo = 'Comprobar'; Estado = 'corriendo'; Resumen = '' })
+        Progreso = $progConTotal; Actividad = @('12:00:01  OK algo'); Teclas = '[0] volver'; Nota = '' })
+$textoVista = ($vistaPrueba | ForEach-Object { $_.Texto }) -join "`n"
+Test-Afirmacion -Nombre 'La vista en vivo dice cuanto lleva, cada paso con su estado y la barra del que corre' `
+    -Esperado $true -Obtenido ($textoVista -match 'lleva 1 min 15 s' -and $textoVista -match 'ok 1\. Copiar' -and
+        $textoVista -match '>> 2\. Comprobar' -and $textoVista -match '47 %' -and $textoVista -match '\[0\] volver')
+
+# EL AVISO DE AVANCE NO CAMBIA LO QUE ROBOCOPY CLASIFICA: leer la salida
+# mientras llega tiene que dar exactamente lo mismo que leerla al final.
+$robSin = Invoke-Robocopy -Origen $cajaOp.Origen -Destino (Join-Path $cajaOp.Raiz 'robo-vacio') -Clase 'A' -SoloListar
+$robCon = Invoke-Robocopy -Origen $cajaOp.Origen -Destino (Join-Path $cajaOp.Raiz 'robo-vacio') -Clase 'A' -SoloListar -AlAvanzar { param($n) $null = $n }
+Test-Afirmacion -Nombre 'Invoke-Robocopy con -AlAvanzar clasifica igual que sin el' `
+    -Esperado ('{0}|{1}' -f $robSin.NumACopiar, $robSin.Correcto) -Obtenido ('{0}|{1}' -f $robCon.NumACopiar, $robCon.Correcto)
+
+# EL ENSAYO DE RESTAURACION YA SE PUEDE ANOTAR, y solo uno que salio bien
+# cierra el ambar de INTEGRIDAD.
+$hoyOp = (Get-Date).AddHours(-1).ToString('s')
+$baseInt = @{ huellas_estado = 'OK'; huellas_momento = $hoyOp; muestreo_estado = 'OK'; muestreo_momento = $hoyOp; semilla_estado = 'OK'; semilla_momento = $hoyOp }
+$intBien = $baseInt.Clone(); $intBien['restauracion_momento'] = $hoyOp; $intBien['restauracion_estado'] = 'OK'
+$intMal = $baseInt.Clone(); $intMal['restauracion_momento'] = $hoyOp; $intMal['restauracion_estado'] = 'Falla'
+Test-Afirmacion -Nombre 'Un ensayo anotado y bueno pone INTEGRIDAD en verde; uno fallido la deja en ambar' `
+    -Esperado 'Verde|Ambar' -Obtenido ('{0}|{1}' -f (Resolve-EstadoDeIntegridad -Estado $intBien).Tono, (Resolve-EstadoDeIntegridad -Estado $intMal).Tono)
+Write-EstadoDeComprobacion -Tipo 'restauracion' -Correcto $true -Detalle 'restaurado en 42 min' -Carpeta $cajaCorte -Confirm:$false
+Test-Afirmacion -Nombre 'Write-EstadoDeComprobacion acepta el ensayo de restauracion' `
+    -Esperado 'OK|restaurado en 42 min' -Obtenido ('{0}|{1}' -f (Read-EstadoRespaldo -Carpeta $cajaCorte)['restauracion_estado'], (Read-EstadoRespaldo -Carpeta $cajaCorte)['restauracion_detalle'])
+
+# ===========================================================================
 Write-Titulo 'Modulo NasRespaldo con manifiesto y contexto explicito del tablero'
 # ===========================================================================
 
 $rutaManifiesto = Join-Path $nucleo 'NasRespaldo\NasRespaldo.psd1'
 $infoMod = Test-ModuleManifest -Path $rutaManifiesto -ErrorAction Stop
 $modCargado = Get-Module -Name 'NasRespaldo'
-Test-Afirmacion -Nombre 'NasRespaldo.psd1 pasa Test-ModuleManifest y exporta explicitamente sus 66 funciones' `
-    -Esperado '1.0.0|66|66|False' -Obtenido ('{0}|{1}|{2}|{3}' -f
+Test-Afirmacion -Nombre 'NasRespaldo.psd1 pasa Test-ModuleManifest y exporta explicitamente sus 69 funciones' `
+    -Esperado '1.0.0|69|69|False' -Obtenido ('{0}|{1}|{2}|{3}' -f
         $infoMod.Version.ToString(),
         $infoMod.ExportedFunctions.Count,
         $modCargado.ExportedFunctions.Count,

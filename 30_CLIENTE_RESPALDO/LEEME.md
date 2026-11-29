@@ -24,6 +24,8 @@
 │   │                     la tarea programada, o nada se podría automatizar
 │   ├── estado.cmd        §9    la ventana de estado
 │   ├── tablero.ps1       §10.1 el menú de opciones
+│   ├── vivo.ps1          §10.1 lanzar, seguir en vivo, detener y reintentar
+│   ├── operacion.ps1     §10.1 corre una opción entera en su propio proceso
 │   ├── panel.ps1         §10.1 el tablero con Spectre, si hay PowerShell 7 (ADR-0097)
 │   └── indicador.ps1     §10.2 el icono de la barra
 │
@@ -31,6 +33,7 @@
 │   ├── respaldo.ps1      §4 §7 §8   EL MOTOR, freno y centinelas
 │   ├── clasificar.ps1    §3         qué se respalda y cómo
 │   ├── verificar.ps1     §9         los tres niveles de certeza
+│   ├── recuperar.ps1     §9         lo que deja a medias una copia cortada
 │   ├── semilla.ps1       §5         la lista, no los programas
 │   ├── notificar.ps1     §11        la costura con el nodo
 │   ├── testigo.ps1       §13.3      mismo sistema que ADR-0074, otro reloj
@@ -42,6 +45,36 @@
 
 **§15 criterio 12: clonar esto en otra máquina debe funcionar cambiando SOLO
 `3-Config/`.** Nada específico de EQUIPO-01 vive fuera de ahí.
+
+---
+
+## El menú (desde el 2026-11-29)
+
+Cada opción es un objetivo y sus pasos van dentro. Ningún submenú pasa de tres
+opciones y ninguna es «simular» o «actualizar».
+
+| Opción | Qué hace al pulsarla |
+|---|---|
+| `[1]` Respaldar ahora | Arregla lo que dejó a medias una copia cortada, copia al NAS y relee lo copiado. Sin preguntas: es lo mismo que hace la tarea tres veces al día |
+| `[2]` Copia fría | `[1]` copiar PC, NAS y VMs al USB (espera a que se conecte; nunca borra) · `[2]` comprobarlo a fondo y, si algo está roto, reescribirlo con su original |
+| `[3]` Máquinas virtuales | `[1]` guardar en el NAS (si alguna VM hay que leerla antes en la Pi, lo ofrece) · `[2]` comprobar a fondo la copia del NAS en la Pi |
+| `[4]` Recuperación | `[1]` actualizar la semilla y comprobar que se lee · `[2]` anotar un ensayo de restauración (criterio 11) |
+| `[5]` `[6]` | Programación y diagnóstico, como estaban |
+
+Lo que escribe corre en su propio PowerShell (`operacion.ps1`) y se ve en vivo:
+cada paso con su estado, la barra con su cifra y lo último del registro.
+`[0]` vuelve al menú y la copia sigue sola; `[D]` la detiene. Detener cuenta
+como un apagón anotado: la siguiente `[1]` o `[2]` arregla primero lo que quedó
+a medias (`recuperar.ps1`). Si algo falla: reintentar o ver qué pasó.
+
+Por qué así: elegir cuesta más cuantas más opciones hay (Hick 1952, Hyman
+1953) y la memoria de trabajo sostiene unas cuatro cosas (Cowan 2001); una
+confirmación que sale siempre se acepta sin leer (Akhawe y Felt 2013); sin
+respuesta en diez segundos la persona deja de saber si esto trabaja (Nielsen
+1993) y una barra con porcentaje real la tranquiliza (Myers 1985); parar
+como si fuera un apagón y recuperarse al arrancar es más fiable que un camino
+de salida propio (Candea y Fox, «Crash-only software», 2003). El detalle está
+en la cabecera de `1-Interfaz/vivo.ps1`.
 
 **§15 criterio 13: ninguna credencial en este repositorio.** La conexión al nodo
 va por el Administrador de credenciales de Windows; la URL del testigo también.

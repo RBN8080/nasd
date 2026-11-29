@@ -407,6 +407,12 @@ function Invoke-Robocopy {
             Robocopy tampoco los purga del destino.
         .PARAMETER ExcluirCarpetas
             Nombres o patrones para /XD.
+        .PARAMETER AlAvanzar
+            Opcional. Se llama como mucho una vez por segundo MIENTRAS robocopy
+            trabaja, con cuantos archivos del origen lleva listados. Es lo que
+            deja ver el avance de una raiz grande: sin esto la salida se leia
+            entera al final y la barra se quedaba quieta minutos (seccion 10.2).
+            Un fallo dentro del aviso no toca la copia.
     #>
     [CmdletBinding()]
     [OutputType([psobject])]
@@ -417,7 +423,8 @@ function Invoke-Robocopy {
         [switch] $SoloListar,
         [switch] $UnSoloHilo,
         [string[]] $ExcluirArchivos = @(),
-        [string[]] $ExcluirCarpetas = @()
+        [string[]] $ExcluirCarpetas = @(),
+        [AllowNull()][scriptblock] $AlAvanzar = $null
     )
 
     # Banderas que NO son opcionales (seccion 4 del contrato):
@@ -505,11 +512,28 @@ function Invoke-Robocopy {
     #
     # Una trampa armada a cambio de nada. Se retira.
     Write-Verbose "robocopy $($argumentos -join ' ')"
-    $salida = & robocopy.exe @argumentos
-    $codigo = $LASTEXITCODE
-
     $origenNorm  = $Origen.TrimEnd('\')  + '\'
     $destinoNorm = $Destino.TrimEnd('\') + '\'
+    if ($AlAvanzar) {
+        # LA MISMA SALIDA, LEIDA MIENTRAS LLEGA. Se cuenta lo que cuelga del
+        # origen -lo que robocopy esta copiando- y se avisa como mucho una vez
+        # por segundo; las lineas siguen enteras a $salida y se clasifican
+        # abajo igual que siempre. Sin redirigir el canal de error (ver arriba).
+        $vistos = 0
+        $reloj = [System.Diagnostics.Stopwatch]::StartNew()
+        $salida = & robocopy.exe @argumentos | ForEach-Object {
+            if (([string]$_).IndexOf($origenNorm, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $vistos++ }
+            if ($reloj.ElapsedMilliseconds -ge 1000) {
+                $reloj.Restart()
+                try { & $AlAvanzar $vistos } catch { Write-Verbose "Aviso de avance omitido: $($_.Exception.Message)" }
+            }
+            $_
+        }
+    }
+    else {
+        $salida = & robocopy.exe @argumentos
+    }
+    $codigo = $LASTEXITCODE
 
     $aCopiar    = New-Object System.Collections.Generic.List[string]
     $aBorrar    = New-Object System.Collections.Generic.List[string]

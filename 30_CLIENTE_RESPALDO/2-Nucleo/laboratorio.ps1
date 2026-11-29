@@ -46,9 +46,9 @@
         GuardarFrio      copia el laboratorio al disco frio (aditivo, por bloques, sin red).
         Validar          esta cada VM en D:, el nodo y el disco frio? Solo lee, sin releer contenido.
         Leer             la lectura del laboratorio en la Pi: la lanza, dice como va o la recoge.
-        PlanLectura      analiza que archivos grandes hay en el nodo y cuales estan pendientes de [T].
-        EstadoLectura    consulta en vivo el estado de una lectura [T] en curso sin recogerla.
-        CancelarLectura  detiene una lectura [T] en curso en la Pi y limpia lectura.json.
+        PlanLectura      analiza que archivos grandes hay en el nodo y cuales estan pendientes de leer en la Pi.
+        EstadoLectura    consulta en vivo el estado de una lectura en la Pi en curso sin recogerla.
+        CancelarLectura  detiene una lectura en la Pi en curso en la Pi y limpia lectura.json.
 
     .PARAMETER SoloPendientes
         Solo para -Accion Leer: lee en la Pi unicamente los archivos grandes cuyo
@@ -105,18 +105,26 @@ function Get-HuellasPorBloque {
             El archivo.
         .PARAMETER Bloque
             Tamano del bloque en bytes.
+        .PARAMETER AlAvanzar
+            Opcional (Get-AvisoDeHuella). Se llama como mucho una vez por
+            segundo con los bytes leidos y los MB/s: hashear una VM de 60 GB son
+            minutos, y sin esto la barra se quedaba en 0 % todo ese rato.
     #>
     [CmdletBinding()]
     [OutputType([psobject])]
     param(
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string] $Ruta,
-        [Parameter(Mandatory)][ValidateRange(4096, 67108864)][int] $Bloque
+        [Parameter(Mandatory)][ValidateRange(4096, 67108864)][int] $Bloque,
+        [AllowNull()][scriptblock] $AlAvanzar = $null
     )
 
     $sha = New-Object System.Security.Cryptography.SHA256Cng
     $fs = New-Object System.IO.FileStream($Ruta, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
         [System.IO.FileShare]::ReadWrite, 1048576, [System.IO.FileOptions]::SequentialScan)
     $huellas = New-Object System.Collections.Generic.List[string]
+    $crono = [System.Diagnostics.Stopwatch]::StartNew()
+    $aviso = [System.Diagnostics.Stopwatch]::StartNew()
+    [long] $hechos = 0
     try {
         $tamano = $fs.Length
         $buf = New-Object byte[] $Bloque
@@ -129,6 +137,12 @@ function Get-HuellasPorBloque {
             }
             if ($leido -eq 0) { break }
             $huellas.Add(([System.BitConverter]::ToString($sha.ComputeHash($buf, 0, $leido))).Replace('-', '').ToLowerInvariant())
+            $hechos += $leido
+            if ($AlAvanzar -and $aviso.ElapsedMilliseconds -ge 1000) {
+                $aviso.Restart()
+                try { & $AlAvanzar $hechos (($hechos / 1MB) / [Math]::Max(0.1, $crono.Elapsed.TotalSeconds)) }
+                catch { Write-Verbose "Aviso de avance omitido: $($_.Exception.Message)" }
+            }
             if ($leido -lt $Bloque) { break }
         }
     }
@@ -657,13 +671,16 @@ function Get-HuellasDeOrigen {
             Una entrada de Get-InventarioDelLaboratorio.
         .PARAMETER Carpeta
             La carpeta de estado.
+        .PARAMETER AlAvanzar
+            Opcional: el aviso de avance de Get-HuellasPorBloque.
     #>
     [CmdletBinding()]
     [OutputType([psobject])]
     param(
         [Parameter(Mandatory)][psobject] $Ficha,
         [Parameter(Mandatory)][psobject] $Archivo,
-        [Parameter(Mandatory)][string] $Carpeta
+        [Parameter(Mandatory)][string] $Carpeta,
+        [AllowNull()][scriptblock] $AlAvanzar = $null
     )
 
     $rutaCache = Get-RutaDelManifiesto -Carpeta $Carpeta -Relativa $Archivo.Relativa -Juego 'origen'
@@ -674,10 +691,55 @@ function Get-HuellasDeOrigen {
         @($m.Huellas).Count -eq [int][Math]::Ceiling($Archivo.Tamano / [double]$Ficha.Bloque)) {
         return [pscustomobject]@{ Tamano = [long]$m.Tamano; Bloque = [int]$m.Bloque; Huellas = @($m.Huellas) }
     }
-    $actual = Get-HuellasPorBloque -Ruta $Archivo.Ruta -Bloque $Ficha.Bloque
+    $actual = Get-HuellasPorBloque -Ruta $Archivo.Ruta -Bloque $Ficha.Bloque -AlAvanzar $AlAvanzar
     try { Write-ManifiestoPorBloque -Ruta $rutaCache -Huellas $actual -FechaUtc $Archivo.FechaUtc -Confirm:$false }
     catch { Write-Verbose "Sin cache de huellas para $($Archivo.Relativa): $($_.Exception.Message)" }
     return $actual
+}
+
+function Get-AvisoDeHuella {
+    <#
+        .SYNOPSIS
+            El aviso de avance para una lectura larga de huellas. $null sin VM.
+        .DESCRIPTION
+            Publica en LABORATORIO.progreso y PROGRESO.json lo que se lleva
+            leido, con su ETA. Es lo que el menu ensena en vivo mientras se
+            buscan cambios en D: o se relee lo escrito en el disco frio.
+        .PARAMETER Vm
+            La VM. Sin ella no se publica nada (el contrato de progreso la pide).
+        .PARAMETER Archivo
+            El nombre del archivo, para la persona.
+        .PARAMETER Fase
+            hasheando o verificando.
+        .PARAMETER Totales
+            Bytes que se van a leer.
+        .PARAMETER Carpeta
+            La carpeta de estado.
+        .PARAMETER Operacion
+            laboratorio (nodo) o laboratorio-frio (disco).
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSReviewUnusedParameter', '',
+        Justification = 'Los parametros los usa el aviso que se devuelve (GetNewClosure), que el analizador no sigue.')]
+    [CmdletBinding()]
+    [OutputType([scriptblock])]
+    param(
+        [AllowEmptyString()][string] $Vm = '',
+        [AllowEmptyString()][string] $Archivo = '',
+        [ValidateSet('hasheando', 'verificando')][string] $Fase = 'hasheando',
+        [long] $Totales = 0,
+        [Parameter(Mandatory)][string] $Carpeta,
+        [ValidateSet('laboratorio', 'laboratorio-frio')][string] $Operacion = 'laboratorio'
+    )
+
+    if (-not $Vm) { return $null }
+    return {
+        param($Hechos, $Mbs)
+        $eta = -1
+        if ($Mbs -gt 0.05 -and $Totales -gt $Hechos) { $eta = [int][Math]::Ceiling((($Totales - $Hechos) / 1MB) / $Mbs / 60.0) }
+        Write-ProgresoDelLaboratorio -Vm $Vm -Archivo $Archivo -Fase $Fase -Hechos ([Math]::Min($Totales, [long]$Hechos)) `
+            -Totales $Totales -MbPorSegundo $Mbs -EtaMinutos $eta -Carpeta $Carpeta -Operacion $Operacion -Confirm:$false
+    }.GetNewClosure()
 }
 
 function Get-HuellaDeIndice {
@@ -697,13 +759,18 @@ function Get-HuellaDeIndice {
             Tamano de bloque. Multiplo de 4096 para la lectura directa.
         .PARAMETER Indices
             Los bloques a leer. Vacio: todos.
+        .PARAMETER AlAvanzar
+            Opcional (Get-AvisoDeHuella): bytes leidos y MB/s, una vez por
+            segundo como mucho. Releer lo escrito en el USB son minutos, y sin
+            esto la barra se quedaba en 100 % todo ese rato.
     #>
     [CmdletBinding()]
     [OutputType([psobject])]
     param(
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string] $Ruta,
         [Parameter(Mandatory)][ValidateRange(4096, 67108864)][int] $Bloque,
-        [AllowEmptyCollection()][int[]] $Indices = @()
+        [AllowEmptyCollection()][int[]] $Indices = @(),
+        [AllowNull()][scriptblock] $AlAvanzar = $null
     )
 
     $abrir = {
@@ -719,6 +786,9 @@ function Get-HuellaDeIndice {
 
     $sha = New-Object System.Security.Cryptography.SHA256Cng
     $mapa = @{}
+    $crono = [System.Diagnostics.Stopwatch]::StartNew()
+    $aviso = [System.Diagnostics.Stopwatch]::StartNew()
+    [long] $hechos = 0
     try {
         $tamano = $fs.Length
         $total = [int][Math]::Ceiling($tamano / [double]$Bloque)
@@ -736,6 +806,12 @@ function Get-HuellaDeIndice {
                 $r = $fs.Read($buf, $leido, $Bloque - $leido)
                 if ($r -le 0) { break }
                 $leido += $r
+            }
+            $hechos += $largo
+            if ($AlAvanzar -and $aviso.ElapsedMilliseconds -ge 1000) {
+                $aviso.Restart()
+                try { & $AlAvanzar $hechos (($hechos / 1MB) / [Math]::Max(0.1, $crono.Elapsed.TotalSeconds)) }
+                catch { Write-Verbose "Aviso de avance omitido: $($_.Exception.Message)" }
             }
             if ($leido -lt $largo) { $mapa[[int]$i] = '-'; continue }
             $mapa[[int]$i] = ([System.BitConverter]::ToString($sha.ComputeHash($buf, 0, $largo))).Replace('-', '').ToLowerInvariant()
@@ -837,7 +913,8 @@ function Invoke-ArchivoGrandeFrio {
             Write-ProgresoDelLaboratorio -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Fase 'hasheando' `
                 -Hechos 0 -Totales $enDisco.Length -MbPorSegundo 0 -Carpeta $Carpeta -Operacion 'laboratorio-frio' -Confirm:$false
         }
-        $leido = Get-HuellaDeIndice -Ruta $enFrio -Bloque $Ficha.Bloque
+        $leido = Get-HuellaDeIndice -Ruta $enFrio -Bloque $Ficha.Bloque `
+            -AlAvanzar (Get-AvisoDeHuella -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Totales $enDisco.Length -Carpeta $Carpeta -Operacion 'laboratorio-frio')
         $huellasDisco = New-Object System.Collections.Generic.List[string]
         $nBloques = [int][Math]::Ceiling($leido.Tamano / [double]$Ficha.Bloque)
         for ($i = 0; $i -lt $nBloques; $i++) { $huellasDisco.Add('' + $leido.Mapa[$i]) }
@@ -854,7 +931,9 @@ function Invoke-ArchivoGrandeFrio {
 
     # Archivo nuevo en el disco y solo se mide: va entero, no hace falta hashear.
     if (-not $manifiesto -and $Simular) { return (& $salida 'Enviaria' $Archivo.Tamano 'nuevo en el disco') }
-    $actual = Get-HuellasDeOrigen -Ficha $Ficha -Archivo $Archivo -Carpeta $Carpeta
+    $avisoF = $null
+    if (-not $Simular) { $avisoF = Get-AvisoDeHuella -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Totales $Archivo.Tamano -Carpeta $Carpeta -Operacion 'laboratorio-frio' }
+    $actual = Get-HuellasDeOrigen -Ficha $Ficha -Archivo $Archivo -Carpeta $Carpeta -AlAvanzar $avisoF
     if ($manifiesto) {
         $indices = Get-IndiceCambiado -Actual $actual -Previo $manifiesto
         # Un '-' o un hueco en las huellas leidas del disco es "no se pudo leer": se reenvia.
@@ -880,9 +959,10 @@ function Invoke-ArchivoGrandeFrio {
 
     if ($Archivo.Vm) {
         Write-ProgresoDelLaboratorio -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Fase 'verificando' `
-            -Hechos $bytes -Totales $bytes -MbPorSegundo 0 -Carpeta $Carpeta -Operacion 'laboratorio-frio' -Confirm:$false
+            -Hechos 0 -Totales $bytes -MbPorSegundo 0 -Carpeta $Carpeta -Operacion 'laboratorio-frio' -Confirm:$false
     }
-    $leidas = Get-HuellaDeIndice -Ruta $enFrio -Bloque $Ficha.Bloque -Indices $indices
+    $leidas = Get-HuellaDeIndice -Ruta $enFrio -Bloque $Ficha.Bloque -Indices $indices `
+        -AlAvanzar (Get-AvisoDeHuella -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Fase 'verificando' -Totales $bytes -Carpeta $Carpeta -Operacion 'laboratorio-frio')
     $cotejo = Compare-HuellaLeida -Esperadas $actual.Huellas -Indices $indices -Leidas $leidas.Mapa `
         -Tamano $actual.Tamano -TamanoLeido $leidas.Tamano
     if (-not $cotejo.Correcto) {
@@ -1086,7 +1166,7 @@ function Get-ValidacionDelLaboratorio {
               FALTA     no esta.
               ?         no se pudo mirar (nodo sin red, disco desconectado).
             Lo que NO prueba: que los bits no se hayan degradado en reposo. Eso
-            es -Profundo (disco frio: relee y coteja contra el manifiesto) y [T]
+            es -Profundo (disco frio: relee y coteja contra el manifiesto) y la lectura en la Pi
             (nodo: lo relee la Pi). Ningun metodo barato lo prueba.
         .PARAMETER Configuracion
             El objeto de configuracion completo.
@@ -1160,7 +1240,20 @@ function Get-ValidacionDelLaboratorio {
                     -Elemento $a.Relativa -Hechos $hechosProf -Totales $totalProf -Unidad 'archivos' `
                     -Carpeta $carpeta -Confirm:$false
                 $m = Read-ManifiestoPorBloque -Ruta (Get-RutaDelManifiesto -Carpeta $carpeta -Relativa $a.Relativa -Juego $frio.Juego)
-                $leido = Get-HuellaDeIndice -Ruta (Join-Path $frio.Raiz $a.Relativa) -Bloque $ficha.Bloque
+                # Dentro del archivo, en bytes: una VM de 60 GB son minutos de
+                # USB y la barra por archivos se quedaba quieta todo ese rato.
+                $relProf = $a.Relativa
+                $tamProf = $a.Tamano
+                $detProf = 'archivo {0} de {1}' -f ($hechosProf + 1), $totalProf
+                $avisoProf = {
+                    param($Hechos, $Mbs)
+                    $etaProf = -1
+                    if ($Mbs -gt 0.05 -and $tamProf -gt $Hechos) { $etaProf = [int][Math]::Ceiling((($tamProf - $Hechos) / 1MB) / $Mbs) }
+                    Write-ProgresoDeOperacion -Operacion 'validacion-profunda' -Fase 'verificando' -Objetivo 'Disco frio' `
+                        -Elemento $relProf -Hechos ([Math]::Min($tamProf, [long]$Hechos)) -Totales $tamProf -Unidad 'bytes' `
+                        -TasaMBs $Mbs -EtaSegundos $etaProf -Detalle $detProf -Carpeta $carpeta -Confirm:$false
+                }.GetNewClosure()
+                $leido = Get-HuellaDeIndice -Ruta (Join-Path $frio.Raiz $a.Relativa) -Bloque $ficha.Bloque -AlAvanzar $avisoProf
                 $malos = 0
                 for ($i = 0; $i -lt @($m.Huellas).Count; $i++) { if (-not $leido.Mapa.ContainsKey($i) -or $leido.Mapa[$i] -ne $m.Huellas[$i]) { $malos++ } }
                 if ($malos -gt 0 -or $leido.Tamano -ne $m.Tamano) { $cFrio = 'DEGRADADO' }
@@ -1412,7 +1505,7 @@ function Invoke-ArchivoGrande {
         $n = Get-Item -LiteralPath $enNodo -Force -ErrorAction SilentlyContinue
         if (-not $n -or $n.Length -ne $manifiesto.Tamano -or
             [Math]::Abs($n.LastWriteTimeUtc.Ticks - $manifiesto.FechaUtcTicks) -gt $script:Tolerancia) {
-            return (& $salida 'Pendiente' 0 'la copia del nodo no es la de su manifiesto: pulsa [T]')
+            return (& $salida 'Pendiente' 0 'la copia del nodo no es la de su manifiesto: falta leerla en la Pi ([3] -> [1])')
         }
         if ($Archivo.Tamano -eq $manifiesto.Tamano -and
             [Math]::Abs($Archivo.FechaUtc.Ticks - $manifiesto.FechaUtcTicks) -le $script:Tolerancia) {
@@ -1423,21 +1516,25 @@ function Invoke-ArchivoGrande {
             Write-ProgresoDelLaboratorio -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Fase 'hasheando' `
                 -Hechos 0 -Totales $Archivo.Tamano -MbPorSegundo 0 -Carpeta $Carpeta -Confirm:$false
         }
-        $actual = Get-HuellasDeOrigen -Ficha $Ficha -Archivo $Archivo -Carpeta $Carpeta
+        $avisoH = $null
+        if (-not $Simular) { $avisoH = Get-AvisoDeHuella -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Totales $Archivo.Tamano -Carpeta $Carpeta }
+        $actual = Get-HuellasDeOrigen -Ficha $Ficha -Archivo $Archivo -Carpeta $Carpeta -AlAvanzar $avisoH
         $indices = Get-IndiceCambiado -Actual $actual -Previo $manifiesto
     }
     else {
         # SIN MANIFIESTO Y YA EN EL NODO: no se sabe que tiene el nodo, y
         # subirlo entero es justo lo que no se quiere. Se lee primero en la Pi.
         if (Test-Path -LiteralPath $enNodo) {
-            return (& $salida 'Pendiente' 0 'esta en el nodo y no tiene manifiesto: pulsa [T]')
+            return (& $salida 'Pendiente' 0 'esta en el nodo y no tiene manifiesto: falta leerla en la Pi ([3] -> [1])')
         }
         Write-Information ('   {0}: nuevo, va entero ({1})...' -f $rel, (Format-BytesDelLaboratorio -Bytes $Archivo.Tamano)) -InformationAction Continue
         if (-not $Simular -and $Archivo.Vm) {
             Write-ProgresoDelLaboratorio -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Fase 'hasheando' `
                 -Hechos 0 -Totales $Archivo.Tamano -MbPorSegundo 0 -Carpeta $Carpeta -Confirm:$false
         }
-        $actual = Get-HuellasDeOrigen -Ficha $Ficha -Archivo $Archivo -Carpeta $Carpeta
+        $avisoH = $null
+        if (-not $Simular) { $avisoH = Get-AvisoDeHuella -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Totales $Archivo.Tamano -Carpeta $Carpeta }
+        $actual = Get-HuellasDeOrigen -Ficha $Ficha -Archivo $Archivo -Carpeta $Carpeta -AlAvanzar $avisoH
         $indices = [int[]]@()
         if ($actual.Huellas.Count -gt 0) { $indices = [int[]](0..($actual.Huellas.Count - 1)) }
     }
@@ -1449,8 +1546,14 @@ function Invoke-ArchivoGrande {
             -Tamano $actual.Tamano -FechaUtc $Archivo.FechaUtc `
             -Vm $Archivo.Vm -CarpetaEstado $Carpeta -Confirm:$false)
     if ($Archivo.Vm) {
+        # LA PI RELEE LO ESCRITO Y NO DICE POR DONDE VA. Antes se publicaba
+        # 100 % durante todo ese rato -minutos para unos GB a 23 MB/s- y la
+        # barra parecia colgada. Ahora no se finge porcentaje: se dice que esta
+        # comprobando y cuanto deberia tardar a la velocidad medida de la Pi.
+        $etaPi = -1
+        if ($Ficha.Verificador -ne 'local' -and $bytes -gt 0) { $etaPi = [int][Math]::Ceiling($bytes / 23MB / 60.0) }
         Write-ProgresoDelLaboratorio -Vm $Archivo.Vm -Archivo (Split-Path $rel -Leaf) -Fase 'verificando' `
-            -Hechos $bytes -Totales $bytes -MbPorSegundo 0 -Carpeta $Carpeta -Confirm:$false
+            -Hechos 0 -Totales 0 -MbPorSegundo 0 -EtaMinutos $etaPi -Carpeta $Carpeta -Confirm:$false
     }
     $leidas = Get-HuellasEnDestino -Ficha $Ficha -Relativa $rel -Indices $indices
     $cotejo = Compare-HuellaLeida -Esperadas $actual.Huellas -Indices $indices -Leidas $leidas.Mapa `
@@ -1503,7 +1606,7 @@ function Invoke-GuardadoDelLaboratorio {
     $carpeta = Get-CarpetaDeEstado -Configuracion $Configuracion
     if (-not (Test-Path -LiteralPath $ficha.Origen -PathType Container)) { return (& $abortar "No existe el laboratorio en $($ficha.Origen).") }
     if (Test-Path -LiteralPath (Join-Path $carpeta 'laboratorio\lectura.json')) {
-        return (& $abortar 'Hay una lectura completa en la Pi sin recoger: pulsa [T] para recogerla antes de guardar.')
+        return (& $abortar 'Hay una lectura en la Pi sin recoger: entra en [3] para recogerla antes de guardar.')
     }
     $marca = Get-MarcaDeCorrida -Carpeta $carpeta -Archivo 'LABORATORIO.lock'
     if ($marca.Existe -and -not $marca.Vieja) { return (& $abortar ('Ya hay un guardado del laboratorio en marcha (pid {0}).' -f $marca.Pid)) }
@@ -1738,7 +1841,7 @@ function Invoke-GuardadoDelLaboratorio {
     $partes = New-Object System.Collections.Generic.List[string]
     if (-not $robocopyBien) { $partes.Add('robocopy no dio por buenos los archivos pequenos') }
     if ($fallan.Count -gt 0) { $partes.Add(('{0} VMs fallaron ({1})' -f $fallan.Count, (($fallan | ForEach-Object { $_.Vm }) -join ', '))) }
-    if ($pendientes.Count -gt 0) { $partes.Add(('{0} VMs pendientes de leer en la Pi con [T] ({1})' -f $pendientes.Count, (($pendientes | ForEach-Object { $_.Vm }) -join ', '))) }
+    if ($pendientes.Count -gt 0) { $partes.Add(('{0} VMs pendientes de leer en la Pi ({1})' -f $pendientes.Count, (($pendientes | ForEach-Object { $_.Vm }) -join ', '))) }
     $res.Estado = 'Protegido'
     $frase = 'guardado: {0} enviados, el resto ya estaba en el nodo' -f (Format-BytesDelLaboratorio -Bytes $res.Enviado)
     if ($partes.Count -gt 0) { $res.Estado = 'Falla'; $frase = 'INCOMPLETO: ' + ($partes -join '; ') }
@@ -1835,7 +1938,7 @@ function ConvertFrom-AvanceDeLectura {
         .SYNOPSIS
             Interpreta la linea AVANCE de blkhash.py lote (formato viejo 2 campos o nuevo 5 campos).
         .DESCRIPTION
-            Funcion pura para pruebas y para la vista [T].
+            Funcion pura para pruebas y para la vista de la lectura en la Pi.
             Formato viejo:  "8 18"
             Formato nuevo:  "8 18 1207959552 9876543210 23.4"
         .PARAMETER Linea
@@ -1925,10 +2028,10 @@ function ConvertFrom-AvanceDeLectura {
 function Get-PlanDeLecturaDelLaboratorio {
     <#
         .SYNOPSIS
-            Analiza que discos grandes hay en el nodo y cuales estan pendientes de [T].
+            Analiza que discos grandes hay en el nodo y cuales estan pendientes de leer en la Pi.
         .DESCRIPTION
             Solo lectura: no lanza nada en la Pi ni escribe lectura.json. Permite
-            que la vista [T] ensene el tamano y tiempo estimado de leer solo las
+            que la vista de la lectura ensene el tamano y tiempo estimado de leer solo las
             VMs pendientes frente a releer el laboratorio entero.
         .PARAMETER Configuracion
             El objeto de configuracion completo.
@@ -2017,7 +2120,7 @@ function Get-PlanDeLecturaDelLaboratorio {
 function Get-EstadoDeLecturaDelLaboratorio {
     <#
         .SYNOPSIS
-            Consulta en vivo el avance de una lectura [T] en la Pi sin recogerla ni lanzarla.
+            Consulta en vivo el avance de una lectura en la Pi sin recogerla ni lanzarla.
         .PARAMETER Configuracion
             El objeto de configuracion completo.
     #>
@@ -2104,7 +2207,7 @@ function Get-EstadoDeLecturaDelLaboratorio {
 function Stop-LecturaDelLaboratorio {
     <#
         .SYNOPSIS
-            Cancela una lectura [T] en curso en la Pi y retira lectura.json.
+            Cancela una lectura en la Pi en curso en la Pi y retira lectura.json.
         .DESCRIPTION
             No modifica ningun archivo del respaldo ni manifiestos ya guardados;
             solo detiene el proceso de lectura blkhash.py lote en la Pi y limpia
@@ -2145,7 +2248,7 @@ function Stop-LecturaDelLaboratorio {
     }
 
     Remove-Item -LiteralPath $trabajo -Force -ErrorAction SilentlyContinue
-    Write-RegistroRespaldo -Nivel 'ATENCION' -Etapa 'laboratorio' -Mensaje 'Lectura [T] cancelada por el usuario: proceso detenido en la Pi y lectura.json retirado.'
+    Write-RegistroRespaldo -Nivel 'ATENCION' -Etapa 'laboratorio' -Mensaje 'Lectura en la Pi cancelada por el usuario: proceso detenido en la Pi y lectura.json retirado.'
     return [pscustomobject]@{
         Cancelada = $true
         Detalle   = 'Lectura cancelada en la Pi y trabajo temporal limpiado. Los manifiestos previos siguen intactos.'
@@ -2159,7 +2262,7 @@ function Invoke-LecturaDelLaboratorio {
         .DESCRIPTION
             SON HORAS Y EL EQUIPO NO TIENE QUE ESPERAR. La Pi lee a 23 MB/s: unas
             3.5 h para los 281 GB del laboratorio. Se lanza en la Pi con setsid y
-            se desentiende; cada vez que se pulsa [T] despues, dice por donde va,
+            se desentiende; cada vez que se entra en [3] despues, dice por donde va,
             y cuando termino, recoge y convierte lo leido en manifiestos.
 
             Con -SoloPendientes lee unicamente los discos grandes cuyo manifiesto
@@ -2304,7 +2407,7 @@ function Invoke-LecturaDelLaboratorio {
     $minutos = [Math]::Max(1, [int]($bytes / 23MB / 60))
     $cuanto = if ($minutos -lt 90) { '{0} min' -f $minutos } else { '{0:N1} h' -f ($minutos / 60) }
     $etiq = if ($SoloPendientes) { 'Lectura de pendientes' } else { 'Lectura completa' }
-    $frase = '{0} lanzada en la Pi: {1} archivos, {2}, unos {3}. Pulsa [E] para seguirla en vivo o vuelve al tablero.' -f $etiq, $grandes.Count, (Format-BytesDelLaboratorio -Bytes $bytes), $cuanto
+    $frase = '{0} lanzada en la Pi: {1} archivos, {2}, unos {3}. Se sigue en vivo desde [3]; mientras tanto puedes usar el PC y las VMs.' -f $etiq, $grandes.Count, (Format-BytesDelLaboratorio -Bytes $bytes), $cuanto
     Write-RegistroRespaldo -Etapa 'laboratorio' -Mensaje $frase
     return [pscustomobject]@{ Estado = 'Lanzada'; Detalle = $frase; Archivos = @() }
 }
