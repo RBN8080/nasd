@@ -3,7 +3,11 @@
 #
 # QUÉ HACE: cada día baja del VPS los paquetes correo-*.tar.gz que 07 deja en
 # /var/backups/07_correo/ (llave DKIM, Maildir y MANIFIESTO.json con SHA-256),
-# comprueba que cada uno se descomprime entero y aplica la retención de aquí.
+# comprueba cada uno entero contra su manifiesto (comprobar_correo.py: tamaño y
+# sha256 por archivo, sin enlaces ni rutas hostiles, llave DKIM presente) y
+# aplica la retención de aquí. Es la prueba de restauración que piden NIST SP
+# 800-34 y CIS Controls v8 (11.5), hecha con código propio: no se ejecuta nada
+# que venga del VPS.
 #
 # EN CLARO, POR DECISIÓN DEL RESPONSABLE (2026-11-28 14:37, en la sesión de
 # 07): no se cifra con age. La llave DKIM viaja por SSH y se guarda sin cifrar,
@@ -30,6 +34,8 @@ LLAVE="$CASA/id_ed25519"
 CONOCIDOS="$CASA/known_hosts"
 DESTINO=/srv/nas/correo07
 EJECUTABLE=/usr/local/sbin/nas-respaldo-correo
+BIBLIOTECA=/usr/local/lib/nas-correo07
+COMPROBADOR="python3 -B $BIBLIOTECA/comprobar_correo.py"
 SERVICIO=/etc/systemd/system/nas-respaldo-correo.service
 TEMPORIZADOR=/etc/systemd/system/nas-respaldo-correo.timer
 
@@ -78,18 +84,19 @@ bajar() {
     -e "ssh -i $LLAVE -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$CONOCIDOS -o CheckHostIP=no -o UpdateHostKeys=no -o ConnectTimeout=30" \
     "$REMOTO:./" "$DESTINO/"
 
-  # Cada paquete nuevo se comprueba una vez: que el gzip está entero y que el
-  # tar se lee hasta el final. El SHA-256 de cada pieza lo comprueba 07 antes de
-  # publicar y viaja dentro (MANIFIESTO.json); rsync ya verifica la transferencia.
-  local comprobados="$DESTINO/.comprobados" malos=0 n=0 f
+  # Cada paquete se comprueba una vez, entero, contra su manifiesto. La lista se
+  # llama .verificados (antes .comprobados, cuando solo se miraba tar -tzf) para
+  # que los paquetes viejos pasen también por la comprobación completa.
+  local comprobados="$DESTINO/.verificados" malos=0 n=0 f motivo
   touch "$comprobados"
+  rm -f -- "$DESTINO/.comprobados"
   # El glob sale ordenado y el nombre lleva la fecha en UTC: el orden del
   # arreglo es el orden en el tiempo, del más viejo al más nuevo.
   shopt -s nullglob
   local paquetes=("$DESTINO"/correo-*.tar.gz)
   for f in "${paquetes[@]}"; do
     grep -qxF "${f##*/}" "$comprobados" && continue
-    if tar -tzf "$f" > /dev/null 2>&1; then
+    if motivo=$($COMPROBADOR "$f" 2>&1); then
       echo "${f##*/}" >> "$comprobados"
       n=$((n + 1))
     else
@@ -97,7 +104,7 @@ bajar() {
       # $MINIMO protegidos y la próxima pasada lo vuelve a bajar del VPS.
       install -d -m 0700 "$DESTINO/.danados"
       mv -f -- "$f" "$DESTINO/.danados/"
-      diario err "Paquete dañado, apartado en .danados/: ${f##*/}"
+      diario err "Paquete dañado, apartado en .danados/: ${f##*/} (${motivo%%$'\n'*})"
       malos=$((malos + 1))
     fi
   done
@@ -145,6 +152,9 @@ instalar() {
 
   ORIGEN=$(readlink -f "${BASH_SOURCE[0]}")
   install -m 0755 -o root -g root "$ORIGEN" "$EJECUTABLE"
+  # El comprobador va junto a este guion en el repositorio.
+  install -d -m 0755 -o root -g root "$BIBLIOTECA"
+  install -m 0644 -o root -g root "$(dirname "$ORIGEN")/comprobar_correo.py" "$BIBLIOTECA/comprobar_correo.py"
 
   cat > "$SERVICIO" <<EOF
 # Generado por 20_APROVISIONAMIENTO/24_respaldo_correo.sh. NO editar (P1).
