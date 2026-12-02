@@ -709,8 +709,8 @@ func generarCredencial() error {
 	return nil
 }
 
-// prepararBaseGeoIP implementa «nasd --preparar-geoip». Lo llama el
-// temporizador mensual de 18_geoip.sh, no una persona.
+// prepararBaseGeoIP implementa «nasd --preparar-geoip». Lo invoca
+// 18_geoip.sh en sus actualizaciones manuales y programadas.
 //
 // SE AUTOCOMPRUEBA Y LO IMPRIME, y esa es la mitad que importa: una base
 // preparada «sin errores» puede estar perfectamente vacía o desordenada. Al

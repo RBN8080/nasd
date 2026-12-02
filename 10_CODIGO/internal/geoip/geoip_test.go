@@ -173,7 +173,7 @@ func cabeceraCon(t *testing.T, magia string, version, tamRegistro uint16, n uint
 
 // TestUnArchivoTruncadoSeRechaza: la cabecera declara N registros pero el
 // archivo mide menos. Sin esta comprobación, una copia interrumpida a medias
-// —el temporizador mensual cortado por un reinicio, por ejemplo— se leería
+// —una actualización cortada por un reinicio, por ejemplo— se leería
 // como una base válida con las últimas búsquedas devolviendo basura.
 func TestUnArchivoTruncadoSeRechaza(t *testing.T) {
 	ruta := filepath.Join(t.TempDir(), "geoip")

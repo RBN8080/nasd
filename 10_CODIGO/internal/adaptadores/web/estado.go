@@ -312,7 +312,7 @@ const diasBaseGeoIPVieja = 16
 //
 // # POR QUÉ ESTO VIVE EN EL BINARIO Y NO EN UN OnFailure= DE systemd
 //
-// El refresco mensual funciona: el 2026-09-01 a las 02:17:43 corrió sin nadie
+// El refresco, entonces mensual, se comprobó el 2026-09-01 a las 02:17:43 sin nadie
 // delante. Lo que NO deja es rastro que se pueda auditar después — el diario de
 // aquella ventana ya no existe, y «journalctl -u nas-geoip» responde «No
 // entries» sobre una corrida que sí ocurrió (00_RECTOR.md §7.octies). De ahí lo

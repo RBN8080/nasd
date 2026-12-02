@@ -49,7 +49,7 @@ if [ -f "$CERT_TLS" ]; then
   BLOQUE_TLS="
     # --- Fase 6, web expuesta (ADR-0048) ---
     #
-    # DESDE CUALQUIER ORIGEN, y a diferencia del 443/udp esto SI es superficie
+    # DESDE CUALQUIER ORIGEN, y a diferencia de WireGuard esto SI es superficie
     # permanente y anonima: detras hay una web que responde a cualquiera, no
     # un WireGuard que calla sin clave. Se acepta porque ADR-0042 lo autoriza
     # y porque el certificado ya existe, que era su condicion.

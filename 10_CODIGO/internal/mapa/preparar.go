@@ -7,7 +7,7 @@
 // This package does NOT run inside nasd. It is used by a single host binary,
 // cmd/preparar-mapa, triggered by hand with "make mapa" when the map needs
 // regenerating - which should almost never happen: borders do not change at the
-// rate of the geoip country and operator data, which is refreshed monthly. The
+// rate of the country and ASN data refreshed by 18_geoip.sh. The
 // result, internal/adaptadores/web/estatico/mundo.svg, IS COMMITTED to the
 // repository and travels embedded in the binary like any other static asset
 // (ADR-0017): "make mapa" is a preparation step, just like "nasd
