@@ -31,12 +31,8 @@ In production since July 2026.
 
 ## The interface
 
-![Security panel: live ribbon, active containment, most rejected paths and daily activity](docs/capturas/seguridad.png)
-
-The security panel of console v1.138.0, running on a lab node with fictional
-data: the visits come from documentation addresses (RFC 5737). The interface is
-in Spanish, as the product is. The other four modules and the phone layout are
-in [**The interface**](docs/INTERFACE.md).
+Explore the desktop and mobile console in [**The interface**](docs/INTERFACE.md),
+with complete views and demonstration data. The product interface is in Spanish.
 
 ## Access control
 

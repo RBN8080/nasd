@@ -2,60 +2,82 @@ English · [Español](INTERFAZ.md) · [← Back](../README.md)
 
 # The interface
 
-Console v1.138.0, captured on 2026-11-11 on a lab node: the real binary, with
-its JavaScript and live stream, over a test volume. Everything shown is
-fictional: files, accounts, hardware readings and visits, which come from
-documentation addresses (RFC 5737). Nothing here comes from the production node
-or proves its health. The product is in Spanish.
+The current console, on desktop and mobile. Complete views are captured from
+the application in a demonstration environment, using fictional data and no
+information from the real deployment. The product interface is in Spanish.
+
+[Overview](#resumen--overview) · [Files](#archivos--files) ·
+[Health](#estado--health) · [Security](#seguridad--security) ·
+[Accounts](#cuentas--accounts) · [Mobile](#on-a-phone)
 
 ## Resumen — overview
 
-Temperature, CPU, heartbeat, interrupted uploads and the alert channel. The
-footer of the menu splits the disk by account.
+A shared view of the service, storage and activity.
 
 ![Overview](capturas/resumen.png)
 
 ## Archivos — files
 
-Every item has its ⋯ menu. Rename, move and delete are offered only from the
-LAN or the tunnel.
+File browsing and management, with actions in each item's menu.
 
-![Files, with a folder's menu open](capturas/archivos.png)
+![Complete Files view](capturas/archivos.png)
 
 ## Estado — health
 
-Indicators with their verdict. "Not available" and "not measured" keep their
-meaning: they never turn into zeros or into signs of success.
+Node and service indicators, grouped for easy reading.
 
 ![Health](capturas/estado.png)
 
 ## Seguridad — security
 
-Live ribbon, current containment, most rejected paths, daily activity, origins
-and timeline. The lab has no packet sensor and no operator database, so there
-are no countries and no map.
+Containment, geographic origins and activity, with details for each source.
+The map, countries and operators use fictional associations.
 
-![Security, full page](capturas/seguridad-completa.png)
+![Complete Security view with demonstration map and activity](capturas/seguridad.png)
+
+<details>
+<summary>Live ribbon</summary>
+
+![Security ribbon in motion, using demonstration data](capturas/cinta-seguridad.gif)
+
+</details>
 
 ## Cuentas — accounts
 
-Create, remove from the ⋯ menu, and disk usage measured on request. Account
-administration requires the superuser on the LAN or the tunnel; an ordinary
-account only sees Files.
+Account administration and storage usage.
 
 ![Accounts](capturas/cuentas.png)
 
 ## On a phone
 
-The modules move to a bar at the bottom and the panels stack. A 390 × 844
-Chromium viewport: not a substitute for testing on Safari.
+The same modules, with bottom navigation and stacked panels. Open each view
+to see it in full, captured at a width of 390 px.
 
-<p>
-  <img src="capturas/movil-resumen.png" width="32%" alt="Overview on a phone">
-  <img src="capturas/movil-estado.png" width="32%" alt="Health on a phone">
-  <img src="capturas/movil-seguridad.png" width="32%" alt="Security on a phone">
-</p>
+<details>
+<summary>Overview</summary>
+<p align="center"><img src="capturas/movil-resumen.png" width="390" alt="Complete mobile Overview view"></p>
+</details>
 
-The screenshots are redone whenever the interface changes. They do not test
-uploads, reconnection or recovery. The lightweight
-[maintenance policy](../README.es.md#mantenimiento) is kept in Spanish.
+<details>
+<summary>Files</summary>
+<p align="center"><img src="capturas/movil-archivos.png" width="390" alt="Complete mobile Files view"></p>
+</details>
+
+<details>
+<summary>Health</summary>
+<p align="center"><img src="capturas/movil-estado.png" width="390" alt="Complete mobile Health view"></p>
+</details>
+
+<details>
+<summary>Security</summary>
+<p align="center"><img src="capturas/movil-seguridad.png" width="390" alt="Complete mobile Security view with demonstration map"></p>
+</details>
+
+<details>
+<summary>Accounts</summary>
+<p align="center"><img src="capturas/movil-cuentas.png" width="390" alt="Complete mobile Accounts view"></p>
+</details>
+
+Example addresses come from the reserved
+[documentation ranges](https://www.rfc-editor.org/rfc/rfc5737.html). Screenshots
+illustrate the interface; lists retain their own scrolling.

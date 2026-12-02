@@ -2,58 +2,81 @@
 
 # La interfaz
 
-Consola v1.138.0, capturada el 2026-11-11 en un nodo de laboratorio: el
-binario real, con su JavaScript y el flujo en vivo, sobre un volumen de prueba.
-Todo lo que se ve es ficticio: archivos, cuentas, lecturas de hardware y
-visitas, que salen de direcciones de documentación (RFC 5737). No procede del
-nodo en producción ni acredita su salud.
+La consola actual, en escritorio y móvil. Las vistas completas se obtienen
+del programa en un entorno de demostración, con datos ficticios y sin
+información del despliegue real.
+
+[Resumen](#resumen) · [Archivos](#archivos) · [Estado](#estado) ·
+[Seguridad](#seguridad) · [Cuentas](#cuentas) · [Móvil](#en-el-teléfono)
 
 ## Resumen
 
-Temperatura, CPU, latido, subidas a medias y canal de avisos. El pie del menú
-reparte el disco por cuenta.
+Una vista general del servicio, el almacenamiento y la actividad.
 
 ![Resumen](capturas/resumen.png)
 
 ## Archivos
 
-Cada elemento tiene su menú ⋯. Renombrar, mover y borrar solo se ofrecen desde
-la LAN o el túnel.
+Navegación y gestión de archivos, con acciones en el menú de cada elemento.
 
-![Archivos, con el menú de una carpeta abierto](capturas/archivos.png)
+![Vista completa de Archivos](capturas/archivos.png)
 
 ## Estado
 
-Indicadores con su veredicto. «No disponible» y «Sin medir» conservan su
-significado: no se convierten en ceros ni en señales de éxito.
+Indicadores del nodo y del servicio, agrupados para su lectura.
 
 ![Estado](capturas/estado.png)
 
 ## Seguridad
 
-Cinta en vivo, contención vigente, rutas más rechazadas, actividad por día,
-orígenes y cronología. El laboratorio no tiene sensor de paquetes ni base de
-operadores, así que no hay países ni mapa.
+Contención, procedencia y actividad, con acceso al detalle de cada origen.
+El mapa, los países y sus operadores utilizan asociaciones ficticias.
 
-![Seguridad, página completa](capturas/seguridad-completa.png)
+![Vista completa de Seguridad con mapa y actividad de demostración](capturas/seguridad.png)
+
+<details>
+<summary>Cinta en vivo</summary>
+
+![Cinta de seguridad en movimiento, con datos de demostración](capturas/cinta-seguridad.gif)
+
+</details>
 
 ## Cuentas
 
-Alta, baja en el menú ⋯ y uso de disco medido a petición. La administración
-exige superusuario desde la LAN o el túnel; una cuenta normal solo ve Archivos.
+Administración de cuentas y consulta del almacenamiento utilizado.
 
 ![Cuentas](capturas/cuentas.png)
 
 ## En el teléfono
 
-Los módulos bajan a una barra al pie y los cuadros se apilan. Vista de
-390 × 844 en Chromium: no sustituye la prueba en Safari.
+Los mismos módulos, con navegación al pie y cuadros apilados. Abre cada vista
+para recorrerla completa, capturada a 390 px de ancho.
 
-<p>
-  <img src="capturas/movil-resumen.png" width="32%" alt="Resumen en el teléfono">
-  <img src="capturas/movil-estado.png" width="32%" alt="Estado en el teléfono">
-  <img src="capturas/movil-seguridad.png" width="32%" alt="Seguridad en el teléfono">
-</p>
+<details>
+<summary>Resumen</summary>
+<p align="center"><img src="capturas/movil-resumen.png" width="390" alt="Vista móvil completa de Resumen"></p>
+</details>
 
-Las capturas se rehacen cuando cambia la interfaz. No prueban subidas,
-reconexión ni restauración. Véase [mantenimiento](../README.es.md#mantenimiento).
+<details>
+<summary>Archivos</summary>
+<p align="center"><img src="capturas/movil-archivos.png" width="390" alt="Vista móvil completa de Archivos"></p>
+</details>
+
+<details>
+<summary>Estado</summary>
+<p align="center"><img src="capturas/movil-estado.png" width="390" alt="Vista móvil completa de Estado"></p>
+</details>
+
+<details>
+<summary>Seguridad</summary>
+<p align="center"><img src="capturas/movil-seguridad.png" width="390" alt="Vista móvil completa de Seguridad con mapa de demostración"></p>
+</details>
+
+<details>
+<summary>Cuentas</summary>
+<p align="center"><img src="capturas/movil-cuentas.png" width="390" alt="Vista móvil completa de Cuentas"></p>
+</details>
+
+Las direcciones de ejemplo pertenecen a los rangos de
+[documentación](https://www.rfc-editor.org/rfc/rfc5737.html). Las capturas
+ilustran la interfaz; las listas conservan su desplazamiento propio.

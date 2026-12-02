@@ -31,12 +31,8 @@ En producción desde julio de 2026.
 
 ## La interfaz
 
-![Panel de seguridad: cinta en vivo, contención vigente, rutas más rechazadas y actividad por día](docs/capturas/seguridad.png)
-
-El panel de seguridad de la consola v1.138.0, en un nodo de laboratorio con
-datos ficticios: las visitas salen de direcciones de documentación (RFC 5737).
-Los otros cuatro módulos —Resumen, Archivos, Estado y Cuentas— y la vista de
-teléfono están en [**La interfaz**](docs/INTERFAZ.md).
+Explora la consola de escritorio y móvil en [**La interfaz**](docs/INTERFAZ.md),
+con vistas completas y datos de demostración.
 
 ## Control de acceso
 
