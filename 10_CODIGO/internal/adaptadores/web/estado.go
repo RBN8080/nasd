@@ -303,15 +303,10 @@ func veredictoDeRespaldo(ind indicador, e respaldo.Estado, ahora time.Time) indi
 //
 // # DE DÓNDE SALE EL NÚMERO
 //
-// 18_geoip.sh instala nas-geoip.timer con OnCalendar=monthly y
-// RandomizedDelaySec=6h. El peor caso NORMAL es por tanto el mes más largo más
-// el retardo aleatorio de la corrida siguiente: 31 días y 6 horas. Por debajo
-// de eso no hay nada que decir.
-//
-// 45 deja catorce días de margen sobre ese peor caso y todavía avisa a mitad de
-// camino de la ventana siguiente, que caería sobre los 62. Es lo que separa «el
-// refresco va con retraso» de «el refresco no se ejecutó».
-const diasBaseGeoIPVieja = 45
+// 18_geoip.sh comprueba cada hora si la base cumplió 15 días. El retardo
+// aleatorio añade hasta 5 minutos y AccuracySec hasta 1 minuto. A los 16 días
+// ya se perdió la ventana normal, con casi un día de margen para reintentos.
+const diasBaseGeoIPVieja = 16
 
 // evaluarBaseGeoIP juzga la EDAD de la base de país y operador.
 //
@@ -376,7 +371,7 @@ func evaluarBaseGeoIP(i Instantanea, ahora time.Time) []indicador {
 	case edad > diasBaseGeoIPVieja*24*time.Hour:
 		ind.Valor = preparada + " · " + duracionLegible(edad) + " sin refrescarse"
 		ind.Veredicto = vAtencion
-		ind.Accion = "El refresco mensual no se ha ejecutado. Compruebe «systemctl list-timers " +
+		ind.Accion = "El refresco cada 15 días no se ha ejecutado. Compruebe «systemctl list-timers " +
 			"nas-geoip.timer» y, si hace falta, ejecute «sudo ./18_geoip.sh» en el nodo. " +
 			"Mientras tanto, el país y el operador de /seguridad pueden estar desactualizados."
 

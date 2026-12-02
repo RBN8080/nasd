@@ -177,6 +177,19 @@ ser el «paso 8» de su fase.
 | `--remoto` (12, 14) | Túnel WireGuard y NAT | `dominios.conf` y el certificado de `23_dominio_njalla.sh` |
 | `16_ipv6_estable.sh` | Dirección IPv6 fija | termina pidiendo un campo en la pantalla de su router |
 | `18_geoip.sh` | País y operador en el panel de seguridad | nada. Es solo presentación |
+
+`18_geoip.sh` renueva la base AS cada 15 días desde la última carga verificada.
+El temporizador comprueba cada hora y recupera comprobaciones tras un apagado;
+el margen normal es de hasta 1 h 6 min. Si falla, reintenta a la siguiente hora.
+La fecha de éxito queda en `/srv/nas/estado/geoip-ultimo-exito`; al migrar se
+conserva la fecha de la base existente. El panel avisa al superar 16 días.
+`sudo ./18_geoip.sh` fuerza una actualización manual;
+`sudo ./18_geoip.sh --instalar-temporizador` instala solo la programación.
+Comprobar con `systemctl list-timers nas-geoip.timer` y
+`journalctl -u nas-geoip.service`: las comprobaciones recientes no descargan
+ni reinician `nasd`. Fundamento: [systemd.timer(257)](https://www.freedesktop.org/software/systemd/man/257/systemd.timer.html).
+Pruebas sin red: `python3 20_APROVISIONAMIENTO/pruebas/geoip_cadencia_test.py`.
+Sustituye la cadencia mensual de ADR-0062; el ADR queda como registro histórico.
 | `19_sensor.sh` | Sensor de paquetes | su binario se compila en el PC |
 | `20` y `21` | Avisos a Telegram y testigo externo | un bot y un chat |
 | `22_privilegio_minimo_respaldo.sh` | Recurso SMB aparte para el cliente de respaldo | crear el usuario `respaldo` a mano |

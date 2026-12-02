@@ -22,7 +22,7 @@ import (
 // bien—, así que sin mirar su EDAD un refresco que lleve meses sin ejecutarse se
 // ve exactamente igual que uno que corrió anoche. Es el mismo punto ciego que
 // evaluarRespaldo cubre para el cliente de Windows, y aquí tarda más en
-// notarse: la cadencia es mensual, no de horas.
+// notarse: la base se renueva cada 15 días.
 
 func conBase(preparada time.Time) Instantanea {
 	return Instantanea{BaseGeoIP: preparada}
@@ -66,26 +66,24 @@ func TestUnaBaseRecienPreparadaEsVerde(t *testing.T) {
 
 // EL PEOR CASO NORMAL NO PUEDE ALARMAR, y este es el número que lo fija.
 //
-// OnCalendar=monthly con RandomizedDelaySec=6h: el mes más largo son 31 días y
-// el retardo aleatorio de la corrida siguiente añade hasta 6 horas. Si el umbral
-// mordiera aquí, el indicador daría un amarillo al año por diseño y se
-// aprendería a ignorarlo — que es justo el fallo que ADR-0065 vino a corregir.
-func TestElPeorCasoNormalDelRefrescoMensualSigueSiendoVerde(t *testing.T) {
+// A los 15 días, la comprobación horaria añade hasta una hora, el retardo
+// aleatorio 5 minutos y AccuracySec hasta 1 minuto. No debe alarmar ahí.
+func TestElPeorCasoNormalDelRefrescoQuincenalSigueSiendoVerde(t *testing.T) {
 	ahora := time.Date(2026, 9, 12, 6, 0, 0, 0, time.Local)
-	ind := unicoGeo(t, conBase(ahora.Add(-(31*24+6)*time.Hour)), ahora)
+	ind := unicoGeo(t, conBase(ahora.Add(-(15*24*time.Hour + 66*time.Minute))), ahora)
 
 	if ind.Veredicto != vOK {
-		t.Errorf("31 d 6 h es la cadencia NORMAL del temporizador; veredicto = %q", ind.Veredicto)
+		t.Errorf("15 d 1 h 6 min es la cadencia NORMAL del temporizador; veredicto = %q", ind.Veredicto)
 	}
 }
 
-// PASADO EL UMBRAL, LA VENTANA MENSUAL SE PERDIÓ. Es lo único que este indicador
+// PASADO EL UMBRAL, LA VENTANA DE 15 DÍAS SE PERDIÓ. Es lo único que este indicador
 // afirma, y por eso el texto tiene que llevar QUÉ HACER: sin la acción, el
 // amarillo obliga a ir a buscar en la documentación qué guion refresca esto, que
 // es la mitad de no avisar.
 func TestUnaBaseQueRebasaElUmbralPideActuar(t *testing.T) {
 	ahora := time.Date(2026, 9, 12, 6, 0, 0, 0, time.Local)
-	ind := unicoGeo(t, conBase(ahora.Add(-46*24*time.Hour)), ahora)
+	ind := unicoGeo(t, conBase(ahora.Add(-(16*24*time.Hour + time.Second))), ahora)
 
 	if ind.Veredicto != vAtencion {
 		t.Errorf("veredicto = %q; se esperaba atencion", ind.Veredicto)
@@ -117,7 +115,7 @@ func TestUnaBaseConFechaEnElFuturoNoSePintaDeVerde(t *testing.T) {
 
 // LA RAZÓN DE SER DEL CAMBIO, Y LA ÚNICA PRUEBA QUE LA RECORRE ENTERA.
 //
-// El refresco mensual ya funcionaba; lo que no había era forma de enterarse
+// El refresco automático ya funcionaba; lo que no había era forma de enterarse
 // cuando dejara de funcionar sin abrir el panel. Esta prueba va del indicador al
 // mensaje entregado, porque ese camino es lo que sustituye al OnFailure= de
 // systemd que se descartó.
@@ -147,7 +145,7 @@ func TestUnaBaseVencidaSalePorElCanalDeAvisos(t *testing.T) {
 		t.Errorf("el aviso no dice de qué indicador habla: %q", entregados[0].Texto)
 	}
 
-	// Y NO SE REPITE. El refresco es mensual: repetir el mismo amarillo cada
+	// Y NO SE REPITE. La base se renueva cada 15 días: repetir el amarillo cada
 	// cinco minutos son 288 mensajes diarios sobre una fila que no va a cambiar
 	// hasta que alguien ejecute el guion.
 	s.anunciar(evaluarBaseGeoIP(vencida, ahora))
