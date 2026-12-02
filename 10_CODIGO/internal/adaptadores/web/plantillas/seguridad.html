@@ -134,7 +134,7 @@
      Lo que se agrupa es el sitio, no el significado. Los otros dos documentos
      se enmendaron el mismo día para que ninguno contradiga a la pantalla.
      ═══════════════════════════════════════════════════════════════════════ -->
-<section class="sc s5 prim desliza iguala">
+<section class="sc s5 prim desliza" id="contencion">
   <div class="sch"><h2>Contención activa</h2><span class="ms">vigente ahora · no depende del filtro</span></div>
 <div class="sc-cuerpo">
 
@@ -145,7 +145,8 @@
        DOS LÍNEAS POR ELEMENTO (v1.138.0): quién y en qué estado, y debajo por
        qué y cuánto. El cuadro va junto al mapa y nunca llega al ancho de una
        tabla: salía en tarjetas con la etiqueta repetida en cada renglón. La
-       acción va en el menú de cada elemento, como en Archivos.
+       acción va en el menú de cada elemento, como en Archivos. En escritorio
+       el cuadro ocupa una fila completa desde el 2026-12-02.
 
        EL ESTADO Y EL MOTIVO NO COMPARTEN COLOR: «Apartado» dice que el control
        está en vigor; el motivo va en ámbar porque es una INFERENCIA SOBRE
@@ -280,7 +281,7 @@
     <div class="mctl">
       <span class="sgl">Capa</span>
       <div class="sgg">
-      {{range .Opciones}}<a{{if .Elegido}} class="on"{{end}} href="{{.Enlace}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Etiqueta}}</a>{{end}}
+      {{range .Opciones}}<a{{if .Elegido}} class="on"{{end}} href="{{.Enlace}}"{{if .Elegido}} aria-current="true"{{end}}><span class="capa-movil">{{.Etiqueta}}</span><span class="capa-escritorio">{{if eq .Valor "paquetes"}}Tráfico observado{{else}}Solicitudes HTTP rechazadas{{end}}</span></a>{{end}}
       </div>
     </div>
     {{end}}
@@ -313,13 +314,16 @@
     </div>
   </div>
     <div class="ley">
-      <span class="cap">{{.EtiquetaCapa}}</span>
+      <span class="cap">{{template "unidad-capa" .}}</span>
       <span class="sw"><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><i class="l5"></i></span>
       <span class="sw"><span class="tk">0</span>{{range .Cortes}}<span class="tk">{{.}}</span>{{end}}</span>
       <span class="mx mono">máx {{.Max}}</span>
     </div>
   {{if eq .Capa "paquetes"}}
-  <p class="nota"><b>Paquetes:</b> lo que el sensor vio llegar, haya llegado o no a pedir algo. Su archivo es más corto que el anillo de rechazos, así que esta capa alcanza menos atrás.</p>
+  <p class="nota capa-movil"><b>Paquetes:</b> lo que el sensor vio llegar, haya llegado o no a pedir algo. Su archivo es más corto que el anillo de rechazos, así que esta capa alcanza menos atrás.</p>
+  <p class="nota capa-escritorio"><b>Tráfico observado:</b> paquetes SYN TCP y solicitudes de eco ICMP/ICMPv6 registrados por el sensor; no mide bytes ni el tráfico total. Su historial es más corto que el de rechazos.</p>
+  {{else}}
+  <p class="nota capa-escritorio">Peticiones rechazadas por nasd; un rechazo por sí solo no implica un ataque.</p>
   {{end}}
   {{end}}
 </section>
@@ -329,7 +333,7 @@
      aunque el filtro no deje ningún país (v1.138.0): si desapareciera, los de
      al lado cambiarían de ancho. -->
 <section class="sc s4 desliza fila-3" id="paises">
-  <div class="sch"><h2>Países</h2><span class="ms">{{.EtiquetaCapa}}</span></div>
+  <div class="sch"><h2>Países</h2><span class="ms">{{template "unidad-capa" .}}</span></div>
   <div class="sc-cuerpo">
     {{if .SinDatos}}<p class="nota">Ningún país con estos filtros.</p>{{else}}
     <div class="mlista">
@@ -362,7 +366,7 @@
 
 <!-- «Más rechazadas» y no «más pedidas»: esta tabla sale del anillo de
      RECHAZOS, así que una ruta servida con éxito mil veces no aparece aquí. -->
-<section class="sc s4 desliza fila-3">
+<section class="sc s4 desliza fila-3" id="rutas">
   <div class="sch">
     <h2>Rutas más rechazadas</h2>
     {{if .HayMasRutas}}<span class="ms">las {{.TopeRutas}} más frecuentes de {{.Resumen.RutasVistas}} distintas</span>{{end}}
@@ -409,8 +413,8 @@
      encargo: con eje, el pico ya se lee contra un número.
 
      SIN BARRA PROPIA (v1.138.0): las gráficas se ven enteras, y son ellas las
-     que dan el alto a la fila. Países y Rutas se ajustan a ese alto y
-     desplazan su lista por dentro (ver «.fila-3» en estilo.css). -->
+     que dan el alto a la fila. Rutas se ajusta a ese alto y desplaza su lista
+     por dentro; Países toma ahora el alto del mapa. -->
 <section class="sc s4 fila-3" id="actividad">
   <div class="sch">
     <h2>Actividad por día</h2>
@@ -454,7 +458,7 @@
      SUBE POR DELANTE DE «RUTAS» Y DE LA CRONOLOGÍA el 2026-09-10: es la tabla
      a la que lleva todo lo anterior —de una cifra de la banda o de un día de
      la gráfica se viene aquí a ver quién—, y estaba la última de todas. -->
-<section class="sc s12 desliza">
+<section class="sc s12 desliza" id="origenes">
   <div class="sch">
     <h2>Orígenes</h2>
     <span class="ms">{{len .Origenes}} · lista completa{{if .HayGeo}} · base de operadores {{fecha .FechaGeo}}{{end}}</span>
@@ -579,7 +583,7 @@
      el diario del nodo (ADR-0037) guarda la historia completa. Lo que solo
      está aquí es el orden exacto y la ruta de cada suceso. Estaba a mitad de
      página, partiendo la lectura en dos. -->
-<section class="sc s12 desliza">
+<section class="sc s12 desliza" id="cronologia">
   <div class="sch"><h2>Cronología</h2>{{if .HayMas}}<span class="ms">{{.TopeCronologico}} de {{.Resumen.Eventos}} · acote la ventana para ver el resto</span>{{end}}</div>
   <div class="sc-cuerpo">
     <div class="t-cro">
@@ -762,6 +766,7 @@
      recargar para verse. Es el límite que «cuentas.js» declaró para las filas
      que no están en la página, aquí resuelto reservando el hueco. */}}
 {{define "kpi-serie"}}{{if .Hay}}<svg class="sp" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{{if .Relleno}}<polygon points="{{.Relleno}}"></polygon>{{end}}<polyline points="{{.Trazo}}"></polyline></svg>{{end}}{{end}}
+{{define "unidad-capa"}}<span class="capa-movil">{{.EtiquetaCapa}}</span><span class="capa-escritorio">{{if eq .Capa "paquetes"}}Paquetes registrados{{else}}Solicitudes HTTP rechazadas{{end}}</span>{{end}}
 {{define "cinta-segmentos"}}
 {{- range .Segmentos}}<span class="sg {{.Clase}}" data-seg="{{.Clave}}"><span class="et">{{.Etiqueta}}</span><span class="vl">{{.Valor}}</span></span>{{end}}
 {{- end}}

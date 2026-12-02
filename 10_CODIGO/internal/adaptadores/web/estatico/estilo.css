@@ -480,6 +480,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .kpi .sp polygon{fill:var(--acT);}
 
 /* Procedencia: el mapa (ADR-0089) y su encendido en vivo. */
+.capa-escritorio{display:none;}
 .mcaja{position:relative; background:var(--s1); border-radius:var(--r-pozo); padding:var(--e2);}
 .mfig{position:relative; width:100%; aspect-ratio:1000/501;}
 .mfondo, .mcapa{position:absolute; inset:0; width:100%; height:100%; max-width:100%; display:block;}
@@ -740,20 +741,21 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .ordenes .rango{display:inline; margin-left:auto; font-family:var(--f-dat); font-size:var(--f1); color:var(--tx3); white-space:nowrap;}
   .tablero{grid-template-columns:repeat(12, minmax(0,1fr));}
   .s12{grid-column:span 12;} .s8{grid-column:span 8;} .s7{grid-column:span 7;} .s6{grid-column:span 6;} .s5{grid-column:span 5;} .s4{grid-column:span 4;}
-  /* Sin mapa (sin base de operadores), la fila se reparte entre lo que queda. */
-  .tablero:not(:has(#procedencia)) .s5.prim{grid-column:span 12;}
-  .tablero:not(:has(#paises)) .fila-3{grid-column:span 6;}
-  /* La contención mide lo que mida el mapa de al lado y se desplaza dentro.
-     Solo cuando hay mapa dibujado: sin él, «contain:size» la dejaría en cero. */
-  .tablero:has(#procedencia .mfig) .iguala{contain:size; max-height:none;}
+  /* Distribución aprobada el 2026-12-02, sobre la misma cuadrícula W3C Grid:
+     contención completa; mapa/actividad 8 columnas, países/rutas 4.
+     Solo cambia el orden visual de escritorio: el DOM conserva la lectura y
+     el orden del teléfono. La contención ya no depende del alto del mapa. */
+  #contencion{grid-column:span 12; order:1;}
+  #procedencia{grid-column:span 8; order:2;}
+  #paises{grid-column:span 4; order:3;}
+  #actividad{grid-column:span 8; order:4; min-height:22rem;}
+  #rutas{grid-column:span 4; order:5; contain:size; max-height:none;}
+  #origenes{order:6;}
+  #cronologia{order:7;}
+  /* Países toma el alto del mapa solo cuando hay geometría; en vacío conserva
+     alto propio y no colapsa. Su barra sigue dentro del cuadro. */
+  .tablero:has(#procedencia .mfig) #paises{contain:size; max-height:none;}
   .desliza{max-height:24rem;}
-  /* LA FILA DE TRES MIDE LO QUE MIDAN LAS GRÁFICAS (v1.138.0). «Actividad por
-     día» se ve entera y da el alto; Países y Rutas no aportan alto propio
-     («contain:size») y desplazan su lista por dentro. Antes los tres medían
-     22rem fijos y las dos gráficas no cabían. «#actividad» se pinta siempre:
-     sin él, estos dos cuadros se quedarían en cero. */
-  .fila-3.desliza{contain:size; max-height:none;}
-  #actividad{min-height:22rem;}
   /* Más aire entre cuadros y dentro de ellos (v1.138.0). */
   .tablero, .vw{gap:var(--e4);}
   .sc{padding:20px;}
@@ -777,6 +779,15 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .velo{background:rgb(0 0 0 / .3);}
   .detalle{left:auto; top:var(--e2); right:var(--e2); bottom:var(--e2); width:var(--det); max-height:none; border-radius:var(--r-hoja); padding:var(--e5);
     animation:cajon-in var(--d4) var(--c-ent) both;}
+}
+/* Los rótulos dependen de la aplicación, no del contenedor del panel: el
+   mapa puede medir menos de 880px aun en una pantalla de escritorio. */
+@container app (min-width:880px){
+  .capa-movil{display:none;}
+  .capa-escritorio{display:inline;}
+  p.capa-escritorio{display:block;}
+  #procedencia .mctl, #procedencia .sgg{min-width:0; max-width:100%; flex-wrap:wrap;}
+  #procedencia .sgg a{white-space:normal;}
 }
 @container (max-width:879px){
   .prim{order:-1;}
