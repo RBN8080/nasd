@@ -191,6 +191,36 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .desliza{max-height:26rem;}
 .desliza > .sc-cuerpo{flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:var(--e3);
   margin-right:calc(var(--e2) * -1); padding-right:var(--e2);}
+#contencion > .sc-cuerpo{display:flex; flex-direction:column; gap:var(--e3);}
+.cabecera-busqueda{justify-content:flex-start;}
+.cabecera-busqueda > .ms{overflow-wrap:anywhere;}
+.buscador-seguridad{display:flex; align-items:stretch; flex:1 0 100%; min-width:0; margin:0; max-width:100%;
+  min-height:44px; border:1px solid var(--ctl); border-radius:var(--rc); background:var(--s1);}
+.buscador-seguridad input{flex:1 1 0; min-width:0; padding:0 var(--e3); border:0; border-radius:var(--rc); background:transparent;
+  color:var(--tx); font:inherit; font-size:16px;}
+.buscador-seguridad input::placeholder{color:var(--tx3); opacity:1;}
+.buscador-seguridad input::-webkit-search-cancel-button{appearance:none;}
+.buscador-seguridad button, .buscador-seguridad a{display:grid; flex:0 0 44px; place-items:center; padding:0; border:0;
+  border-radius:var(--rc); background:transparent; color:var(--tx2); cursor:pointer;}
+.buscador-seguridad a{font-size:20px; line-height:1;}
+.buscador-seguridad :is(button,a):hover{background:var(--s3); color:var(--tx);}
+.resultado-busqueda{margin:0; font-size:var(--f2); color:var(--tx2);}
+.operador-busqueda{font-family:var(--f-txt); font-size:var(--f1); color:var(--tx3); overflow-wrap:anywhere;}
+.cl .operador-busqueda{display:block;}
+.fechas-seguridad{align-self:flex-start; min-width:0; max-width:100%;}
+.fechas-seguridad > summary{min-height:44px; padding:10px var(--e3); border-radius:var(--rc);
+  background:var(--s2); color:var(--tx2); font-size:var(--f2); line-height:24px; cursor:pointer; overflow-wrap:anywhere;}
+.fechas-seguridad > summary span{margin-inline-start:var(--e2); color:var(--tx); font-family:var(--f-dat);}
+.fechas-seguridad[open] > summary{margin-bottom:var(--e2);}
+.fechas-seguridad .rango-fechas{display:grid; gap:var(--e2); width:min(100%, 23rem); margin:0;}
+.campos-fechas, .acciones-fechas{display:flex; flex-wrap:wrap; gap:var(--e2); align-items:flex-end;}
+.campos-fechas label{flex:1 0 8rem; min-width:0; color:var(--tx2); font-size:var(--f2);}
+.campos-fechas input{display:block; min-width:0; width:100%; min-height:44px; margin-top:4px; padding:0 var(--e2); border:1px solid var(--ctl);
+  border-radius:var(--r-dato); background:var(--s1); color:var(--tx); font:inherit; font-size:16px;}
+.acciones-fechas .bt{width:auto; min-height:44px;}
+.ordenes .rango.con-fechas{display:block; flex-basis:100%; width:fit-content; padding:4px var(--e3); border-radius:var(--rc);
+  background:var(--s3); color:var(--tx2); font-size:var(--f1);}
+#contencion, #origenes, #cronologia{scroll-margin-top:calc(var(--alto-f1) + 3.5rem);}
 .vivo{display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 8px; border-radius:var(--rc); background:var(--okT);
   color:var(--ok); font-size:var(--f1); font-weight:600; white-space:nowrap;}
 .vivo i{width:7px; height:7px; border-radius:50%; background:currentColor; animation:latir 2s ease-in-out infinite;}
@@ -739,6 +769,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .ordenes .miga a + a::before{content:"/"; margin-right:6px; color:var(--tx3);}
   .ordenes .miga a:last-child{color:var(--tx); font-weight:600;}
   .ordenes .rango{display:inline; margin-left:auto; font-family:var(--f-dat); font-size:var(--f1); color:var(--tx3); white-space:nowrap;}
+  .ordenes .rango.con-fechas{flex-basis:auto; padding:0; background:none; color:var(--tx3);}
   .tablero{grid-template-columns:repeat(12, minmax(0,1fr));}
   .s12{grid-column:span 12;} .s8{grid-column:span 8;} .s7{grid-column:span 7;} .s6{grid-column:span 6;} .s5{grid-column:span 5;} .s4{grid-column:span 4;}
   /* Distribución aprobada el 2026-12-02, sobre la misma cuadrícula W3C Grid:
@@ -783,6 +814,13 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 /* Los rótulos dependen de la aplicación, no del contenedor del panel: el
    mapa puede medir menos de 880px aun en una pantalla de escritorio. */
 @container app (min-width:880px){
+  .buscador-seguridad{flex:1 1 18rem; min-height:30px;}
+  #contencion .buscador-seguridad, #cronologia .buscador-seguridad{max-width:75%;}
+  .buscador-seguridad input{font-size:var(--f2);}
+  .buscador-seguridad button, .buscador-seguridad a{flex-basis:32px;}
+  #contencion, #origenes, #cronologia{scroll-margin-top:3.5rem;}
+  .fechas-seguridad > summary{min-height:32px; padding-block:4px;}
+  .campos-fechas input{min-height:36px; font-size:var(--f2);}
   .capa-movil{display:none;}
   .capa-escritorio{display:inline;}
   p.capa-escritorio{display:block;}

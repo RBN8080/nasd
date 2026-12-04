@@ -57,47 +57,19 @@ func TestUnApartadoSinCaducidadNoImprimeUnaFechaImposible(t *testing.T) {
 					Hasta: c.hasta,
 				}},
 			}
-			v.CaducidadApartados = fraseDeCaducidad(v.Apartados)
-
 			var buf bytes.Buffer
 			if err := s.plantillas.ExecuteTemplate(&buf, "seguridad.html", v); err != nil {
 				t.Fatalf("render de la plantilla: %v", err)
 			}
 			cuerpo := buf.String()
+			if strings.Contains(cuerpo, "los puso el nodo") || strings.Contains(cuerpo, "vigente ahora · no depende del filtro") {
+				t.Error("Contención activa todavía muestra un rótulo retirado")
+			}
 			if !strings.Contains(cuerpo, c.contiene) {
 				t.Errorf("no se encontró %q en la columna «Frenados»", c.contiene)
 			}
 			if c.noContine != "" && strings.Contains(cuerpo, c.noContine) {
 				t.Errorf("se imprimió una fecha imposible: la página contiene %q", c.noContine)
-			}
-		})
-	}
-}
-
-// EL RÓTULO DE LA TABLA TAMPOCO PUEDE AFIRMAR DE MÁS. Decía «caducan solos»
-// para todos, y desde ADR-0083 conviven apartados que caducan con apartados
-// que no. Enumerar lo que de verdad hay es lo único que no puede mentir.
-func TestElRotuloDeApartadosDiceLaCaducidadQueDeVerdadHay(t *testing.T) {
-	eterno := seguridad.Apartado{Hasta: time.Time{}}
-	conFecha := seguridad.Apartado{Hasta: time.Now().Add(24 * time.Hour)}
-
-	casos := []struct {
-		nombre    string
-		apartados []seguridad.Apartado
-		quiere    string
-	}{
-		{"sin filas, no se afirma nada", nil, "los puso el nodo"},
-		{"todos de operador", []seguridad.Apartado{eterno, eterno},
-			"los puso el nodo · son de operador y no caducan"},
-		{"todos de dirección", []seguridad.Apartado{conFecha},
-			"los puso el nodo · caducan solos"},
-		{"mezclados: no se puede elegir uno de los dos", []seguridad.Apartado{eterno, conFecha},
-			"los puso el nodo · los de dirección caducan solos; los de operador, no"},
-	}
-	for _, c := range casos {
-		t.Run(c.nombre, func(t *testing.T) {
-			if got := fraseDeCaducidad(c.apartados); got != c.quiere {
-				t.Errorf("fraseDeCaducidad = %q, se esperaba %q", got, c.quiere)
 			}
 		})
 	}

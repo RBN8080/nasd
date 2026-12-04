@@ -50,13 +50,13 @@ type Historial struct {
 	Desde time.Time
 }
 
-func (h Historial) EnVentana(desde time.Time) []Toque {
-	if desde.IsZero() {
+func (h Historial) EnVentana(desde, hasta time.Time) []Toque {
+	if desde.IsZero() && hasta.IsZero() {
 		return h.Toques
 	}
 	out := make([]Toque, 0, len(h.Toques))
 	for _, t := range h.Toques {
-		if !t.Momento.Before(desde) {
+		if !t.Momento.Before(desde) && (hasta.IsZero() || t.Momento.Before(hasta)) {
 			out = append(out, t)
 		}
 	}

@@ -203,6 +203,11 @@ func (c *Conexiones) Total() int64 {
 // a la más antigua. Copias, por lo mismo que Anillo.Desde: quien mira no
 // altera el historial.
 func (c *Conexiones) Desde(t time.Time) []Conexion {
+	return c.EnVentana(t, time.Time{})
+}
+
+// EnVentana conserva el orden de Desde y permite acotar el final (exclusivo).
+func (c *Conexiones) EnVentana(desde, hasta time.Time) []Conexion {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -213,10 +218,12 @@ func (c *Conexiones) Desde(t time.Time) []Conexion {
 		cx := c.buf[pos]
 		// El anillo está ordenado por naturaleza: la primera que cae fuera de
 		// la ventana garantiza que las siguientes también.
-		if cx.Momento.Before(t) {
+		if cx.Momento.Before(desde) {
 			break
 		}
-		out = append(out, cx)
+		if hasta.IsZero() || cx.Momento.Before(hasta) {
+			out = append(out, cx)
+		}
 	}
 	return out
 }

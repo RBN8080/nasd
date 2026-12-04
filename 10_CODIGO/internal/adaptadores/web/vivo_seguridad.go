@@ -157,7 +157,7 @@ func (s *Servidor) marcoDeSeguridad(f seguridad.Filtro) marcoSeguridad {
 	origenes := seguridad.PorOrigen(eventos)
 	resumen := seguridad.Resumir(eventos, origenes, s.seguridad.Total())
 
-	conexiones := s.conexiones.Desde(f.Desde)
+	conexiones := s.conexiones.EnVentana(f.Desde, f.Hasta)
 
 	// Los toques se leen del disco, como en la página, y un fallo aquí no tumba
 	// el flujo: se deja el cuadro en «—», que es lo que la página enseña cuando
@@ -170,7 +170,7 @@ func (s *Servidor) marcoDeSeguridad(f seguridad.Filtro) marcoSeguridad {
 	}
 	paquetes := "—"
 	if hist.Hay {
-		paquetes = strconv.Itoa(len(hist.EnVentana(f.Desde)))
+		paquetes = strconv.Itoa(len(hist.EnVentana(f.Desde, f.Hasta)))
 	}
 
 	paises := "—"

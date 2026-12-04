@@ -363,9 +363,8 @@ type vistaSeguridad struct {
 	// SinContener es la frase que nombra ÚNICAMENTE los grupos de contención que
 	// están vacíos, o "" si los tres tienen algo. Ver fraseDeVacios.
 	SinContener string
-	// Contencion es cuántas filas se pintaron en «Contención activa». Viaja a
-	// la página como data-contencion para que el flujo en vivo pueda comparar y
-	// avisar de que ya no es lo que se está viendo. Ver marcoSeguridad.
+	// Contencion es el total vigente antes de buscar. El flujo lo compara con
+	// data-contencion para avisar cuando cambie la contención real.
 	Contencion int
 	// TotalHallazgos son los sucesos vistos desde siempre, que puede ser mucho
 	// mayor que las rutas distintas que se listan: una sola ruta expuesta y
@@ -410,10 +409,8 @@ type vistaSeguridad struct {
 	ActividadDesde time.Time
 	// Procedencia es el mapa de países — ADR-0089, mapa_seguridad.go.
 	//
-	// Sale de las MISMAS filas que pinta la tabla de orígenes, agrupadas por
-	// su código ISO-2, así que obedece exactamente al mismo filtro y las dos
-	// no pueden discrepar sobre qué se está mirando. No lee nada que la
-	// página no tuviera ya cargado.
+	// Sale de los orígenes de la ventana antes de acotar la tabla por texto,
+	// agrupados por su código ISO-2.
 	Procedencia panelProcedencia
 	// ConPaquetes decide si se dibuja la capa de abajo. Pide DOS cosas a la
 	// vez: que haya sensor, y que la pagina este mirando Internet.
@@ -438,11 +435,14 @@ type vistaSeguridad struct {
 	// —soltar, bloquear, retirar— puedan devolver a la misma vista después de
 	// actuar. Viaja en un campo oculto y vuelve reconstruida, nunca repetida:
 	// ver volverA y clavesDeFiltro.
-	Volver string
-	// CaducidadApartados es el rótulo de «Apartados por conducta». Dejó de
-	// poder ser una frase fija el día que un apartado por operador no caduca:
-	// ver fraseDeCaducidad.
-	CaducidadApartados string
+	Volver                                             string
+	BuscarContencion, BuscarOrigenes, BuscarCronologia buscadorSeguridad
+	FechasActividad, FechasAlta                        fechasSeguridad
+	CamposFiltros                                      []campoFiltro
+	TotalOrigenes, TotalCronologia                     int
+	MostradasContencion                                int
+	OperadoresApartados, OperadoresBuscados            map[netip.Addr]geoip.Info
+	OperadoresBloqueos                                 map[string]geoip.Info
 	// Cinta es la banda en vivo de la fila de órdenes — ver cinta_seguridad.go.
 	//
 	// LA COMPONE LA MISMA FUNCIÓN QUE ALIMENTA AL FLUJO, y esa es la pieza que
@@ -624,6 +624,9 @@ func filtroDeSeguridad(q url.Values) (f seguridad.Filtro, horas time.Duration, r
 	if horas > 0 {
 		f.Desde = time.Now().Add(-horas * time.Hour)
 	}
+	if fechas := leerFechas(q, "desde", "hasta"); fechas.Activa() {
+		f.Desde, f.Hasta = fechas.inicio, fechas.fin
+	}
 	// Sin comprobar la cadena vacía por separado: MotivoDesde("") ya devuelve
 	// false, porque la forma estable de MotivoDesconocido es «desconocido» y
 	// ninguna casa con "".
@@ -664,9 +667,11 @@ func filtroDeSeguridad(q url.Values) (f seguridad.Filtro, horas time.Duration, r
 // —soltar, bloquear, retirar—, y ahí el destino viaja en un campo del
 // formulario, es decir: lo manda el cliente. Copiar lo que llegue sería una
 // redirección abierta de manual. Con la lista blanca el destino no se
-// REPITE nunca, se RECONSTRUYE: sea cual sea la basura que entre, lo que sale
-// es «/seguridad» con, como mucho, estas seis claves.
-var clavesDeFiltro = []string{"red", "horas", "motivo", "abierto", "capa", "origen"}
+// REPITE nunca, se RECONSTRUYE como «/seguridad» con campos conocidos.
+var clavesDeFiltro = []string{
+	"red", "horas", "motivo", "abierto", "capa", "origen",
+	"desde", "hasta", "alta_desde", "alta_hasta", "buscar_contencion", "buscar_origenes", "buscar_cronologia",
+}
 
 // enlaceDeSeguridad compone una URL de /seguridad conservando el filtro que
 // esté puesto y aplicando los cambios que se le pidan. Un cambio con valor
@@ -688,10 +693,8 @@ var clavesDeFiltro = []string{"red", "horas", "motivo", "abierto", "capa", "orig
 // estaba en el enlace.
 func enlaceDeSeguridad(q url.Values, cambios map[string]string) string {
 	fuera := url.Values{}
-	for _, clave := range clavesDeFiltro {
-		if v := q.Get(clave); v != "" {
-			fuera.Set(clave, v)
-		}
+	for _, campo := range camposDeSeguridad(q) {
+		fuera.Set(campo.Nombre, campo.Valor)
 	}
 	for clave, valor := range cambios {
 		if valor == "" {
@@ -736,19 +739,12 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	conservInternet, conservCasa := s.seguridad.Conservados()
 	resumen.Truncado = resumen.TotalHistorico > int64(conservInternet+conservCasa)
 
-	cronologia := eventos
-	hayMas := false
-	if len(cronologia) > topeCronologico {
-		cronologia = cronologia[:topeCronologico]
-		hayMas = true
-	}
-
 	// Las conexiones NO pasan por el Filtro: no tienen motivo, ni gravedad, ni
 	// ruta que filtrar, y son de Internet por construcción. Lo único que
 	// comparten con los rechazos es la VENTANA, y por eso es lo único que se
 	// les aplica — inventarles los demás filtros sería ofrecer controles que
 	// no pueden hacer nada.
-	conexiones := s.conexiones.Desde(f.Desde)
+	conexiones := s.conexiones.EnVentana(f.Desde, f.Hasta)
 
 	// LOS TOQUES SE LEEN DEL DISCO, no de memoria: quien los escribe es otro
 	// proceso (nas-sensor) y nasd solo lee. Un fallo aqui NO tumba la pagina --
@@ -771,7 +767,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 		s.reg.Warn("no se pudo leer el historial de toques",
 			"ruta", s.rutaToques, "error", err)
 	}
-	enVentana := hist.EnVentana(f.Desde)
+	enVentana := hist.EnVentana(f.Desde, f.Hasta)
 	tocados := seguridad.PorOrigenTocado(enVentana)
 
 	// Las tres listas se construyen antes del literal porque el rótulo del
@@ -779,8 +775,12 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	// salieran de sitios distintos, el rótulo podría decir «Internet» mientras
 	// el desplegable enseña otra cosa.
 	ventanas := opcionesDeVentana(int(horas))
+	fechas := fechasDe(q, "desde", "hasta", "")
 	for i := range ventanas {
-		ventanas[i].Enlace = enlaceDeSeguridad(q, map[string]string{"horas": ventanas[i].Valor})
+		ventanas[i].Enlace = enlaceDeSeguridad(q, map[string]string{"horas": ventanas[i].Valor, "desde": "", "hasta": ""})
+		if fechas.Activa() {
+			ventanas[i].Elegido = false
+		}
 	}
 	motivos := opcionesDeMotivo(q.Get("motivo"))
 	redes := opcionesDeRed(redElegida)
@@ -809,39 +809,39 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 		Origenes: s.unirOrigenes(
 			tocados, seguridad.PorOrigenConectado(conexiones), origenes,
 			apartados, bloqueos, f.Motivo != nil),
-		Conexiones:         len(conexiones),
-		TotalConexiones:    s.conexiones.Total(),
-		HayMasConexiones:   s.conexiones.Total() > int64(len(conexiones)),
-		Toques:             len(enVentana),
-		HayToques:          hist.Hay,
-		TotalToques:        hist.Total,
-		PaquetesDesde:      hist.Desde,
-		HuecoDePaquetes:    hist.Hay && !hist.Desde.IsZero() && hist.Desde.After(f.Desde),
-		UltimoRechazo:      ultimoRechazoDe(s.seguridad, f.Red),
-		UltimoFrenado:      ultimoFrenadoDe(bloqueos, apartados),
-		CaducidadApartados: fraseDeCaducidad(apartados),
-		HayGeo:             s.geo != nil,
-		FechaGeo:           s.geo.Fecha(),
-		Paises:             s.paisesDistintos(origenes),
-		Eventos:            cronologia,
-		FiltroActivo:       rotuloDeFiltro(redes, ventanas, motivos),
-		SinFiltroDeRed:     f.Red == nil,
-		SoloInternet:       f.Red != nil && *f.Red == seguridad.RedInternet,
-		Ventanas:           ventanas,
-		Motivos:            motivos,
-		Redes:              redes,
-		TopeCronologico:    topeCronologico,
-		HayMas:             hayMas,
-		TopeRutas:          seguridad.TopeRutas,
-		HayMasRutas:        resumen.RutasVistas > seguridad.TopeRutas,
-		Capacidad:          seguridad.Capacidad,
-		GuardadosInternet:  conservInternet,
-		GuardadosCasa:      conservCasa,
-		Marco:              s.construirMarco(r, "seguridad", "Seguridad", ""),
+		Conexiones:        len(conexiones),
+		TotalConexiones:   s.conexiones.Total(),
+		HayMasConexiones:  s.conexiones.Total() > int64(len(conexiones)),
+		Toques:            len(enVentana),
+		HayToques:         hist.Hay,
+		TotalToques:       hist.Total,
+		PaquetesDesde:     hist.Desde,
+		HuecoDePaquetes:   hist.Hay && !hist.Desde.IsZero() && hist.Desde.After(f.Desde),
+		UltimoRechazo:     ultimoRechazoDe(s.seguridad, f.Red),
+		UltimoFrenado:     ultimoFrenadoDe(bloqueos, apartados),
+		HayGeo:            s.geo != nil,
+		FechaGeo:          s.geo.Fecha(),
+		Paises:            s.paisesDistintos(origenes),
+		Eventos:           eventos,
+		FiltroActivo:      rotuloDeFiltro(redes, ventanas, motivos, fechas.Etiqueta()),
+		SinFiltroDeRed:    f.Red == nil,
+		SoloInternet:      f.Red != nil && *f.Red == seguridad.RedInternet,
+		Ventanas:          ventanas,
+		Motivos:           motivos,
+		Redes:             redes,
+		TopeCronologico:   topeCronologico,
+		TopeRutas:         seguridad.TopeRutas,
+		HayMasRutas:       resumen.RutasVistas > seguridad.TopeRutas,
+		Capacidad:         seguridad.Capacidad,
+		GuardadosInternet: conservInternet,
+		GuardadosCasa:     conservCasa,
+		Marco:             s.construirMarco(r, "seguridad", "Seguridad", ""),
 		// Cerrar el detalle vuelve a ESTA vista sin el detalle, no al panel
 		// limpio: el filtro con el que se llegó hasta aquí se conserva.
-		EnlaceCerrar: enlaceDeSeguridad(q, map[string]string{"origen": ""}),
-		Volver:       r.URL.RawQuery,
+		EnlaceCerrar:    enlaceDeSeguridad(q, map[string]string{"origen": ""}),
+		Volver:          r.URL.RawQuery,
+		FechasActividad: fechas,
+		CamposFiltros:   camposDeSeguridad(q, "red", "horas", "motivo", "abierto"),
 	}
 
 	// LA CINTA SE COMPONE CON LO QUE YA ESTÁ EN LA MANO, sin releer nada: los
@@ -884,9 +884,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	v.Paneles = graficaDeActividad(diasActividad, v.ConPaquetes)
 	v.ActividadDesde = actividadDesde
 
-	// EL MAPA VA DESPUÉS DE LA TABLA Y SE ALIMENTA DE ELLA, no del anillo:
-	// v.Origenes ya trae el país de cada dirección resuelto y filtrado, así
-	// que agrupar por ISO-2 es una vuelta más sobre lo que ya está en memoria.
+	// El mapa reutiliza los países de los orígenes de la ventana completa.
 	// La capa de paquetes se ofrece con la MISMA condición con la que se
 	// dibuja su gráfica —sensor instalado y mirando Internet—, para que el
 	// panel no tenga dos ideas distintas de cuándo esa capa existe.
@@ -904,6 +902,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	s.aplicarBusquedas(q, &v)
 
 	// LA VISITA SE SELLA AL PINTAR, y con eso la marca de la barra se apaga.
 	// Va aquí y no en la barra: mirar el panel es lo que significa «ya lo he
@@ -1024,12 +1023,14 @@ func ultimoFrenadoDe(bloqueos []seguridad.Entrada, apartados []seguridad.Apartad
 // AUSENCIA de filtro, y anunciarla en cada carga sería el mismo ruido que este
 // trabajo viene a quitar. La red y la ventana van siempre, porque la página
 // siempre tiene una de cada y la de por omisión no es la neutra.
-func rotuloDeFiltro(redes, ventanas, motivos []opcionFiltro) string {
+func rotuloDeFiltro(redes, ventanas, motivos []opcionFiltro, fechas string) string {
 	partes := make([]string, 0, 3)
 	if e := elegida(redes); e.Etiqueta != "" {
 		partes = append(partes, e.Etiqueta)
 	}
-	if e := elegida(ventanas); e.Etiqueta != "" {
+	if fechas != "" {
+		partes = append(partes, fechas)
+	} else if e := elegida(ventanas); e.Etiqueta != "" {
 		partes = append(partes, e.Etiqueta)
 	}
 	if e := elegida(motivos); e.Valor != "" {
@@ -1221,38 +1222,4 @@ func (s *Servidor) unirOrigenes(
 		return strings.Compare(x.IP.String(), y.IP.String())
 	})
 	return filas
-}
-
-// fraseDeCaducidad es el rótulo de «Apartados por conducta», compuesto a
-// partir de las filas REALES.
-//
-// # POR QUÉ DEJÓ DE PODER SER UNA FRASE FIJA
-//
-// Decía «los puso el nodo · caducan solos», y desde ADR-0083 eso es falso a
-// medias: los apartados por DIRECCIÓN conservan sus 24 h, pero los de
-// OPERADOR no caducan nunca —`Hasta` en cero—, y en la misma tabla puede haber
-// de los dos. Una frase fija tiene que elegir, y cualquier elección miente
-// sobre la otra mitad. Enumerar lo que de verdad hay no puede equivocarse: es
-// el mismo criterio de `fraseDeVacios`, y el mismo motivo por el que se
-// compone en Go y no con `{{if}}` anidados en la plantilla.
-func fraseDeCaducidad(apartados []seguridad.Apartado) string {
-	const base = "los puso el nodo"
-	var conFecha, eternos int
-	for _, a := range apartados {
-		if a.Hasta.IsZero() {
-			eternos++
-			continue
-		}
-		conFecha++
-	}
-	switch {
-	case eternos == 0 && conFecha == 0:
-		return base
-	case eternos == 0:
-		return base + " · caducan solos"
-	case conFecha == 0:
-		return base + " · son de operador y no caducan"
-	default:
-		return base + " · los de dirección caducan solos; los de operador, no"
-	}
 }

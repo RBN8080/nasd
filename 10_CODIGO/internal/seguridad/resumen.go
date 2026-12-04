@@ -130,11 +130,15 @@ func RutaDeSoftwareAjeno(ruta string) bool {
 
 type Filtro struct {
 	Desde  time.Time
+	Hasta  time.Time // Exclusivo. Cero deja abierto el final de la ventana.
 	Motivo *Motivo
 	Red    *Red
 }
 
 func (f Filtro) admite(e Evento) bool {
+	if !f.Hasta.IsZero() && !e.Momento.Before(f.Hasta) {
+		return false
+	}
 	if f.Motivo != nil && e.Motivo != *f.Motivo {
 		return false
 	}

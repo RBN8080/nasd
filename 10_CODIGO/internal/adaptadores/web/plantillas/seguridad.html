@@ -1,3 +1,40 @@
+{{define "campos-de-seguridad"}}
+  {{range .}}<input type="hidden" name="{{.Nombre}}" value="{{.Valor}}">{{end}}
+{{end}}
+
+{{define "buscador-de-seguridad"}}
+  {{if .Panel}}
+  <form class="buscador-seguridad" method="get" action="/seguridad#{{.Panel}}" role="search" aria-label="{{.Nombre}}">
+    {{template "campos-de-seguridad" .Campos}}
+    <input type="search" name="buscar_{{.Panel}}" aria-label="Buscar en {{.Nombre}} por {{.Pista}}" placeholder="{{.Pista}}" value="{{.Texto}}" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="submit" aria-label="Buscar en {{.Nombre}}" title="Buscar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+    </button>
+    {{if .Texto}}<a href="{{.Limpiar}}" aria-label="Limpiar búsqueda en {{.Nombre}}" title="Limpiar búsqueda">×</a>{{end}}
+  </form>
+  {{end}}
+{{end}}
+
+{{define "fechas-de-seguridad"}}
+  <form class="rango-fechas" method="get" action="{{.Accion}}">
+    {{template "campos-de-seguridad" .Campos}}
+    <div class="campos-fechas">
+      <label>Desde <input type="date" name="{{.ClaveDesde}}" value="{{.Desde}}"></label>
+      <label>Hasta <input type="date" name="{{.ClaveHasta}}" value="{{.Hasta}}"></label>
+    </div>
+    <p class="resultado-busqueda">Una fecha basta para consultar un día.</p>
+    {{if .Error}}<p class="nota" role="alert">{{.Error}}</p>{{end}}
+    <div class="acciones-fechas">
+      <button class="bt" type="submit">Aplicar fechas</button>
+      {{if or .Activa .Error}}<a class="bt" href="{{.Limpiar}}">Quitar fechas</a>{{end}}
+    </div>
+  </form>
+{{end}}
+
+{{define "operador-en-busqueda"}}
+  {{if .ASN}}<small class="operador-busqueda">AS{{.ASN}}{{if .Nombre}} · {{.Nombre}}{{end}}</small>{{end}}
+{{end}}
+
 {{define "seguridad.html"}}<!doctype html>
 <html lang="es">
 <head>
@@ -26,29 +63,34 @@
      La cinta en vivo ya no vive aquí: abre el cuerpo, a todo el ancho. -->
 <div class="ordenes">
   <nav class="sgg" aria-label="Ventana">{{range .Ventanas}}<a href="{{.Enlace}}" title="{{.Etiqueta}}"{{if .Elegido}} class="on" aria-current="true"{{end}}>{{.Corta}}</a>{{end}}</nav>
-  <details class="menu">
+  <details class="menu"{{if .FechasActividad.Error}} open{{end}}>
     <summary class="od"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filtrar</summary>
     <div class="menu-panel">
       <span class="sub">{{.FiltroActivo}}</span>
       <form method="get" action="/seguridad" class="filtros">
         <input type="hidden" name="abierto" value="1">
+        {{template "campos-de-seguridad" .CamposFiltros}}
         <div><label class="cmp" for="red">Origen</label>
           <select id="red" name="red">
             {{range .Redes}}<option value="{{.Valor}}"{{if .Elegido}} selected{{end}}>{{.Etiqueta}}</option>{{end}}
           </select></div>
-        <div><label class="cmp" for="horas">Ventana</label>
+        {{if not .FechasActividad.Activa}}<div><label class="cmp" for="horas">Ventana</label>
           <select id="horas" name="horas">
             {{range .Ventanas}}<option value="{{.Valor}}"{{if .Elegido}} selected{{end}}>{{.Etiqueta}}</option>{{end}}
-          </select></div>
+          </select></div>{{end}}
         <div><label class="cmp" for="motivo">Motivo</label>
           <select id="motivo" name="motivo">
             {{range .Motivos}}<option value="{{.Valor}}"{{if .Elegido}} selected{{end}}>{{.Etiqueta}}</option>{{end}}
           </select></div>
         <div><button type="submit" class="bt">Filtrar</button></div>
       </form>
+      <details class="fechas-seguridad"{{if .FechasActividad.Error}} open{{end}}>
+        <summary>Fechas…{{if .FechasActividad.Activa}} <span>{{.FechasActividad.Etiqueta}}</span>{{end}}</summary>
+        {{template "fechas-de-seguridad" .FechasActividad}}
+      </details>
     </div>
   </details>
-  <span class="rango">{{.FiltroActivo}}</span>
+  <span class="rango{{if .FechasActividad.Activa}} con-fechas{{end}}">{{.FiltroActivo}}</span>
 </div>
 
 {{template "marco-cuerpo" .}}
@@ -134,9 +176,22 @@
      Lo que se agrupa es el sitio, no el significado. Los otros dos documentos
      se enmendaron el mismo día para que ninguno contradiga a la pantalla.
      ═══════════════════════════════════════════════════════════════════════ -->
-<section class="sc s5 prim desliza" id="contencion">
-  <div class="sch"><h2>Contención activa</h2><span class="ms">vigente ahora · no depende del filtro</span></div>
+<section class="sc s5 prim" tabindex="-1" id="contencion">
+  <div class="sch cabecera-busqueda"><h2>Contención activa</h2>{{template "buscador-de-seguridad" .BuscarContencion}}</div>
 <div class="sc-cuerpo">
+  {{if .FechasAlta.ClaveDesde}}
+  <details class="fechas-seguridad"{{if .FechasAlta.Error}} open{{end}}>
+    <summary>Fecha de alta{{if .FechasAlta.Activa}} <span>{{.FechasAlta.Etiqueta}}</span>{{end}}</summary>
+    {{template "fechas-de-seguridad" .FechasAlta}}
+  </details>
+  {{end}}
+  {{if or .BuscarContencion.Texto .FechasAlta.Activa}}
+  {{if .MostradasContencion}}
+  <p class="resultado-busqueda" role="status">{{.MostradasContencion}} de {{.Contencion}} elementos vigentes</p>
+  {{else}}
+  <p class="resultado-busqueda" role="status">Sin coincidencias en la contención activa.</p>
+  {{end}}
+  {{end}}
 
   {{if .Apartados}}
   <!-- LO QUE PUSO EL NODO SOLO. Fuera de los filtros a propósito: los filtros
@@ -151,10 +206,7 @@
        EL ESTADO Y EL MOTIVO NO COMPARTEN COLOR: «Apartado» dice que el control
        está en vigor; el motivo va en ámbar porque es una INFERENCIA SOBRE
        ALGUIEN, y aquí el ámbar es el color de las sospechas (ADR-0061). -->
-  {{/* EL RÓTULO SE COMPONE EN GO A PARTIR DE LAS FILAS REALES: los apartados
-       de DIRECCIÓN caducan a las 24 h y los de OPERADOR no caducan nunca
-       (ADR-0083). Ver fraseDeCaducidad. */}}
-  <div class="sch"><h3 class="sub">Apartados por conducta</h3><span class="ms">{{.CaducidadApartados}}</span></div>
+  <div class="sch"><h3 class="sub">Apartados por conducta</h3></div>
   <div class="its t-apa">
     {{range .Apartados}}
     <div class="it">
@@ -173,13 +225,17 @@
       </div>
       {{/* UN «Hasta» EN CERO SIGNIFICA «NO CADUCA», NO EL AÑO 1: es el cero
            de time.Time, no una fecha. */}}
-      <div class="it2"><span class="pls"><span class="p p-av">{{.Senal.Etiqueta}}</span></span><span class="ct2">{{.Frenados}} frenados <small>· {{if .Hasta.IsZero}}sin caducidad{{else}}hasta {{fecha .Hasta}}{{end}}</small></span></div>
+      <div class="it2">
+        <span class="pls"><span class="p p-av">{{.Senal.Etiqueta}}</span></span>
+        <span class="ct2">{{.Frenados}} frenados <small>· {{if .Hasta.IsZero}}sin caducidad{{else}}hasta {{fecha .Hasta}}{{end}}{{if $.FechasAlta.Activa}} · alta {{fecha .Desde}}{{end}}</small></span>
+        {{with index $.OperadoresApartados .IP}}{{template "operador-en-busqueda" .}}{{end}}
+      </div>
     </div>
     {{end}}
   </div>
+  {{end}}
   {{if .CierresFallidos}}
   <p class="nota"><b>Atención:</b> {{.CierresFallidos}} cierres no se pudieron completar desde que arrancó el servicio; esas conexiones siguieron vivas y no están contadas aquí.</p>
-  {{end}}
   {{end}}
 
   {{if .Bloqueos}}
@@ -203,7 +259,10 @@
       <div class="it2"><span class="op"><i>«{{.Motivo}}»</i></span></div>
       {{/* LA FECHA DE LA BASE va escrita: sin ella el alcance envejece EN
            SILENCIO (ver filaBloqueo). */}}
-      <div class="it2"><span class="ct2">{{.Frenados}} frenados <small>· {{len .Tramos}} tramos · {{if .Caduca.IsZero}}sin caducidad{{else}}caduca {{fecha .Caduca}}{{end}}{{if not .BaseGeo.IsZero}} · base de {{fecha .BaseGeo}}{{end}}</small></span></div>
+      <div class="it2">
+        <span class="ct2">{{.Frenados}} frenados <small>· {{len .Tramos}} tramos · {{if .Caduca.IsZero}}sin caducidad{{else}}caduca {{fecha .Caduca}}{{end}}{{if not .BaseGeo.IsZero}} · base de {{fecha .BaseGeo}}{{end}}{{if $.FechasAlta.Activa}} · alta {{fecha .Alta}}{{end}}</small></span>
+        {{with index $.OperadoresBloqueos .ID}}{{template "operador-en-busqueda" .}}{{end}}
+      </div>
       {{if .BaseMasNueva}}<p class="nota">hay una base más nueva: conviene revisarlo</p>{{end}}
     </div>
     {{end}}
@@ -220,7 +279,13 @@
     {{range .Hallazgos}}
     <div class="it">
       <div class="it1"><span class="ip">{{.Metodo}} {{.Ruta}}</span><span class="pls"><span class="p p-fa">{{.Estado}}</span></span></div>
-      <div class="it2"><span class="ct2">{{.Veces}} veces <small>· última {{fecha .Ultima}}</small></span></div>
+      <div class="it2">
+        <span class="ct2">{{.Veces}} veces <small>· última {{fecha .Ultima}}{{if $.FechasAlta.Activa}} · primera {{fecha .Primera}}{{end}}</small></span>
+        {{if and $.BuscarContencion.Texto .UltimoOrigen.IsValid}}
+        <span class="ct2">Último origen {{.UltimoOrigen}}</span>
+        {{with index $.OperadoresBuscados .UltimoOrigen.Unmap}}{{template "operador-en-busqueda" .}}{{end}}
+        {{end}}
+      </div>
     </div>
     {{end}}
   </div>
@@ -458,11 +523,13 @@
      SUBE POR DELANTE DE «RUTAS» Y DE LA CRONOLOGÍA el 2026-09-10: es la tabla
      a la que lleva todo lo anterior —de una cifra de la banda o de un día de
      la gráfica se viene aquí a ver quién—, y estaba la última de todas. -->
-<section class="sc s12 desliza" id="origenes">
-  <div class="sch">
+<section class="sc s12 desliza" tabindex="-1" id="origenes">
+  <div class="sch cabecera-busqueda">
     <h2>Orígenes</h2>
-    <span class="ms">{{len .Origenes}} · lista completa{{if .HayGeo}} · base de operadores {{fecha .FechaGeo}}{{end}}</span>
+    {{template "buscador-de-seguridad" .BuscarOrigenes}}
+    {{if not .BuscarOrigenes.Texto}}<span class="ms">{{.TotalOrigenes}} · lista completa{{if .HayGeo}} · base de operadores {{fecha .FechaGeo}}{{end}}</span>{{end}}
   </div>
+  {{if and .BuscarOrigenes.Texto .Origenes}}<p class="resultado-busqueda" role="status">{{len .Origenes}} de {{.TotalOrigenes}} orígenes{{if .HayGeo}} · base de operadores {{fecha .FechaGeo}}{{end}}</p>{{end}}
   <div class="sc-cuerpo">
   <div class="t-seg">
     <!-- COLUMNAS CONDICIONALES, y las dos por el mismo motivo: una columna
@@ -561,6 +628,9 @@
         </div>
       </div>
       {{else}}
+      {{if $.BuscarOrigenes.Texto}}
+      <p class="resultado-busqueda" role="status">Sin orígenes que coincidan en esta ventana.</p>
+      {{else}}
       <!-- Mismo criterio que el vacío de abajo: la cifra de paquetes vistos
            desde siempre es lo único que distingue «no ha tocado nadie» de «el
            sensor está muerto», porque sube con un SYN de la LAN aunque el panel
@@ -572,7 +642,7 @@
         <p class="nota">El sensor sigue mirando: lleva <b>{{.TotalToques}}</b> paquetes capturados{{if not .PaquetesDesde.IsZero}}, y conserva los recibidos desde el {{fecha .PaquetesDesde}}{{end}}.</p>
         {{end}}
       </div>
-      {{end}}
+      {{end}}{{end}}
     </div>
   </div>
   </div>
@@ -583,8 +653,11 @@
      el diario del nodo (ADR-0037) guarda la historia completa. Lo que solo
      está aquí es el orden exacto y la ruta de cada suceso. Estaba a mitad de
      página, partiendo la lectura en dos. -->
-<section class="sc s12 desliza" id="cronologia">
-  <div class="sch"><h2>Cronología</h2>{{if .HayMas}}<span class="ms">{{.TopeCronologico}} de {{.Resumen.Eventos}} · acote la ventana para ver el resto</span>{{end}}</div>
+<section class="sc s12 desliza" tabindex="-1" id="cronologia">
+  <div class="sch cabecera-busqueda"><h2>Cronología</h2>{{template "buscador-de-seguridad" .BuscarCronologia}}{{if and .HayMas (not .BuscarCronologia.Texto)}}<span class="ms">{{.TopeCronologico}} de {{.TotalCronologia}} · acote la ventana para ver el resto</span>{{end}}</div>
+  {{if and .BuscarCronologia.Texto .Eventos}}
+  <p class="resultado-busqueda" role="status">{{if .HayMas}}{{.TopeCronologico}} de {{.TotalCronologia}} coincidencias · acota la ventana para ver el resto{{else}}{{.TotalCronologia}} {{if eq .TotalCronologia 1}}coincidencia{{else}}coincidencias{{end}}{{end}}</p>
+  {{end}}
   <div class="sc-cuerpo">
     <div class="t-cro">
       <div class="th"><span>Momento</span><span>Dirección</span><span>Ruta</span><span>Motivo</span><span>Cliente</span></div>
@@ -592,7 +665,7 @@
         {{range .Eventos}}
         <div class="fl">
           <div class="cl"><span class="et">Momento</span><span class="ct2">{{fecha .Momento}}</span></div>
-          <div class="cl"><span class="et">Dirección</span><span class="ip">{{if .Origen.IsValid}}{{.Origen}}{{else}}—{{end}}</span></div>
+          <div class="cl"><span class="et">Dirección</span><span class="ip">{{if .Origen.IsValid}}{{.Origen}}{{else}}—{{end}}{{if $.BuscarCronologia.Texto}}{{with index $.OperadoresBuscados .Origen.Unmap}}{{template "operador-en-busqueda" .}}{{end}}{{end}}</span></div>
           <div class="cl"><span class="et">Ruta</span><span class="ip">{{.Ruta}}</span></div>
           <div class="cl"><span class="et">Motivo</span><span class="pls"><span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Motivo.Etiqueta}}</span>{{if .Cuenta}}<span class="p p-na">{{.Cuenta}}</span>{{end}}</span></div>
           <!-- La ausencia de User-Agent es en sí misma un dato: un cliente
@@ -600,6 +673,9 @@
                blanco como si faltara por descuido. -->
           <div class="cl"><span class="et">Cliente</span><span class="op">{{if .Agente}}{{.Agente}}{{else}}<i>sin identificar</i>{{end}}</span></div>
         </div>
+        {{else}}
+        {{if $.BuscarCronologia.Texto}}
+        <p class="resultado-busqueda" role="status">Sin eventos que coincidan en esta ventana.</p>
         {{else}}
         <!-- UN VACÍO CON FECHA. Antes aquí solo ponía «Ningún rechazo en esta
              ventana con estos filtros.», y esa frase se lee IGUAL si no ha
@@ -621,7 +697,7 @@
           <p class="nota">Y el <b>{{fecha .UltimoFrenado.Cuando}}</b> se le colgó la llamada a {{.UltimoFrenado.Que}}. <b>Mientras siga cerrado no volverá a salir en esta tabla aunque regrese</b>: se le cierra la conexión antes de que llegue a hablar HTTP.</p>
           {{end}}
         </div>
-        {{end}}
+        {{end}}{{end}}
       </div>
     </div>
   </div>
