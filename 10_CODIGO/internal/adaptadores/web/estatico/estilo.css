@@ -479,8 +479,8 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 .menu-sesion{margin-inline-start:auto;}
 .menu-sesion > summary .usr{margin:0;}
 .f1:has(.menu-sesion[open]){z-index:35;}
-.menu-sesion .sesion-hoja{position:fixed; inset:auto var(--e2) max(var(--e2), var(--inset-inf)); border-radius:var(--r-hoja);
-  max-block-size:calc(100svh - var(--alto-f1) - var(--inset-inf) - var(--e4)); overflow-y:auto; overscroll-behavior:contain;}
+.sesion-hoja{position:fixed; inset:auto var(--e2) max(var(--e2), var(--inset-inf)); border-radius:var(--r-hoja);
+  max-block-size:calc(100svh - var(--alto-f1) - var(--inset-inf) - var(--e4)); overflow-y:auto; overflow-anchor:none; overscroll-behavior:contain;}
 .sesion-cabecera, .sesion-resumen{display:flex; align-items:center; justify-content:space-between; gap:var(--e3);}
 .sesion-cabecera h2, .sesion-resumen h2{margin:0; font-size:var(--f2); font-weight:600;}
 .sesion-cabecera span, .sesion-resumen span{font-size:var(--f1); color:var(--tx2);}
