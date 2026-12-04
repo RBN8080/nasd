@@ -100,19 +100,6 @@
 
 {{template "marco-cuerpo" .}}
 
-<!-- LAS CIFRAS (antes «Volumen observado»). «data-cifra» es el ANCLA del flujo
-     en vivo: seguridad.js opera por ella sobre «.cifra». Paquetes y Rechazos
-     llevan su minigráfica de doce días: es la MISMA serie de «Actividad por
-     día» (pordia.go), así que no se mide nada nuevo. «Países» ocupa el sitio
-     de «Contraseñas» desde el 2026-09-13; sin base va «—» y no cero. -->
-<div class="kpis">
-  <div class="kpi" data-cifra="paquetes"><span class="q">Paquetes</span><span class="n mono cifra">{{if .HayToques}}{{.Toques}}{{else}}—{{end}}</span><span class="d">{{if .HuecoDePaquetes}}Desde {{fecha .PaquetesDesde}}{{else if .HayToques}}nas-sensor{{else}}Sin sensor instalado{{end}}</span>{{range .Paneles}}{{if eq .Clase "gp"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
-  <div class="kpi" data-cifra="conexiones"><span class="q">Conexiones</span><span class="n mono cifra">{{.Conexiones}}</span><span class="d">Aceptadas en TCP</span></div>
-  <div class="kpi" data-cifra="rechazos"><span class="q">Rechazos</span><span class="n mono cifra">{{.Resumen.Eventos}}</span><span class="d">{{if .SinFiltroDeRed}}{{.Resumen.DesdeFuera}} desde Internet{{else}}Por nasd{{end}}</span>{{range .Paneles}}{{if eq .Clase "gl"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
-  <div class="kpi" data-cifra="direcciones"><span class="q">Direcciones</span><span class="n mono cifra">{{.Resumen.IPsUnicas}}</span><span class="d">Distintas</span></div>
-  <div class="kpi" data-cifra="paises"><span class="q">Países</span><span class="n mono cifra">{{if .HayGeo}}{{.Paises}}{{else}}—{{end}}</span><span class="d">{{if .HayGeo}}Distintos{{else}}Sin base de operadores{{end}}</span></div>
-</div>
-
   <div class="marq" tabindex="0"
        data-contencion="{{.Contencion}}"
        aria-label="Estado del panel y contención vigente">
@@ -145,6 +132,19 @@
       </div>
     </div>
   </div>
+
+<!-- LAS CIFRAS (antes «Volumen observado»). «data-cifra» es el ANCLA del flujo
+     en vivo: seguridad.js opera por ella sobre «.cifra». Paquetes y Rechazos
+     llevan su minigráfica de doce días: es la MISMA serie de «Actividad por
+     día» (pordia.go), así que no se mide nada nuevo. «Países» ocupa el sitio
+     de «Contraseñas» desde el 2026-09-13; sin base va «—» y no cero. -->
+<div class="kpis">
+  <div class="kpi" data-cifra="paquetes"><span class="q">Paquetes</span><span class="n mono cifra">{{if .HayToques}}{{.Toques}}{{else}}—{{end}}</span><span class="d">{{if .HuecoDePaquetes}}Desde {{fecha .PaquetesDesde}}{{else if .HayToques}}nas-sensor{{else}}Sin sensor instalado{{end}}</span>{{range .Paneles}}{{if eq .Clase "gp"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
+  <div class="kpi" data-cifra="conexiones"><span class="q">Conexiones</span><span class="n mono cifra">{{.Conexiones}}</span><span class="d">Aceptadas en TCP</span></div>
+  <div class="kpi" data-cifra="rechazos"><span class="q">Rechazos</span><span class="n mono cifra">{{.Resumen.Eventos}}</span><span class="d">{{if .SinFiltroDeRed}}{{.Resumen.DesdeFuera}} desde Internet{{else}}Por nasd{{end}}</span>{{range .Paneles}}{{if eq .Clase "gl"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
+  <div class="kpi" data-cifra="direcciones"><span class="q">Direcciones</span><span class="n mono cifra">{{.Resumen.IPsUnicas}}</span><span class="d">Distintas</span></div>
+  <div class="kpi" data-cifra="paises"><span class="q">Países</span><span class="n mono cifra">{{if .HayGeo}}{{.Paises}}{{else}}—{{end}}</span><span class="d">{{if .HayGeo}}Distintos{{else}}Sin base de operadores{{end}}</span></div>
+</div>
 
 <div class="tablero">
 

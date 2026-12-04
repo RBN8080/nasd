@@ -72,6 +72,7 @@
   /* Alto fijo de la barra superior en el teléfono: la cinta de Seguridad se
      pega justo debajo y tiene que saber dónde. */
   --alto-f1:calc(74px + env(safe-area-inset-top, 0px));
+  --alto-cinta:40px;
 }
 
 /* ═════ BASE ═════ */
@@ -506,10 +507,9 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 
 /* ═════ SEGURIDAD ═════ */
 /* La cinta en vivo (ADR-0090): piloto fijo, pista que corre, se para al posar. */
-.marq{display:flex; flex-wrap:nowrap; align-items:center; gap:var(--e2); min-height:40px; padding:4px 4px 4px 6px; background:var(--s0);
+.marq{display:flex; flex-wrap:nowrap; align-items:center; gap:var(--e2); min-height:var(--alto-cinta); padding:4px 4px 4px 6px; background:var(--s0);
   border-radius:var(--rc); box-shadow:inset 0 0 0 1px var(--lnT), 0 6px 16px rgb(0 0 0 / .35); overflow:hidden;}
-/* En móvil la cinta ocupa su propia fila bajo los mosaicos. */
-.vw > .marq{min-width:0;}
+.vw > .marq{position:sticky; z-index:19; min-width:0;}
 .pil{flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 8px; border-radius:var(--rc); font-size:var(--f1); font-weight:600;
   white-space:nowrap; background:var(--s3); color:var(--tx3);}
 .pil i{width:7px; height:7px; border-radius:50%; background:currentColor; flex:0 0 7px;}
@@ -535,7 +535,12 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .marq-caja::before{left:0; background:linear-gradient(90deg, var(--s0), oklch(0.150 0.008 255 / 0));}
 .marq-caja::after{right:0; background:linear-gradient(270deg, var(--s0), oklch(0.150 0.008 255 / 0));}
 .marq-pista{display:flex; width:max-content; animation-name:correr; animation-timing-function:linear; animation-iteration-count:infinite;}
-.marq:hover .marq-pista, .marq:focus-within .marq-pista{animation-play-state:paused;}
+@media (min-width:880px), (hover:hover){
+  .marq:hover .marq-pista, .marq:focus-within .marq-pista{animation-play-state:paused;}
+}
+@media (max-width:879px) and (hover:none){
+  .marq:is(:focus-visible,:has(:focus-visible)) .marq-pista{animation-play-state:paused;}
+}
 @keyframes correr{from{transform:translateX(0);} to{transform:translateX(-50%);}}
 .v1{animation-duration:20s;} .v2{animation-duration:30s;} .v3{animation-duration:42s;}
 .v4{animation-duration:56s;} .v5{animation-duration:72s;} .v6{animation-duration:92s;}
@@ -680,15 +685,19 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 [data-modulo="seguridad"] .it1 a.ip{color:var(--ac);}
 [data-modulo="seguridad"] .it1 a.ip:hover{text-decoration:underline;}
 @media (max-width:879px){
+  :root:has([data-modulo="seguridad"]){scroll-padding-top:calc(var(--alto-f1) + var(--alto-cinta) + var(--e2));}
+  #contencion, #bloqueos, #origenes, #cronologia{scroll-margin-top:0;}
   [data-modulo="seguridad"] .cuerpo{padding-top:var(--e2);}
   [data-modulo="seguridad"] .kpis{grid-template-columns:repeat(6,minmax(0,1fr));}
   [data-modulo="seguridad"] .kpis > .kpi{grid-column:span 2; padding:var(--e2);}
   [data-modulo="seguridad"] .kpis > .kpi:nth-last-child(-n+2){grid-column:span 3;}
   [data-modulo="seguridad"] .kpi :is(.q,.n,.d){overflow-wrap:anywhere;}
   [data-modulo="seguridad"] .kpi .sp{height:18px; margin-top:auto;}
+  .vw > .marq{top:var(--alto-f1);}
   .marq-caja{flex-basis:3.5rem; min-width:3.5rem;}
-  .marq .pil{flex:0 1 auto; min-width:0;}
+  .marq .pil{flex:0 1 auto; min-width:0; gap:var(--e1); padding-inline:6px; font-size:.6875rem;}
   .marq .pil :is(.pil-txt,.pil-hr){min-width:0; overflow:hidden; text-overflow:ellipsis;}
+  .marq .pil:not(.pil-foto) .pil-hr{flex-shrink:0;}
   .marq-nvo{justify-content:center; width:26px; height:26px; padding:0;}
   .marq-nvo svg{display:block;}
   .marq-nvo span{display:none;}
@@ -839,7 +848,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .top{grid-area:top; display:flex; flex-direction:column; gap:var(--e3); margin:var(--e2) var(--e2) 0 0; padding:var(--e4) var(--e5) var(--e3);
     background:var(--s1); border-radius:var(--r-hoja) var(--r-hoja) 0 0;}
   .f1{position:static; height:auto; padding:0; background:none; box-shadow:none;}
-  .vw > .marq{position:sticky; top:0; z-index:19; order:-1;}
+  .vw > .marq{top:0;}
   .tv{flex-direction:row; align-items:baseline; gap:var(--e3);}
   .app[data-modulo="archivos"] .tv .sb{display:none;}
   .cuerpo{overflow-y:auto; margin:0 var(--e2) var(--e2) 0; padding:var(--e2) var(--e5) var(--e6); background:var(--s1); border-radius:0 0 var(--r-hoja) var(--r-hoja);}

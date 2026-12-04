@@ -224,16 +224,16 @@ func TestElAvisoDeContencionViveEnLaCintaYNoAlPieDeSuSeccion(t *testing.T) {
 	if i < 0 {
 		t.Fatal("desapareció el aviso de contención cambiada")
 	}
-	// Desde la consola 2 la cinta abre el cuerpo y se queda pegada arriba al
-	// desplazarse (estilo.css, «.vw > .marq»): el aviso tiene que ir dentro de
-	// ella, antes del tablero.
+	// La cinta abre el cuerpo antes de los mosaicos. El aviso viaja dentro
+	// de ella para seguir a la vista al desplazarse.
 	j := strings.Index(cuerpo, `class="marq"`)
+	mosaicos := strings.Index(cuerpo, `class="kpis"`)
 	k := strings.Index(cuerpo, `<div class="tablero">`)
-	if j < 0 || k < 0 {
-		t.Fatal("no se encontró la cinta o el tablero de la página")
+	if j < 0 || mosaicos < 0 || k < 0 {
+		t.Fatal("falta la cinta, los mosaicos o el tablero")
 	}
-	if !(j < i && i < k) {
-		t.Error("el aviso no está dentro de la cinta: al desplazarse dejaría de verse")
+	if !(j < i && i < mosaicos && mosaicos < k) {
+		t.Error("la cinta con su aviso debe preceder a los mosaicos y al tablero")
 	}
 	// El ancla que el flujo compara viaja con él.
 	if !strings.Contains(cuerpo, "data-contencion=") {
