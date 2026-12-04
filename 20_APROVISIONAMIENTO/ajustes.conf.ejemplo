@@ -83,3 +83,9 @@ DISCO_MODELO=ST1000LM035
 #
 # Cámbiela solo si 10.77.0.x ya se usa para otra cosa en su casa.
 RED_TUNEL=10.77.0.0/24
+
+# La web por Internet (el 443). «si» la abre a cualquiera (ADR-0048); «no» la
+# deja solo para casa: la LAN la sigue usando y desde fuera se entra por el
+# túnel. Opcional: sin la línea vale «si». Se aplica volviendo a correr
+# 03_cortafuegos.sh.
+WEB_INTERNET=si

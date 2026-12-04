@@ -40,12 +40,57 @@ else
   echo "Sin $WG_CONF: NO se abre el puerto de WireGuard (P8)."
 fi
 
+rojo()  { printf '\033[31m%s\033[0m\n' "$*"; }
+verde() { printf '\033[32m%s\033[0m\n' "$*"; }
+
+# Los seis valores de esta red — ADR-0095. RED estaba escrito aquí y otra vez
+# en 02_instalar_samba.sh, sin nada que atara las dos copias: cambiar una y
+# olvidar la otra dejaba Samba y el cortafuegos sirviendo a redes distintas.
+AJUSTES=/etc/nas/ajustes.conf
+[ -f "$AJUSTES" ] || { rojo "Falta $AJUSTES. Cópielo de ajustes.conf.ejemplo y edítelo (ver LEEME.md)."; exit 1; }
+# shellcheck disable=SC1090  # ruta fija conocida, no una variable arbitraria
+. "$AJUSTES"
+: "${RED:?falta RED en $AJUSTES}"
+
 # El 443 se emite SOLO si el certificado existe — mismo criterio que arriba y
 # que ADR-0032. Y aquí pesa más: ADR-0042 fija como REGLA VINCULANTE que sin
 # TLS no se expone nada a Internet, «ni de prueba». Si este script pudiera
 # abrir el 443 sin certificado, esa regla sería una intención en vez de un
 # control.
-if [ -f "$CERT_TLS" ]; then
+#
+# WEB_INTERNET (ajustes.conf) decide para quién: «si», o sin la línea, para
+# cualquiera (ADR-0048); «no», solo para casa. Lo pidió el responsable el
+# 2026-12-03 tras el barrido de Cloudflare: cerrar la web a Internet un tiempo
+# y quedarse con la LAN y el túnel, que no usa el 443 (entra al 80 por wg0).
+#
+# Con «no», el IPv6 de casa se lee de la interfaz al aplicar, igual que nasd al
+# arrancar («redes propias aprendidas»): lo delega el proveedor y puede
+# cambiar. Si cambia, el 443 deja de abrirse también en casa —falla cerrado—,
+# http://NODO_IP sigue igual y basta con volver a correr este script.
+WEB_INTERNET=${WEB_INTERNET:-si}
+if [ ! -f "$CERT_TLS" ]; then
+  BLOQUE_TLS=""
+  echo "Sin $CERT_TLS: NO se abre el $PUERTO_TLS. Instale antes el certificado (23_dominio_njalla.sh, ADR-0042)."
+elif [ "$WEB_INTERNET" = "no" ]; then
+  : "${INTERFAZ:?falta INTERFAZ en $AJUSTES}"
+  PREFIJOS_CASA=$(ip -6 -o addr show dev "$INTERFAZ" scope global \
+    | awk '{print $4}' \
+    | python3 -c 'import ipaddress, sys; print(", ".join(sorted({str(ipaddress.ip_interface(l.strip()).network) for l in sys.stdin if l.strip()})))')
+  if [ -n "$PREFIJOS_CASA" ]; then
+    BLOQUE_TLS="
+    # --- Fase 6, web solo para casa (WEB_INTERNET=no) ---
+    #
+    # IPv6 de casa leído de $INTERFAZ al aplicar. Desde Internet el 443 cae
+    # en silencio, como cualquier otro puerto; desde fuera se entra por el
+    # túnel.
+    ip6 saddr { $PREFIJOS_CASA } tcp dport $PUERTO_TLS accept
+"
+    echo "WEB_INTERNET=no: el $PUERTO_TLS queda solo para casa ($PREFIJOS_CASA)."
+  else
+    BLOQUE_TLS=""
+    echo "WEB_INTERNET=no y $INTERFAZ sin IPv6 global: NO se abre el $PUERTO_TLS. La LAN sigue por http://${NODO_IP:-la IP del nodo}."
+  fi
+else
   BLOQUE_TLS="
     # --- Fase 6, web expuesta (ADR-0048) ---
     #
@@ -59,22 +104,7 @@ if [ -f "$CERT_TLS" ]; then
     tcp dport $PUERTO_TLS accept
 "
   echo "Certificado presente: se abre el $PUERTO_TLS (ADR-0048)."
-else
-  BLOQUE_TLS=""
-  echo "Sin $CERT_TLS: NO se abre el $PUERTO_TLS. Instale antes el certificado (23_dominio_njalla.sh, ADR-0042)."
 fi
-
-rojo()  { printf '\033[31m%s\033[0m\n' "$*"; }
-verde() { printf '\033[32m%s\033[0m\n' "$*"; }
-
-# Los seis valores de esta red — ADR-0095. RED estaba escrito aquí y otra vez
-# en 02_instalar_samba.sh, sin nada que atara las dos copias: cambiar una y
-# olvidar la otra dejaba Samba y el cortafuegos sirviendo a redes distintas.
-AJUSTES=/etc/nas/ajustes.conf
-[ -f "$AJUSTES" ] || { rojo "Falta $AJUSTES. Cópielo de ajustes.conf.ejemplo y edítelo (ver LEEME.md)."; exit 1; }
-# shellcheck disable=SC1090  # ruta fija conocida, no una variable arbitraria
-. "$AJUSTES"
-: "${RED:?falta RED en $AJUSTES}"
 
 [ "$(id -u)" -eq 0 ] || { rojo "Ejecute con sudo."; exit 1; }
 command -v nft >/dev/null || { echo "Instalando nftables..."; apt-get install -y nftables; }
