@@ -196,9 +196,10 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .cabecera-busqueda > .recuento-seguridad{grid-row:1; grid-column:2;}
 .recuento-seguridad{justify-self:end; font-variant-numeric:tabular-nums; white-space:nowrap;}
 .recuento-seguridad b{color:var(--tx); font-weight:600;}
-.lista-registros{display:flex; flex-direction:column; gap:var(--e3);}
+.lista-registros{display:flex; flex-direction:column; gap:var(--e2);}
 .lista-desplazable{max-block-size:var(--alto-lista, 29rem); overflow-y:auto; scrollbar-gutter:stable;
   scrollbar-color:var(--ctl) transparent; padding-inline-end:var(--e2); overflow-anchor:none;}
+.lista-desplazable[tabindex="-1"]{padding-inline-end:0; scrollbar-gutter:auto;}
 .buscador-seguridad{display:flex; align-items:stretch; min-width:0; margin:0;
   min-height:44px; border:1px solid var(--ctl); border-radius:var(--rc); background:var(--s1);}
 .buscador-seguridad input{flex:1 1 0; min-width:0; padding:0 var(--e3); border:0; border-radius:var(--rc); background:transparent;
@@ -225,7 +226,7 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .acciones-fechas .bt{width:auto; min-height:44px;}
 .ordenes .rango.con-fechas{display:block; flex-basis:100%; width:fit-content; padding:4px var(--e3); border-radius:var(--rc);
   background:var(--s3); color:var(--tx2); font-size:var(--f1);}
-#contencion, #origenes, #cronologia{scroll-margin-top:calc(var(--alto-f1) + 3.5rem);}
+#contencion, #bloqueos, #origenes, #cronologia{scroll-margin-top:calc(var(--alto-f1) + var(--e2));}
 .vivo{display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 8px; border-radius:var(--rc); background:var(--okT);
   color:var(--ok); font-size:var(--f1); font-weight:600; white-space:nowrap;}
 .vivo i{width:7px; height:7px; border-radius:50%; background:currentColor; animation:latir 2s ease-in-out infinite;}
@@ -471,6 +472,16 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 .dp b{font-family:var(--f-dat); font-weight:500; text-align:right; overflow-wrap:anywhere;}
 .dac{display:flex; flex-direction:column; gap:var(--e2); margin-top:auto;}
 .dac form{display:flex; flex-direction:column;}
+#ficha-seguridad:not([open]), #ficha-seguridad:modal + .ficha-velo{display:none;}
+#ficha-seguridad{top:auto; width:auto; max-width:none; margin:0; border:0; color:var(--tx);
+  max-height:calc(100svh - var(--e6) - var(--inset-inf)); overscroll-behavior:contain;}
+#ficha-seguridad::backdrop{background:rgb(0 0 0 / .45); overflow:hidden; overscroll-behavior:contain;}
+#ficha-seguridad .dc > div{min-width:0;}
+#ficha-seguridad .dp{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);}
+#ficha-seguridad .dp span{overflow-wrap:anywhere;}
+.tramos-ficha{font-size:var(--f2); color:var(--tx2);}
+.tramos-ficha summary{padding-block:var(--e2); cursor:pointer;}
+.tramos-ficha ul{margin:0; padding-inline-start:var(--e4); overflow-wrap:anywhere;}
 
 /* ═════ CONTROLES (D5, D10, D16, D18) ═════ */
 .bt{display:inline-flex; align-items:center; justify-content:center; gap:var(--e2); min-height:44px; padding:0 var(--e5); border:0; border-radius:var(--rc);
@@ -497,10 +508,8 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 /* La cinta en vivo (ADR-0090): piloto fijo, pista que corre, se para al posar. */
 .marq{display:flex; flex-wrap:nowrap; align-items:center; gap:var(--e2); min-height:40px; padding:4px 4px 4px 6px; background:var(--s0);
   border-radius:var(--rc); box-shadow:inset 0 0 0 1px var(--lnT), 0 6px 16px rgb(0 0 0 / .35); overflow:hidden;}
-/* LA CINTA SE QUEDA A LA VISTA AL DESPLAZARSE: lleva el aviso de «la contención
-   cambió», que sirve justo cuando se está leyendo la cronología. En el teléfono
-   se pega bajo la barra superior; en el navegador, arriba del panel. */
-.vw > .marq{position:sticky; top:calc(var(--alto-f1) + var(--e2)); z-index:19;}
+/* En móvil la cinta ocupa su propia fila bajo los mosaicos. */
+.vw > .marq{min-width:0;}
 .pil{flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 8px; border-radius:var(--rc); font-size:var(--f1); font-weight:600;
   white-space:nowrap; background:var(--s3); color:var(--tx3);}
 .pil i{width:7px; height:7px; border-radius:50%; background:currentColor; flex:0 0 7px;}
@@ -666,6 +675,20 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .t-seg .fl > .cl{grid-column:1 / -1;}
 .t-seg .fl > .cl:first-child{grid-column:1;}
 .t-seg .fl > .cl:last-child{grid-column:2; grid-row:1; justify-self:end;}
+[data-modulo="seguridad"] .it1 a.ip{color:var(--ac);}
+[data-modulo="seguridad"] .it1 a.ip:hover{text-decoration:underline;}
+@media (max-width:879px){
+  [data-modulo="seguridad"] .cuerpo{padding-top:var(--e2);}
+  [data-modulo="seguridad"] .kpis{grid-template-columns:repeat(6,minmax(0,1fr));}
+  [data-modulo="seguridad"] .kpis > .kpi{grid-column:span 2; padding:var(--e2);}
+  [data-modulo="seguridad"] .kpis > .kpi:nth-last-child(-n+2){grid-column:span 3;}
+  [data-modulo="seguridad"] .kpi :is(.q,.n,.d){overflow-wrap:anywhere;}
+  [data-modulo="seguridad"] .kpi .sp{height:18px; margin-top:auto;}
+  [data-modulo="seguridad"] .marq{flex-wrap:wrap; align-content:center; padding:var(--e2);}
+  [data-modulo="seguridad"] .marq-caja{flex:1 0 100%;}
+  [data-modulo="seguridad"] .pil{max-width:100%; flex-wrap:wrap;}
+  [data-modulo="seguridad"] .marq-nvo{flex:0 1 auto; min-width:0; white-space:normal;}
+}
 
 /* ═════ CUENTAS ═════ */
 .t-cta .ico-f{border-radius:var(--rc); background:var(--s3); color:var(--tx);}
@@ -812,7 +835,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .top{grid-area:top; display:flex; flex-direction:column; gap:var(--e3); margin:var(--e2) var(--e2) 0 0; padding:var(--e4) var(--e5) var(--e3);
     background:var(--s1); border-radius:var(--r-hoja) var(--r-hoja) 0 0;}
   .f1{position:static; height:auto; padding:0; background:none; box-shadow:none;}
-  .vw > .marq{top:0;}
+  .vw > .marq{position:sticky; top:0; z-index:19; order:-1;}
   .tv{flex-direction:row; align-items:baseline; gap:var(--e3);}
   .app[data-modulo="archivos"] .tv .sb{display:none;}
   .cuerpo{overflow-y:auto; margin:0 var(--e2) var(--e2) 0; padding:var(--e2) var(--e5) var(--e6); background:var(--s1); border-radius:0 0 var(--r-hoja) var(--r-hoja);}
@@ -865,17 +888,19 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .velo{background:rgb(0 0 0 / .3);}
   .detalle{left:auto; top:var(--e2); right:var(--e2); bottom:var(--e2); width:var(--det); max-height:none; border-radius:var(--r-hoja); padding:var(--e5);
     animation:cajon-in var(--d4) var(--c-ent) both;}
+  #ficha-seguridad{top:var(--e2); width:var(--det); max-height:none;}
+  #ficha-seguridad::backdrop{background:rgb(0 0 0 / .3);}
 }
 /* Los rótulos dependen de la aplicación, no del contenedor del panel: el
    mapa puede medir menos de 880px aun en una pantalla de escritorio. */
 @container app (min-width:880px){
-  .cabecera-busqueda{grid-template-columns:auto minmax(0,1fr) auto;}
+  .cabecera-busqueda{grid-template-columns:12rem minmax(0,1fr) 7rem;}
   .cabecera-busqueda > .buscador-seguridad{grid-row:1; grid-column:2;}
   .cabecera-busqueda > .recuento-seguridad{grid-column:3;}
   .buscador-seguridad{min-height:30px;}
   .buscador-seguridad input{font-size:var(--f2);}
   .buscador-seguridad button, .buscador-seguridad a{flex-basis:32px;}
-  #contencion, #origenes, #cronologia{scroll-margin-top:3.5rem;}
+  #contencion, #bloqueos, #origenes, #cronologia{scroll-margin-top:3.5rem;}
   .fechas-seguridad > summary{min-height:32px; padding-block:4px;}
   .campos-fechas input{min-height:36px; font-size:var(--f2);}
   .capa-movil{display:none;}
@@ -959,7 +984,8 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .marq-caja::before, .marq-caja::after{content:none;}
   .marq-pista{animation:none; width:auto;}
   .marq-copia{display:none;}
-  .tira{flex-wrap:wrap; row-gap:4px;}
+  .tira{flex-wrap:wrap; max-width:100%; row-gap:4px;}
+  .sg{max-width:100%; flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere;}
   .sg + .sg{box-shadow:none;}
   ::view-transition-group(*){animation-duration:0s !important;}
   ::view-transition-new(titulo){animation-name:fundido !important;}

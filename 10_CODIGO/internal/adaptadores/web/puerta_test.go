@@ -153,7 +153,7 @@ func TestElPanelEnsenaLoApartadoYDejaSoltarlo(t *testing.T) {
 	for _, quiero := range []string{
 		dir.String(),
 		seguridad.SenalExploracion.Etiqueta(),
-		"Apartados por conducta",
+		"Apartado",
 		`action="/seguridad/soltar"`,
 	} {
 		if !strings.Contains(cuerpo, quiero) {
@@ -336,7 +336,7 @@ func TestCuarentenaYListaSobreLaMismaIPNoCuentanDosVeces(t *testing.T) {
 	// lea como «no ha servido de nada». Desde la v1.138.0 la explicación vive
 	// en el detalle del origen, no dentro de su fila.
 	cuerpo := panelSeguridad(t, s, "?origen="+dir.String())
-	if !strings.Contains(cuerpo, "Coinciden los dos controles") {
+	if !strings.Contains(cuerpo, "Los cierres se atribuyen al bloqueo manual.") {
 		t.Error("el panel no explica por qué un control coincidente enseña cero frenados")
 	}
 }

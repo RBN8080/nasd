@@ -178,7 +178,7 @@ func TestElDetalleSeAbreYSeCierraPorLaURLSinJavaScript(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("código = %d, se esperaba 200", w.Code)
 		}
-		if strings.Contains(w.Body.String(), `class="detalle"`) {
+		if strings.Contains(w.Body.String(), `aria-labelledby="titulo-ficha" open`) {
 			t.Error("se abrió un panel de detalle para un origen que no está en la tabla")
 		}
 	})

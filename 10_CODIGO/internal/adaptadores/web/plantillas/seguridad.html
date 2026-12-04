@@ -100,6 +100,19 @@
 
 {{template "marco-cuerpo" .}}
 
+<!-- LAS CIFRAS (antes «Volumen observado»). «data-cifra» es el ANCLA del flujo
+     en vivo: seguridad.js opera por ella sobre «.cifra». Paquetes y Rechazos
+     llevan su minigráfica de doce días: es la MISMA serie de «Actividad por
+     día» (pordia.go), así que no se mide nada nuevo. «Países» ocupa el sitio
+     de «Contraseñas» desde el 2026-09-13; sin base va «—» y no cero. -->
+<div class="kpis">
+  <div class="kpi" data-cifra="paquetes"><span class="q">Paquetes</span><span class="n mono cifra">{{if .HayToques}}{{.Toques}}{{else}}—{{end}}</span><span class="d">{{if .HuecoDePaquetes}}Desde {{fecha .PaquetesDesde}}{{else if .HayToques}}nas-sensor{{else}}Sin sensor instalado{{end}}</span>{{range .Paneles}}{{if eq .Clase "gp"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
+  <div class="kpi" data-cifra="conexiones"><span class="q">Conexiones</span><span class="n mono cifra">{{.Conexiones}}</span><span class="d">Aceptadas en TCP</span></div>
+  <div class="kpi" data-cifra="rechazos"><span class="q">Rechazos</span><span class="n mono cifra">{{.Resumen.Eventos}}</span><span class="d">{{if .SinFiltroDeRed}}{{.Resumen.DesdeFuera}} desde Internet{{else}}Por nasd{{end}}</span>{{range .Paneles}}{{if eq .Clase "gl"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
+  <div class="kpi" data-cifra="direcciones"><span class="q">Direcciones</span><span class="n mono cifra">{{.Resumen.IPsUnicas}}</span><span class="d">Distintas</span></div>
+  <div class="kpi" data-cifra="paises"><span class="q">Países</span><span class="n mono cifra">{{if .HayGeo}}{{.Paises}}{{else}}—{{end}}</span><span class="d">{{if .HayGeo}}Distintos{{else}}Sin base de operadores{{end}}</span></div>
+</div>
+
   <div class="marq" tabindex="0"
        data-contencion="{{.Contencion}}"
        aria-label="Estado del panel y contención vigente">
@@ -132,23 +145,6 @@
 
 <div class="tablero">
 
-<!-- LAS CIFRAS (antes «Volumen observado»). «data-cifra» es el ANCLA del flujo
-     en vivo: seguridad.js opera por ella sobre «.cifra». Paquetes y Rechazos
-     llevan su minigráfica de doce días: es la MISMA serie de «Actividad por
-     día» (pordia.go), así que no se mide nada nuevo. «Países» ocupa el sitio
-     de «Contraseñas» desde el 2026-09-13; sin base va «—» y no cero. -->
-<div class="kpis s12">
-  <div class="kpi" data-cifra="paquetes"><span class="q">Paquetes</span><span class="n mono cifra">{{if .HayToques}}{{.Toques}}{{else}}—{{end}}</span><span class="d">{{if .HayToques}}nas-sensor{{else}}Sin sensor instalado{{end}}</span>{{range .Paneles}}{{if eq .Clase "gp"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
-  <div class="kpi" data-cifra="conexiones"><span class="q">Conexiones</span><span class="n mono cifra">{{.Conexiones}}</span><span class="d">Aceptadas en TCP</span></div>
-  <div class="kpi" data-cifra="rechazos"><span class="q">Rechazos</span><span class="n mono cifra">{{.Resumen.Eventos}}</span><span class="d">{{if .SinFiltroDeRed}}{{.Resumen.DesdeFuera}} desde Internet{{else}}Por nasd{{end}}</span>{{range .Paneles}}{{if eq .Clase "gl"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
-  <div class="kpi" data-cifra="direcciones"><span class="q">Direcciones</span><span class="n mono cifra">{{.Resumen.IPsUnicas}}</span><span class="d">Distintas</span></div>
-  <div class="kpi" data-cifra="paises"><span class="q">Países</span><span class="n mono cifra">{{if .HayGeo}}{{.Paises}}{{else}}—{{end}}</span><span class="d">{{if .HayGeo}}Distintos{{else}}Sin base de operadores{{end}}</span></div>
-</div>
-{{if .HuecoDePaquetes}}
-<p class="nota s12">Las tres no se restan entre sí: el registro de paquetes es más corto que los otros dos y solo alcanza desde el {{fecha .PaquetesDesde}}.</p>
-{{end}}
-
-
 <!-- ═══════════════════════════════════════════════════════════════════════
      CONTENCIÓN ACTIVA — LO PRIMERO, PORQUE ES LO ÚNICO QUE PIDE DECIDIR ALGO.
 
@@ -159,9 +155,7 @@
      que el nodo tenía frenadas en ese momento había que bajar por el gráfico,
      dos bandas de cifras, una lista de rutas y una cronología plegada.
 
-     Contención activa reúne apartados y respuestas inesperadas. Bloqueos
-     manuales tiene su propio cuadro. Ambos comparten los criterios de búsqueda
-     y fecha de alta, e indican el número de registros de su propia lista.
+     Contención activa reúne apartados y respuestas inesperadas.
      ═══════════════════════════════════════════════════════════════════════ -->
 <section class="sc s12 prim" tabindex="-1" id="contencion">
   <div class="sch cabecera-busqueda">
@@ -176,21 +170,21 @@
   </details>
   {{end}}
   {{if or .Apartados .Hallazgos}}
-  {{$desplaza := gt .RecuentoContencion.Coincidencias 5}}
+  {{$desplaza := gt .RecuentoContencion.Coincidencias 3}}
   <div class="lista-limitada{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de contención activa"{{end}}>
   <div class="lista-registros">
   {{if .Apartados}}
   <!-- La fila muestra dirección y estado, luego motivo y caducidad. El estado
        declara la vigencia del control y el ámbar identifica la inferencia
        sobre la conducta (ADR-0061). -->
-  <div class="sch"><h3 class="sub">Apartados por conducta</h3></div>
   <div class="its t-apa">
     {{range .Apartados}}
     <div class="it">
-      <div class="it1"><span class="ip">{{.IP}}</span><span class="pls"><span class="p p-ok">Apartado</span></span>
+      <div class="it1"><a class="ip" data-abrir-ficha href="{{index $.EnlacesApartados .IP}}">{{.IP}}</a><span class="pls"><span class="p p-ok">Apartado</span></span>
         <details class="menu menu-fila">
           <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.IP}}">⋯</summary>
           <div class="menu-panel">
+            <a class="bt" data-abrir-ficha href="{{index $.EnlacesApartados .IP}}">Ver detalle</a>
             <form method="post" action="/seguridad/soltar">
               <input type="hidden" name="csrf" value="{{$.Csrf}}">
               <input type="hidden" name="volver" value="{{$.Volver}}">
@@ -236,28 +230,31 @@
   </div>
   {{else if .RecuentoContencion.Filtrado}}
   <p class="resultado-busqueda" role="status">Sin registros de contención que coincidan con los criterios.</p>
+  {{else}}
+  <p class="resultado-busqueda">Sin registros activos.</p>
   {{end}}
   {{if .CierresFallidos}}
   <p class="nota"><b>Atención:</b> {{.CierresFallidos}} cierres no se pudieron completar desde que arrancó el servicio; esas conexiones siguieron vivas y no están contadas aquí.</p>
   {{end}}
-  {{if .SinContener}}<p class="nota">{{.SinContener}}</p>{{end}}
 </section>
 
-<section class="sc s12" id="bloqueos">
-  <div class="sch">
+<section class="sc s12" tabindex="-1" id="bloqueos">
+  <div class="sch cabecera-busqueda">
     <h2>Bloqueos manuales</h2>
+    {{template "buscador-de-seguridad" .BuscarBloqueos}}
     {{template "recuento-de-seguridad" .RecuentoBloqueos}}
   </div>
   {{if .Bloqueos}}
-  {{$desplaza := gt .RecuentoBloqueos.Coincidencias 5}}
+  {{$desplaza := gt .RecuentoBloqueos.Coincidencias 3}}
   <div class="lista-limitada{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de bloqueos manuales"{{end}}>
     <div class="its t-blo">
       {{range .Bloqueos}}
       <div class="it">
-        <div class="it1"><span class="ip">{{.Etiqueta}}</span><span class="pls"><span class="p p-ll">{{.Alcance.Etiqueta}}</span></span>
+        <div class="it1"><a class="ip" data-abrir-ficha href="{{.Enlace}}">{{.Etiqueta}}</a><span class="pls"><span class="p p-ll">{{.Alcance.Etiqueta}}</span></span>
           <details class="menu menu-fila">
             <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.Etiqueta}}">⋯</summary>
             <div class="menu-panel">
+              <a class="bt" data-abrir-ficha href="{{.Enlace}}">Ver detalle</a>
               <form method="post" action="/seguridad/retirar">
                 <input type="hidden" name="csrf" value="{{$.Csrf}}">
                 <input type="hidden" name="volver" value="{{$.Volver}}">
@@ -270,7 +267,7 @@
         <div class="it2"><span class="op"><i>«{{.Motivo}}»</i></span></div>
         <div class="it2">
           <span class="ct2">{{.Frenados}} conexiones bloqueadas <small>· {{len .Tramos}} {{if eq (len .Tramos) 1}}tramo{{else}}tramos{{end}} · {{if .Caduca.IsZero}}sin caducidad{{else}}caduca {{fecha .Caduca}}{{end}}{{if not .BaseGeo.IsZero}} · base de {{fecha .BaseGeo}}{{end}}{{if $.FechasAlta.Activa}} · alta {{fecha .Alta}}{{end}}</small></span>
-          {{with index $.OperadoresBloqueos .ID}}{{template "operador-en-busqueda" .}}{{end}}
+          {{if and $.BuscarBloqueos.Texto (ne .Alcance.String "operador")}}{{template "operador-en-busqueda" .Geo}}{{end}}
         </div>
         {{if .BaseMasNueva}}<p class="nota">Base ASN actualizada. Revise el alcance del bloqueo.</p>{{end}}
       </div>
@@ -353,12 +350,6 @@
       <span class="sw"><span class="tk">0</span>{{range .Cortes}}<span class="tk">{{.}}</span>{{end}}</span>
       <span class="mx mono">máx {{.Max}}</span>
     </div>
-  {{if eq .Capa "paquetes"}}
-  <p class="nota capa-movil"><b>Paquetes:</b> lo que el sensor vio llegar, haya llegado o no a pedir algo. Su archivo es más corto que el anillo de rechazos, así que esta capa alcanza menos atrás.</p>
-  <p class="nota capa-escritorio"><b>Tráfico observado:</b> paquetes SYN TCP y solicitudes de eco ICMP/ICMPv6 registrados por el sensor; no mide bytes ni el tráfico total. Su historial es más corto que el de rechazos.</p>
-  {{else}}
-  <p class="nota capa-escritorio">Peticiones rechazadas por nasd; un rechazo por sí solo no implica un ataque.</p>
-  {{end}}
   {{end}}
 </section>
 <!-- LA LISTA DE PAÍSES, EN SU PROPIO PANEL desde la consola 2: el mapa dice
@@ -397,31 +388,6 @@
 </section>
 {{end}}{{end}}
 
-
-<!-- «Más rechazadas» y no «más pedidas»: esta tabla sale del anillo de
-     RECHAZOS, así que una ruta servida con éxito mil veces no aparece aquí. -->
-<section class="sc s4 desliza fila-3" id="rutas">
-  <div class="sch">
-    <h2>Rutas más rechazadas</h2>
-    {{if .HayMasRutas}}<span class="ms">las {{.TopeRutas}} más frecuentes de {{.Resumen.RutasVistas}} distintas</span>{{end}}
-  </div>
-  <div class="sc-cuerpo">
-  {{/* El cuadro se queda aunque no haya rutas (v1.138.0): sin él, «Actividad
-       por día» se quedaba sola con un hueco al lado. */}}
-  {{if not .Resumen.RutasMasPedidas}}<p class="nota">Ninguna ruta rechazada con estos filtros.</p>{{end}}
-  <div class="mts">
-    {{range .Resumen.RutasMasPedidas}}
-    <div class="mt">
-      <div class="mn">{{.Valor}}<i>{{.Veces}}</i></div>
-      <svg class="mb" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
-        <rect class="v" x="0" y="0" width="{{porcentaje .Veces $.Resumen.Eventos}}" height="6"></rect>
-      </svg>
-      <div class="mv">{{.Veces}}</div>
-    </div>
-    {{end}}
-  </div>
-  </div>
-</section>
 
 <!-- ACTIVIDAD POR DÍA — UN PANEL POR SERIE, CADA UNO CON SU EJE DE VALORES.
 
@@ -483,6 +449,31 @@
   </div>
 </section>
 
+<!-- «Más rechazadas» y no «más pedidas»: esta tabla sale del anillo de
+     RECHAZOS, así que una ruta servida con éxito mil veces no aparece aquí. -->
+<section class="sc s4 desliza fila-3" id="rutas">
+  <div class="sch">
+    <h2>Rutas más rechazadas</h2>
+    {{if .HayMasRutas}}<span class="ms">las {{.TopeRutas}} más frecuentes de {{.Resumen.RutasVistas}} distintas</span>{{end}}
+  </div>
+  <div class="sc-cuerpo">
+  {{/* El cuadro se queda aunque no haya rutas (v1.138.0): sin él, «Actividad
+       por día» se quedaba sola con un hueco al lado. */}}
+  {{if not .Resumen.RutasMasPedidas}}<p class="nota">Ninguna ruta rechazada con estos filtros.</p>{{end}}
+  <div class="mts">
+    {{range .Resumen.RutasMasPedidas}}
+    <div class="mt">
+      <div class="mn">{{.Valor}}<i>{{.Veces}}</i></div>
+      <svg class="mb" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+        <rect class="v" x="0" y="0" width="{{porcentaje .Veces $.Resumen.Eventos}}" height="6"></rect>
+      </svg>
+      <div class="mv">{{.Veces}}</div>
+    </div>
+    {{end}}
+  </div>
+  </div>
+</section>
+
 <!-- LA TABLA DE LA PÁGINA: una fila por dirección con las TRES CAPAS en la
      misma celda (ADR-0066). Con tres tablas había que cruzar tres filas a ojo
      para reconstruir una sola historia. Las cifras NO se mezclan: van
@@ -492,14 +483,15 @@
      SUBE POR DELANTE DE «RUTAS» Y DE LA CRONOLOGÍA el 2026-09-10: es la tabla
      a la que lleva todo lo anterior —de una cifra de la banda o de un día de
      la gráfica se viene aquí a ver quién—, y estaba la última de todas. -->
-<section class="sc s12 desliza" tabindex="-1" id="origenes">
+<section class="sc s12" tabindex="-1" id="origenes">
   <div class="sch cabecera-busqueda">
     <h2>Orígenes</h2>
     {{template "buscador-de-seguridad" .BuscarOrigenes}}
     {{template "recuento-de-seguridad" .RecuentoOrigenes}}
   </div>
   {{if .HayGeo}}<p class="nota">Base ASN · {{fecha .FechaGeo}}</p>{{end}}
-  <div class="sc-cuerpo">
+  {{$desplaza := gt .RecuentoOrigenes.Coincidencias 3}}
+  <div class="sc-cuerpo{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de orígenes"{{end}}>
   <div class="t-seg">
     <!-- COLUMNAS CONDICIONALES, y las dos por el mismo motivo: una columna
          que dice lo mismo en todas las filas no informa de nada y encima se
@@ -516,7 +508,7 @@
     <div class="fls">
       {{range .Origenes}}
       <div class="fl{{if .Seleccionada}} sel{{end}}">
-        <div class="cl"><span class="et">Dirección</span>{{if .IP.IsValid}}<a class="ip" href="{{.Enlace}}">{{.IP}}</a>{{else}}<span class="ip">sin dirección</span>{{end}}</div>
+        <div class="cl"><span class="et">Dirección</span>{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{.Enlace}}">{{.IP}}</a>{{else}}<span class="ip">sin dirección</span>{{end}}</div>
 
         <div class="cl"><span class="et">Operador</span><span class="op">
           {{- if $.SinFiltroDeRed}}{{.Red.Etiqueta}}{{if .TieneGeo}} · {{.Geo.Pais}} AS{{.Geo.ASN}} {{.Geo.Nombre}}{{end}}
@@ -566,7 +558,7 @@
           <details class="menu menu-fila">
             <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.IP}}">⋯</summary>
             <div class="menu-panel">
-              <a class="bt" href="{{.Enlace}}">Ver detalle</a>
+              <a class="bt" data-abrir-ficha href="{{.Enlace}}">Ver detalle</a>
               {{if .Bloqueo}}
               <form method="post" action="/seguridad/retirar">
                 <input type="hidden" name="csrf" value="{{$.Csrf}}">
@@ -617,19 +609,19 @@
   </div>
 </section>
 
-<!-- LA CRONOLOGÍA VA PLEGADA Y AL FINAL. Es el bloque más largo y el que menos
-     se mira: la tabla de orígenes ya dice agregado lo que esta dice suelto, y
+<!-- LA CRONOLOGÍA VA AL FINAL. La tabla de orígenes agrega los eventos y
      el diario del nodo (ADR-0037) guarda la historia completa. Lo que solo
      está aquí es el orden exacto y la ruta de cada suceso. Estaba a mitad de
      página, partiendo la lectura en dos. -->
-<section class="sc s12 desliza" tabindex="-1" id="cronologia">
+<section class="sc s12" tabindex="-1" id="cronologia">
   <div class="sch cabecera-busqueda">
     <h2>Cronología</h2>
     {{template "buscador-de-seguridad" .BuscarCronologia}}
     {{template "recuento-de-seguridad" .RecuentoCronologia}}
   </div>
   {{if .HayMas}}<p class="nota">{{.TopeCronologico}} de {{.RecuentoCronologia.Coincidencias}} registros visibles. Acote el intervalo para consultar el resto.</p>{{end}}
-  <div class="sc-cuerpo">
+  {{$desplaza := gt (len .Eventos) 3}}
+  <div class="sc-cuerpo{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de cronología"{{end}}>
     <div class="t-cro">
       <div class="th"><span>Momento</span><span>Dirección</span><span>Ruta</span><span>Motivo</span><span>Cliente</span></div>
       <div class="fls">
@@ -661,12 +653,7 @@
           {{else}}
           <p class="nota">No hay ningún rechazo guardado con estos filtros, tampoco fuera de esta ventana.</p>
           {{end}}
-          {{if .UltimoFrenado.Hay}}
-          <!-- LA OTRA MITAD, Y LA QUE NO SE PODÍA VER. El aviso equivalente ya
-               existía, pero dentro del desplegable de la FILA del origen — que
-               desaparece con él. Se esfumaba justo cuando hacía falta. -->
-          <p class="nota">Y el <b>{{fecha .UltimoFrenado.Cuando}}</b> se le colgó la llamada a {{.UltimoFrenado.Que}}. <b>Mientras siga cerrado no volverá a salir en esta tabla aunque regrese</b>: se le cierra la conexión antes de que llegue a hablar HTTP.</p>
-          {{end}}
+          {{if .UltimoFrenado.Hay}}<p class="nota">Último cierre TCP · {{fecha .UltimoFrenado.Cuando}} · {{.UltimoFrenado.Que}}</p>{{end}}
         </div>
         {{end}}{{end}}
       </div>
@@ -676,51 +663,91 @@
 
 </div>
 
-<div class="notas">
-  <span class="rt">Notas</span>
-  {{/* DOS CARRILES DESDE ADR-0100: una ráfaga de casa ya no borra lo de fuera,
-       y la nota dice cuánto guarda cada uno. */}}
-  <span class="nt">Historial: <b>{{.GuardadosInternet}}</b> rechazos de Internet y <b>{{.GuardadosCasa}}</b> de casa conservados, hasta {{.Capacidad}} de cada{{if .Resumen.Truncado}}, de <b>{{.Resumen.TotalHistorico}}</b> vistos{{end}}.</span>
-  {{/* AQUÍ, Y NO EN LA BANDA. Es un total desde que existe el registro, y
-       arriba quedaba dentro de una fila que habla de la ventana filtrada. */}}
-  {{if .HayMasConexiones}}<span class="nt">Conexiones aceptadas desde siempre: <b>{{.TotalConexiones}}</b>.</span>{{end}}
-  <span class="nt">Las señales son inferencias, no veredictos: cada una lleva escrito con qué se puede confundir.</span>
-  {{/* EL ÚNICO DATO DE LA CINTA QUE NO ESTABA ESCRITO EN NINGUNA OTRA PARTE,
-       y por eso baja aquí: ninguna información puede vivir SOLO en una
-       marquesina. Los otros dos segmentos ya tenían sitio —la contención son
-       las tablas de arriba, y el último rechazo es la primera fila de la
-       cronología o, si sale vacía, su propio párrafo—. Este no: el aviso
-       equivalente solo se pinta DENTRO del vacío de la cronología, así que con
-       una sola fila en esa tabla el dato desaparecía de la página entera. */}}
-  {{if .UltimoFrenado.Hay}}<span class="nt">Última puerta cerrada: <b>{{fecha .UltimoFrenado.Cuando}}</b>, a {{.UltimoFrenado.Que}}. Mientras siga cerrada no volverá a salir en la cronología aunque regrese.</span>{{end}}
-</div>
-
 {{template "marco-fin" .}}
 
-{{if .Detalle}}
-<a class="velo" href="{{.EnlaceCerrar}}" aria-label="Cerrar"></a>
-<aside class="detalle">
+<dialog class="detalle" id="ficha-seguridad" aria-labelledby="titulo-ficha"{{if .TituloFicha}} open{{end}}>
+  {{if .TituloFicha}}{{template "ficha-seguridad" .}}{{end}}
+</dialog>
+{{if .TituloFicha}}<a class="velo ficha-velo" href="{{.EnlaceCerrar}}" aria-label="Cerrar"></a>{{end}}
+
+{{template "marco-cierra" .}}
+<script src="/estatico/seguridad.js"></script>
+</body>
+</html>
+{{end}}
+
+{{define "ficha-seguridad"}}
   <div class="dvw">
-    {{with .Detalle}}
     <div class="dc">
       <div>
-        <h3>{{if .TieneGeo}}{{.Geo.Nombre}}{{else}}Origen{{end}}</h3>
-        <div class="dip">{{.IP}}</div>
+        <h3 id="titulo-ficha">{{.TituloFicha}}</h3>
+        <div class="dip">{{.SubtituloFicha}}</div>
       </div>
-      <a class="x" href="{{$.EnlaceCerrar}}" aria-label="Cerrar">✕</a>
+      <a class="x" data-cerrar-ficha href="{{.EnlaceCerrar}}" aria-label="Cerrar ficha" autofocus>✕</a>
     </div>
 
-    {{if .TieneGeo}}
+    {{if or .GeoFicha.ASN .GeoFicha.Pais .GeoFicha.Nombre}}
     <div class="db">
       <div class="h">Atribución</div>
-      {{if .Geo.Pais}}<div class="dp"><span>País</span><b>{{.Geo.Pais}}</b></div>{{end}}
-      <div class="dp"><span>Operador</span><b>AS{{.Geo.ASN}}</b></div>
-      <div class="dp"><span>Base</span><b>{{fecha $.FechaGeo}}</b></div>
+      {{if .GeoFicha.ASN}}<div class="dp"><span>ASN</span><b>AS{{.GeoFicha.ASN}}</b></div>{{end}}
+      {{if .GeoFicha.Nombre}}<div class="dp"><span>Operador</span><b>{{.GeoFicha.Nombre}}</b></div>{{end}}
+      {{if .GeoFicha.Pais}}<div class="dp"><span>País</span><b>{{.GeoFicha.Pais}}</b></div>{{end}}
+      {{if not .BaseFicha.IsZero}}<div class="dp"><span>Base ASN</span><b>{{fecha .BaseFicha}}</b></div>{{end}}
     </div>
     {{end}}
 
+    {{with .DetalleApartado}}
     <div class="db">
-      <div class="h">Conducta</div>
+      <div class="h">Contención</div>
+      <div class="dp"><span>Alcance</span><b>{{if .ASN}}Operador{{else}}Dirección IP{{end}}</b></div>
+      <div class="dp"><span>Señal</span><b>{{.Senal.Etiqueta}}</b></div>
+      {{if not .Desde.IsZero}}<div class="dp"><span>Alta</span><b>{{fecha .Desde}}</b></div>{{end}}
+      <div class="dp"><span>Vigencia</span><b>{{if .Hasta.IsZero}}Sin caducidad{{else}}{{fecha .Hasta}}{{end}}</b></div>
+      <div class="dp"><span>Conexiones cerradas</span><b>{{.Frenados}}</b></div>
+      {{if not .UltimoFrenado.IsZero}}<div class="dp"><span>Último cierre</span><b>{{fecha .UltimoFrenado}}</b></div>{{end}}
+    </div>
+    <div class="dac">
+      <form method="post" action="/seguridad/soltar">
+        <input type="hidden" name="csrf" value="{{$.Csrf}}">
+        <input type="hidden" name="volver" value="{{$.Volver}}">
+        <input type="hidden" name="ip" value="{{.IP}}">
+        <button type="submit" class="bt">Soltar</button>
+      </form>
+    </div>
+    {{end}}
+
+    {{with .DetalleBloqueo}}
+    <div class="db">
+      <div class="h">Bloqueo</div>
+      <div class="dp"><span>Alcance</span><b>{{.Alcance.Etiqueta}}</b></div>
+      <div class="dp"><span>Motivo</span><b>{{.Motivo}}</b></div>
+      {{if .Autor}}<div class="dp"><span>Registrado por</span><b>{{.Autor}}</b></div>{{end}}
+      {{if not .Alta.IsZero}}<div class="dp"><span>Alta</span><b>{{fecha .Alta}}</b></div>{{end}}
+      <div class="dp"><span>Vigencia</span><b>{{if .Caduca.IsZero}}Sin caducidad{{else}}{{fecha .Caduca}}{{end}}</b></div>
+      <div class="dp"><span>Conexiones cerradas</span><b>{{.Frenados}}</b></div>
+      {{if not .UltimoFrenado.IsZero}}<div class="dp"><span>Último cierre</span><b>{{fecha .UltimoFrenado}}</b></div>{{end}}
+      {{if .BaseMasNueva}}<p class="nota">Hay una base ASN posterior al alta.</p>{{end}}
+      {{if .Tramos}}
+      <details class="tramos-ficha">
+        <summary>Tramos cubiertos <b>{{len .Tramos}}</b></summary>
+        <ul class="mono">{{range .Tramos}}<li>{{.String}}</li>{{end}}</ul>
+      </details>
+      {{end}}
+    </div>
+    <div class="dac">
+      <form method="post" action="/seguridad/retirar">
+        <input type="hidden" name="csrf" value="{{$.Csrf}}">
+        <input type="hidden" name="volver" value="{{$.Volver}}">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <button type="submit" class="bt pel">Retirar bloqueo</button>
+      </form>
+    </div>
+    {{end}}
+
+    {{with .Detalle}}
+    <div class="db">
+      <div class="h">Actividad</div>
+      <div class="dp"><span>Red</span><b>{{.Red.Etiqueta}}</b></div>
       <div class="dp"><span>Primera</span><b>{{fecha .Primera}}</b></div>
       <div class="dp"><span>Última</span><b>{{fecha .Ultima}}</b></div>
       {{if $.HayToques}}<div class="dp"><span>Paquetes</span><b>{{.Toques}}</b></div>{{end}}
@@ -731,7 +758,7 @@
 
     {{if .Evidencia}}
     <div class="db">
-      <div class="h">En qué se basa esto · {{len .Evidencia}} de {{.SondasVistas}}</div>
+      <div class="h">Sondeos registrados · {{len .Evidencia}} de {{.SondasVistas}}</div>
       {{if .RutasInexistentes}}<p class="nota">Rutas distintas que no existen: <b>{{.RutasInexistentes}}</b>.</p>{{end}}
       <div class="dsn">{{range .Evidencia}}<code>{{.Metodo}} {{.Ruta}} <b>{{.Estado}}</b> · {{.Veces}} veces</code>{{end}}</div>
     </div>
@@ -747,18 +774,21 @@
     </div>
     {{end}}
 
-    <!-- LA ADVERTENCIA QUE HACE HONESTA LA FICHA: mientras está frenado, sus
-         rechazos dejan de crecer porque ya no hay peticiones que contar. Sin
-         decirlo, muchos frenados y pocos rechazos se leen como contradicción. -->
     {{if .Frenada}}
     <div class="db">
-      <div class="h">Se le está cerrando la puerta{{if .Frenados}} · {{.Frenados}} conexiones cerradas{{end}}</div>
-      {{with .Apartado}}<p class="nota"><b>Cuarentena por conducta</b> desde {{fecha .Desde}} y {{if .Hasta.IsZero}}<b>sin caducidad</b>{{else}}hasta {{fecha .Hasta}}{{end}}. La disparó: {{.Senal.Etiqueta}}. La puso el nodo solo.</p>{{end}}
-      {{with .Bloqueo}}<p class="nota"><b>Bloqueo puesto a mano</b> — {{.Alcance.Etiqueta}}, cubre {{.Etiqueta}} ({{len .Tramos}} tramos). Motivo: {{.Motivo}}</p>{{end}}
-      {{if and .Apartado .Bloqueo}}
-      <p class="nota">Coinciden los dos controles. <b>La conexión se cierra UNA sola vez</b> y el cierre se le atribuye al bloqueo puesto a mano, que es la decisión que firmó una persona; por eso el apartado puede enseñar cero frenados aunque la puerta esté cerrada.</p>
+      <div class="h">Contención aplicada</div>
+      <div class="dp"><span>Cierres antes de HTTP</span><b>{{.Frenados}}</b></div>
+      {{with .Apartado}}
+      <div class="dp"><span>Contención automática</span><b>{{.Senal.Etiqueta}}</b></div>
+      <div class="dp"><span>Vigencia de la contención</span><b>{{if .Hasta.IsZero}}Sin caducidad{{else}}{{fecha .Hasta}}{{end}}</b></div>
       {{end}}
-      <p class="nota">Mientras esté frenada, sus conexiones se cierran <b>antes</b> de que hablen HTTP: las columnas de rechazos y de rutas dejan de crecer porque ya no hay peticiones, no porque haya dejado de venir.</p>
+      {{with .Bloqueo}}
+      <div class="dp"><span>Bloqueo manual</span><b>{{.Etiqueta}}</b></div>
+      <div class="dp"><span>Motivo del bloqueo</span><b>{{.Motivo}}</b></div>
+      {{end}}
+      {{if and .Apartado .Bloqueo}}
+      <p class="nota">Los cierres se atribuyen al bloqueo manual.</p>
+      {{end}}
     </div>
     {{end}}
 
@@ -788,13 +818,6 @@
     </div>
     {{end}}
   </div>
-</aside>
-{{end}}
-
-{{template "marco-cierra" .}}
-<script src="/estatico/seguridad.js"></script>
-</body>
-</html>
 {{end}}
 
 {{/* LOS SEGMENTOS DE LA CINTA, escritos UNA vez y usados DOS —el original y la

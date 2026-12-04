@@ -894,7 +894,7 @@ func TestSeDeclaraDesdeCuandoAlcanzaElRegistroDePaquetes(t *testing.T) {
 	// La frase se volvió a redactar cuando el sensor aprendió a releer: ya no
 	// dice que «reinicia su historial al arrancar», porque dejó de ser verdad.
 	// Lo que se comprueba sigue siendo lo mismo, que es el HECHO y no el texto.
-	if !strings.Contains(panel, "solo alcanza desde el") {
+	if !strings.Contains(panel, `class="d">Desde `+arranque.Add(time.Minute).Local().Format("2006-01-02 15:04")) {
 		t.Fatal("el panel no dice desde cuándo alcanza la capa de paquetes: " +
 			"una fila con conexiones y cero paquetes se lee como una contradicción")
 	}
@@ -1058,7 +1058,7 @@ func TestElPanelEnsenaLaEvidenciaDeSusSenales(t *testing.T) {
 	cuerpo := panelSeguridad(t, s, "?origen=203.0.113.7")
 	for _, quiero := range []string{
 		seguridad.SenalExploracion.Etiqueta(), // la conclusión
-		"En qué se basa esto",                 // y la evidencia, a un clic
+		"Sondeos registrados",                 // y la evidencia, a un clic
 		"/inventada-0.php",                    // la ruta concreta que se pidió
 		"GET",                                 // con su método
 		"Rutas distintas que no existen",      // la entrada exacta del umbral
@@ -1182,7 +1182,7 @@ func TestElPanelDiceQueUnOrigenEstaFrenado(t *testing.T) {
 	if !strings.Contains(fila, ">Apartado<") {
 		t.Error("la fila no dice que ese origen está apartado")
 	}
-	if !strings.Contains(panelSeguridad(t, s, "?origen=203.0.113.7"), "Se le está cerrando la puerta") {
+	if !strings.Contains(panelSeguridad(t, s, "?origen=203.0.113.7"), "Contención aplicada") {
 		t.Error("el detalle no dice que a ese origen se le esté cerrando la puerta")
 	}
 }
@@ -1243,7 +1243,7 @@ func TestElVacioSinHistorialNoInventaFecha(t *testing.T) {
 // hable HTTP, así que desaparece de esta tabla aunque siga llamando — que es lo
 // que le pasó con DRIFTNET y lo que le hizo sospechar. El aviso existía, pero
 // dentro del desplegable de la FILA de ese origen, que desaparece con él.
-func TestElVacioDiceQueAUnBloqueadoSeLeCuelga(t *testing.T) {
+func TestElVacioIdentificaElUltimoCierreTCP(t *testing.T) {
 	s := servidorConAuth(t)
 	ip := "203.0.113.7"
 	viejo := time.Now().Add(-72 * time.Hour)
@@ -1258,11 +1258,9 @@ func TestElVacioDiceQueAUnBloqueadoSeLeCuelga(t *testing.T) {
 	s.cuarentena.AnotarCierre(netip.MustParseAddr(ip), time.Now().Add(-2*time.Hour))
 
 	panel := panelSeguridad(t, s, "")
-	if !strings.Contains(panel, "se le colgó la llamada a") {
-		t.Fatal("el vacío no explica que a un bloqueado se le cuelga antes de hablar HTTP")
-	}
-	if !strings.Contains(panel, "no volverá a salir en esta tabla aunque regrese") {
-		t.Error("no se advierte de que seguir sin verlo NO significa que se haya ido")
+	cronologia := seccionBuscada(t, panel, "cronologia")
+	if !strings.Contains(cronologia, "Último cierre TCP") || !strings.Contains(cronologia, ip) {
+		t.Error("la cronología vacía debe identificar el último cierre TCP")
 	}
 }
 
@@ -1477,45 +1475,17 @@ func valorDeCifra(t *testing.T, cuerpo, clave string) string {
 	return resto[:k]
 }
 
-// LA FRASE DE «CONTENCIÓN ACTIVA» NOMBRA SOLO LO QUE ESTÁ VACÍO, y esa es toda
-// su garantía: no puede afirmar de más porque no afirma nada en positivo.
-//
-// Sustituyó a una pastilla que decía «sin hallazgos» y que el responsable tumbó
-// con la pregunta que la desarma: «entonces si pongo un bloqueo a mano, ¿se
-// cambia de color?». Esta prueba existe para que la sustituta no herede el
-// defecto — el caso que la sujeta es el tercero: con apartados puestos, la
-// frase NO puede seguir diciendo que no hay apartados.
-func TestLaFraseDeContencionSoloNombraLoVacio(t *testing.T) {
-	casos := []struct {
-		nombre               string
-		apartados, hallazgos int
-		quiero               string
-	}{
-		{"ambos grupos vacíos", 0, 0, "Sin apartados por conducta y sin respuestas inesperadas del servidor."},
-		{"solo hallazgos", 0, 3, "Sin apartados por conducta."},
-		{"solo apartados", 2, 0, "Sin respuestas inesperadas del servidor."},
-		{"ambos grupos con registros", 1, 1, ""},
-	}
-	for _, c := range casos {
-		t.Run(c.nombre, func(t *testing.T) {
-			if hay := fraseDeVacios(c.apartados, c.hallazgos); hay != c.quiero {
-				t.Errorf("frase\n  quiero: %q\n  llegó:  %q", c.quiero, hay)
-			}
-		})
-	}
-}
-
-// Y la mitad que de verdad importa, contra la página entera: con apartados
-// puestos, la frase que se pinta no puede desmentir a la tabla que hay encima.
-func TestConApartadosLaFraseNoDiceQueNoHayApartados(t *testing.T) {
+func TestContencionSoloMuestraElVacioSiNoHayRegistros(t *testing.T) {
 	s := servidorConAuth(t)
-	apartar(t, s, "203.0.113.7")
-
-	cuerpo := panelSeguridad(t, s, "")
-	if strings.Contains(cuerpo, "Sin apartados por conducta") {
-		t.Error("la página enseña un apartado y a la vez dice que no hay apartados")
+	vacio := seccionBuscada(t, panelSeguridad(t, s, ""), "contencion")
+	if !strings.Contains(vacio, "Sin registros activos.") {
+		t.Fatal("falta el estado vacío de contención")
 	}
-	if !strings.Contains(cuerpo, "Sin respuestas inesperadas del servidor.") {
-		t.Error("no hay hallazgos y la página no lo dice")
+	apartar(t, s, "203.0.113.7")
+	activa := seccionBuscada(t, panelSeguridad(t, s, ""), "contencion")
+	for _, sobrante := range []string{"Sin registros activos.", "Apartados por conducta", "Sin respuestas"} {
+		if strings.Contains(activa, sobrante) {
+			t.Errorf("la lista de contención activa muestra %q", sobrante)
+		}
 	}
 }

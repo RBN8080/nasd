@@ -185,21 +185,6 @@ type vistaSeguridad struct {
 	// filas etiquetadas.
 	Conexiones int
 	Toques     int
-	// TotalConexiones son las conexiones desde que existe el registro, y se
-	// pinta SOLO cuando supera a las de la ventana —para eso está
-	// HayMasConexiones—. Ese es el caso en el que la cifra informa: dice que
-	// hay historia que esta vista no enseña. Cuando coinciden, repetir el
-	// mismo número con otra etiqueta era ruido, y es lo que había.
-	//
-	// Sobrevive a un reinicio desde el arreglo del 18/08 (totalDeCabecera).
-	// EL DE PAQUETES TAMPOCO SE PINTABA, y por un motivo que ya no se sostiene:
-	// nas-sensor no releía su archivo, así que su «desde siempre» volvía a cero
-	// en cada arranque suyo y un número falso no se enseña con una etiqueta más
-	// prudente. Desde que el sensor relee (nas-sensor/analisis.c, leer_toque y
-	// leer_total) la cifra es verdad, y se enseña en TotalToques — pero solo en
-	// el estado vacío, que es donde contesta una pregunta.
-	TotalConexiones  int64
-	HayMasConexiones bool
 	// HayToques dice si el sensor está instalado. La plantilla lo usa para NO
 	// pintar una columna de ceros, que se leería como «nadie me toca» cuando
 	// significa «no lo estoy mirando» — mismo criterio que HayGeo.
@@ -308,18 +293,6 @@ type vistaSeguridad struct {
 	// página no pueden tener distinta idea de la honestidad.
 	TopeRutas   int
 	HayMasRutas bool
-	// Capacidad es cuántos rechazos caben en CADA carril del anillo, y
-	// GuardadosInternet y GuardadosCasa cuántos guarda cada uno ahora
-	// (ADR-0100).
-	//
-	// SE PUBLICAN PORQUE LA CIFRA ANTERIOR ERA IMPRECISA: la nota decía «se
-	// conservan los {Resumen.Eventos} más recientes de N vistos», pero
-	// Resumen.Eventos es lo FILTRADO EN LA VENTANA, no lo que guarda el
-	// anillo. Con «?horas=1» llegaba a decir «se conservan los 3 más recientes
-	// de 5000», que es falso.
-	Capacidad         int
-	GuardadosInternet int
-	GuardadosCasa     int
 	// FechaGeo es cuando se preparo la base. Se publica porque se refresca
 	// una vez al mes y puede ir por detras de la realidad: una base vieja que
 	// no se anuncia es una afirmacion que dejo de ser verdad sin avisar.
@@ -355,8 +328,6 @@ type vistaSeguridad struct {
 	// Contención activa los presenta junto a los apartados, como registros
 	// que requieren revisión. La búsqueda y la fecha de alta son locales.
 	Hallazgos []seguridad.Hallazgo
-	// SinContener nombra los grupos vacíos de Contención activa.
-	SinContener string
 	// Contencion es el total vigente antes de buscar. El flujo lo compara con
 	// data-contencion para avisar cuando cambie la contención real.
 	Contencion int
@@ -419,8 +390,13 @@ type vistaSeguridad struct {
 	// Detalle es el origen seleccionado por «?origen=», o nil si no vino el
 	// parámetro o la dirección no está en Origenes. Se busca en la MISMA
 	// lista que pinta la tabla, así que las dos no pueden discrepar.
-	Detalle    *filaOrigen
-	ConDetalle bool
+	Detalle         *filaOrigen
+	DetalleApartado *seguridad.Apartado
+	DetalleBloqueo  *filaBloqueo
+	GeoFicha        geoip.Info
+	BaseFicha       time.Time
+	TituloFicha     string
+	SubtituloFicha  string
 	// EnlaceCerrar cierra el detalle CONSERVANDO el filtro. La ✕ apuntaba a
 	// «/seguridad» a secas, así que cerrar el detalle deshacía el filtro con
 	// el que se había llegado hasta él.
@@ -429,14 +405,15 @@ type vistaSeguridad struct {
 	// —soltar, bloquear, retirar— puedan devolver a la misma vista después de
 	// actuar. Viaja en un campo oculto y vuelve reconstruida, nunca repetida:
 	// ver volverA y clavesDeFiltro.
-	Volver                                             string
-	BuscarContencion, BuscarOrigenes, BuscarCronologia buscadorSeguridad
-	FechasActividad, FechasAlta                        fechasSeguridad
-	CamposFiltros                                      []campoFiltro
-	RecuentoContencion, RecuentoBloqueos               recuentoSeguridad
-	RecuentoOrigenes, RecuentoCronologia               recuentoSeguridad
-	OperadoresApartados, OperadoresBuscados            map[netip.Addr]geoip.Info
-	OperadoresBloqueos                                 map[string]geoip.Info
+	Volver                                  string
+	BuscarContencion, BuscarBloqueos        buscadorSeguridad
+	BuscarOrigenes, BuscarCronologia        buscadorSeguridad
+	FechasActividad, FechasAlta             fechasSeguridad
+	CamposFiltros                           []campoFiltro
+	RecuentoContencion, RecuentoBloqueos    recuentoSeguridad
+	RecuentoOrigenes, RecuentoCronologia    recuentoSeguridad
+	OperadoresApartados, OperadoresBuscados map[netip.Addr]geoip.Info
+	EnlacesApartados                        map[netip.Addr]string
 	// Cinta es la banda en vivo de la fila de órdenes — ver cinta_seguridad.go.
 	//
 	// LA COMPONE LA MISMA FUNCIÓN QUE ALIMENTA AL FLUJO, y esa es la pieza que
@@ -463,6 +440,8 @@ type vistaSeguridad struct {
 // justo el modo de fallo contra el que se guardaba la fecha.
 type filaBloqueo struct {
 	seguridad.Entrada
+	Geo    geoip.Info
+	Enlace string
 	// BaseMasNueva es cierto cuando hay base instalada y su fecha es posterior
 	// a la de la foto. No dice que la entrada esté mal —puede seguir siendo
 	// exacta—: dice que se puede volver a mirar.
@@ -532,20 +511,6 @@ func (s *Servidor) soltarApartado(w http.ResponseWriter, r *http.Request) {
 	// pagina puso su consulta en el campo «volver», y volverA la reconstruye
 	// por lista blanca en vez de repetirla.
 	http.Redirect(w, r, volverA(r.PostForm.Get("volver")), http.StatusSeeOther)
-}
-
-// Los bloqueos tienen su propio estado vacío en el cuadro de bloqueos manuales.
-func fraseDeVacios(apartados, hallazgos int) string {
-	switch {
-	case apartados == 0 && hallazgos == 0:
-		return "Sin apartados por conducta y sin respuestas inesperadas del servidor."
-	case apartados == 0:
-		return "Sin apartados por conducta."
-	case hallazgos == 0:
-		return "Sin respuestas inesperadas del servidor."
-	default:
-		return ""
-	}
 }
 
 // filtroDeSeguridad interpreta los parámetros de la URL del panel: la ventana,
@@ -627,7 +592,7 @@ func filtroDeSeguridad(q url.Values) (f seguridad.Filtro, horas time.Duration, r
 // REPITE nunca, se RECONSTRUYE como «/seguridad» con campos conocidos.
 var clavesDeFiltro = []string{
 	"red", "horas", "motivo", "abierto", "capa", "origen",
-	"desde", "hasta", "alta_desde", "alta_hasta", "buscar_contencion", "buscar_origenes", "buscar_cronologia",
+	"desde", "hasta", "alta_desde", "alta_hasta", "buscar_contencion", "buscar_bloqueos", "buscar_origenes", "buscar_cronologia",
 }
 
 // enlaceDeSeguridad compone una URL de /seguridad conservando el filtro que
@@ -691,10 +656,6 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	eventos := s.seguridad.Filtrados(f)
 	origenes := seguridad.PorOrigen(eventos)
 	resumen := seguridad.Resumir(eventos, origenes, s.seguridad.Total())
-	// El resumen sabe si el anillo ya olvidó algo; la página lo dice para que
-	// un anillo saturado no se lea como «esto es todo lo que ha pasado».
-	conservInternet, conservCasa := s.seguridad.Conservados()
-	resumen.Truncado = resumen.TotalHistorico > int64(conservInternet+conservCasa)
 
 	// Las conexiones NO pasan por el Filtro: no tienen motivo, ni gravedad, ni
 	// ruta que filtrar, y son de Internet por construcción. Lo único que
@@ -750,13 +711,13 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	bloqueos := s.lista.Vigentes(ahora)
 
 	hallazgos := s.hallazgos.Todos()
+	enlaceCerrar := enlaceDeSeguridad(q, map[string]string{"origen": ""})
 
 	v := vistaSeguridad{
 		PuedeAdministrar: !acotadoPorRed(r),
 		Apartados:        apartados,
 		Bloqueos:         s.filasDeBloqueo(bloqueos),
 		Hallazgos:        hallazgos,
-		SinContener:      fraseDeVacios(len(apartados), len(hallazgos)),
 		Contencion:       len(apartados) + len(bloqueos) + len(hallazgos),
 		TotalHallazgos:   s.hallazgos.Total(),
 		CierresFallidos:  s.cierresFallidos.Load(),
@@ -766,39 +727,48 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 		Origenes: s.unirOrigenes(
 			tocados, seguridad.PorOrigenConectado(conexiones), origenes,
 			apartados, bloqueos, f.Motivo != nil),
-		Conexiones:        len(conexiones),
-		TotalConexiones:   s.conexiones.Total(),
-		HayMasConexiones:  s.conexiones.Total() > int64(len(conexiones)),
-		Toques:            len(enVentana),
-		HayToques:         hist.Hay,
-		TotalToques:       hist.Total,
-		PaquetesDesde:     hist.Desde,
-		HuecoDePaquetes:   hist.Hay && !hist.Desde.IsZero() && hist.Desde.After(f.Desde),
-		UltimoRechazo:     ultimoRechazoDe(s.seguridad, f.Red),
-		UltimoFrenado:     ultimoFrenadoDe(bloqueos, apartados),
-		HayGeo:            s.geo != nil,
-		FechaGeo:          s.geo.Fecha(),
-		Paises:            s.paisesDistintos(origenes),
-		Eventos:           eventos,
-		FiltroActivo:      rotuloDeFiltro(redes, ventanas, motivos, fechas.Etiqueta()),
-		SinFiltroDeRed:    f.Red == nil,
-		SoloInternet:      f.Red != nil && *f.Red == seguridad.RedInternet,
-		Ventanas:          ventanas,
-		Motivos:           motivos,
-		Redes:             redes,
-		TopeCronologico:   topeCronologico,
-		TopeRutas:         seguridad.TopeRutas,
-		HayMasRutas:       resumen.RutasVistas > seguridad.TopeRutas,
-		Capacidad:         seguridad.Capacidad,
-		GuardadosInternet: conservInternet,
-		GuardadosCasa:     conservCasa,
-		Marco:             s.construirMarco(r, "seguridad", "Seguridad", ""),
+		Conexiones:      len(conexiones),
+		Toques:          len(enVentana),
+		HayToques:       hist.Hay,
+		TotalToques:     hist.Total,
+		PaquetesDesde:   hist.Desde,
+		HuecoDePaquetes: hist.Hay && !hist.Desde.IsZero() && hist.Desde.After(f.Desde),
+		UltimoRechazo:   ultimoRechazoDe(s.seguridad, f.Red),
+		UltimoFrenado:   ultimoFrenadoDe(bloqueos, apartados),
+		HayGeo:          s.geo != nil,
+		FechaGeo:        s.geo.Fecha(),
+		Paises:          s.paisesDistintos(origenes),
+		Eventos:         eventos,
+		FiltroActivo:    rotuloDeFiltro(redes, ventanas, motivos, fechas.Etiqueta()),
+		SinFiltroDeRed:  f.Red == nil,
+		SoloInternet:    f.Red != nil && *f.Red == seguridad.RedInternet,
+		Ventanas:        ventanas,
+		Motivos:         motivos,
+		Redes:           redes,
+		TopeCronologico: topeCronologico,
+		TopeRutas:       seguridad.TopeRutas,
+		HayMasRutas:     resumen.RutasVistas > seguridad.TopeRutas,
+		Marco:           s.construirMarco(r, "seguridad", "Seguridad", ""),
 		// Cerrar el detalle vuelve a ESTA vista sin el detalle, no al panel
 		// limpio: el filtro con el que se llegó hasta aquí se conserva.
-		EnlaceCerrar:    enlaceDeSeguridad(q, map[string]string{"origen": ""}),
-		Volver:          r.URL.RawQuery,
+		EnlaceCerrar:    enlaceCerrar,
+		Volver:          strings.TrimPrefix(strings.TrimPrefix(enlaceCerrar, "/seguridad"), "?"),
 		FechasActividad: fechas,
 		CamposFiltros:   camposDeSeguridad(q, "red", "horas", "motivo", "abierto"),
+	}
+
+	s.prepararDetalleSeguridad(q, &v)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Header.Get("X-NAS-Ficha") == "1" {
+		if v.Detalle == nil && v.DetalleApartado == nil && v.DetalleBloqueo == nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if err := s.plantillas.ExecuteTemplate(w, "ficha-seguridad", v); err != nil {
+			s.reg.Error("render de la ficha de seguridad", "error", err)
+		}
+		return
 	}
 
 	// LA CINTA SE COMPONE CON LO QUE YA ESTÁ EN LA MANO, sin releer nada: los
@@ -825,6 +795,13 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 			"origen": v.Origenes[i].IP.String(),
 		})
 	}
+	v.EnlacesApartados = make(map[netip.Addr]string, len(apartados))
+	for _, a := range apartados {
+		v.EnlacesApartados[a.IP] = enlaceDeSeguridad(q, map[string]string{"origen": "", "apartado": a.IP.String()})
+	}
+	for i := range v.Bloqueos {
+		v.Bloqueos[i].Enlace = enlaceDeSeguridad(q, map[string]string{"origen": "", "bloqueo": v.Bloqueos[i].ID})
+	}
 
 	// LA SERIE NO PASA POR EL FILTRO DE VENTANA, y ese era el defecto: con
 	// «24 horas» —que es como abre el panel— once de las doce columnas salían
@@ -849,16 +826,6 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 
 	v.FiltroAbierto = q.Get("abierto") != ""
 
-	if ip, err := netip.ParseAddr(q.Get("origen")); err == nil {
-		for i := range v.Origenes {
-			if v.Origenes[i].IP == ip {
-				v.Origenes[i].Seleccionada = true
-				v.Detalle = &v.Origenes[i]
-				v.ConDetalle = true
-				break
-			}
-		}
-	}
 	s.aplicarBusquedas(q, &v)
 
 	// LA VISITA SE SELLA AL PINTAR, y con eso la marca de la barra se apaga.
@@ -866,10 +833,49 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	// visto», y la barra se pinta en páginas donde no se ha visto nada.
 	s.novedades.Visto(time.Now())
 
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.plantillas.ExecuteTemplate(w, "seguridad.html", v); err != nil {
 		s.reg.Error("render del panel de seguridad", "error", err)
+	}
+}
+
+func (s *Servidor) prepararDetalleSeguridad(q url.Values, v *vistaSeguridad) {
+	if id := q.Get("bloqueo"); id != "" {
+		for _, b := range v.Bloqueos {
+			if b.ID == id {
+				v.DetalleBloqueo = &b
+				v.TituloFicha, v.SubtituloFicha = "Bloqueo manual", b.Etiqueta
+				v.GeoFicha, v.BaseFicha = b.Geo, v.FechaGeo
+				if b.Alcance == seguridad.AlcanceOperador {
+					v.BaseFicha = b.BaseGeo
+				}
+				return
+			}
+		}
+	}
+	if ip, err := netip.ParseAddr(q.Get("apartado")); err == nil {
+		for _, a := range v.Apartados {
+			if a.IP == ip.Unmap() {
+				v.DetalleApartado = &a
+				v.TituloFicha, v.SubtituloFicha = "Contención activa", a.IP.String()
+				info, _ := s.geo.Buscar(a.IP)
+				v.GeoFicha = atribucionApartado(a, info)
+				if info.ASN == v.GeoFicha.ASN {
+					v.BaseFicha = v.FechaGeo
+				}
+				return
+			}
+		}
+	}
+	if ip, err := netip.ParseAddr(q.Get("origen")); err == nil {
+		for i := range v.Origenes {
+			if v.Origenes[i].IP == ip.Unmap() {
+				v.Origenes[i].Seleccionada = true
+				v.Detalle = &v.Origenes[i]
+				v.TituloFicha, v.SubtituloFicha = "Origen", v.Detalle.IP.String()
+				v.GeoFicha, v.BaseFicha = v.Detalle.Geo, v.FechaGeo
+				return
+			}
+		}
 	}
 }
 
@@ -1033,6 +1039,7 @@ func (s *Servidor) filasDeBloqueo(entradas []seguridad.Entrada) []filaBloqueo {
 	for _, e := range entradas {
 		out = append(out, filaBloqueo{
 			Entrada: e,
+			Geo:     s.atribucionBloqueo(e),
 			// Solo para el alcance «operador»: es el único cuya foto puede
 			// quedarse corta al anunciarse un tramo nuevo. Una dirección suelta
 			// y un rango escrito a mano no dependen de la base para seguir

@@ -1,22 +1,118 @@
-// La lista conserva las filas en el DOM. El alto sigue la quinta fila al
-// cambiar el ancho o la tipografía, incluso cuando el texto ocupa más líneas.
+// El alto sigue la última fila visible, incluso cuando cambia la tipografía.
 (() => {
   'use strict';
 
+  const movil = window.matchMedia('(max-width: 879px)');
   for (const lista of document.querySelectorAll('[data-limite-lista]')) {
     const contenido = lista.firstElementChild;
-    const filas = Array.from(contenido.querySelectorAll('.it')).slice(0, Number(lista.dataset.limiteLista));
-    const ultima = filas[filas.length - 1];
+    const maximo = Number(lista.dataset.limiteLista);
+    const filas = Array.from(contenido.querySelectorAll('.it, .fl')).slice(0, maximo + 1);
     const ajustar = () => {
-      const alto = ultima.getBoundingClientRect().bottom - contenido.getBoundingClientRect().top;
+      const limite = movil.matches ? 3 : maximo;
+      lista.tabIndex = filas.length > limite ? 0 : -1;
+      if (filas.length <= limite) {
+        lista.style.setProperty('--alto-lista', 'none');
+        return;
+      }
+      const alto = filas[limite - 1].getBoundingClientRect().bottom - contenido.getBoundingClientRect().top;
       lista.style.setProperty('--alto-lista', `${alto}px`);
     };
     ajustar();
+    movil.addEventListener('change', ajustar);
     if (typeof ResizeObserver !== 'function') continue;
     const cambios = new ResizeObserver(ajustar);
     cambios.observe(contenido);
     for (const fila of filas) cambios.observe(fila);
   }
+})();
+
+(() => {
+  'use strict';
+
+  const ficha = document.getElementById('ficha-seguridad');
+  if (!ficha || typeof ficha.showModal !== 'function') return;
+
+  let solicitud;
+  let retorno;
+
+  function cerrar() {
+    const enlace = ficha.querySelector('[data-cerrar-ficha]');
+    if (!enlace) return;
+    if (history.state?.fichaSeguridad) {
+      history.back();
+    } else {
+      history.replaceState(history.state, '', enlace.href);
+      ocultar();
+    }
+  }
+
+  function ocultar() {
+    solicitud?.abort();
+    if (!ficha.open) return;
+    ficha.close();
+    retorno?.focus({ preventScroll: true });
+  }
+
+  async function abrir(destino, activador) {
+    solicitud?.abort();
+    const actual = new AbortController();
+    solicitud = actual;
+    try {
+      const respuesta = await fetch(destino, { signal: actual.signal, headers: { 'X-NAS-Ficha': '1' } });
+      if (!respuesta.ok || respuesta.redirected) throw new Error('Ficha no disponible');
+      const contenido = document.createElement('template');
+      contenido.innerHTML = await respuesta.text();
+      if (actual.signal.aborted) return;
+      if (!contenido.content.querySelector('[data-cerrar-ficha]')) {
+        if (activador) location.assign(destino);
+        return;
+      }
+      if (activador) {
+        const menu = activador.closest('.menu-fila');
+        retorno = menu?.querySelector('summary') || activador;
+        if (menu) menu.open = false;
+        // La lista sigue montada. Atrás debe conservar sus barras actuales.
+        history.scrollRestoration = 'manual';
+        history.pushState({ fichaSeguridad: true }, '', destino);
+      }
+      ficha.replaceChildren(contenido.content);
+      ficha.showModal();
+      ficha.scrollTop = 0;
+    } catch (error) {
+      if (error.name !== 'AbortError') location.assign(destino);
+    }
+  }
+
+  if (ficha.open) {
+    ficha.removeAttribute('open');
+    ficha.showModal();
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const enlace = e.target.closest('a');
+    if (enlace?.hasAttribute('data-abrir-ficha')) {
+      e.preventDefault();
+      abrir(enlace.href, enlace);
+    } else if (enlace?.hasAttribute('data-cerrar-ficha')) {
+      e.preventDefault();
+      cerrar();
+    }
+  }, true);
+  ficha.addEventListener('click', (e) => {
+    if (e.target === ficha) {
+      const caja = ficha.getBoundingClientRect();
+      if (e.clientX < caja.left || e.clientX > caja.right || e.clientY < caja.top || e.clientY > caja.bottom) cerrar();
+    }
+  });
+  ficha.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    cerrar();
+  });
+  window.addEventListener('popstate', (e) => {
+    if (e.state?.fichaSeguridad) abrir(location.href);
+    else ocultar();
+  });
 })();
 
 (() => {

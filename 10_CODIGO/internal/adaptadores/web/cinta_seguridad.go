@@ -183,7 +183,7 @@ func componerCinta(h hechosDeCinta) cintaSeguridad {
 		},
 		{
 			Clave:    cintaFrenado,
-			Etiqueta: "Última puerta cerrada",
+			Etiqueta: "Último cierre TCP",
 			Valor:    fechaYQue(h.Frenado),
 		},
 	}

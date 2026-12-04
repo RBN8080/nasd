@@ -152,7 +152,7 @@ func (o operadoresDeBusqueda) coincide(terminos []terminoSeguridad, d datosBusqu
 	var texto string
 	var textoPreparado bool
 	for _, t := range terminos {
-		if t.texto != "" && !textoPreparado {
+		if (t.texto != "" || t.numero != "") && !textoPreparado {
 			campos := []string{d.geo.Nombre, d.geo.Pais, geoip.NombreDePais(d.geo.Pais)}
 			if d.ip.IsValid() {
 				campos = append(campos, d.ip.String())
@@ -179,9 +179,13 @@ func (o operadoresDeBusqueda) coincideTermino(t terminoSeguridad, d datosBusqued
 		return t.asn == d.geo.ASN
 	case t.numero != "":
 		return d.geo.ASN != 0 && t.numero == strconv.FormatUint(uint64(d.geo.ASN), 10) ||
-			slices.ContainsFunc(d.numeros, func(n int64) bool { return t.numero == strconv.FormatInt(n, 10) })
+			slices.ContainsFunc(d.numeros, func(n int64) bool { return t.numero == strconv.FormatInt(n, 10) }) ||
+			slices.Contains(strings.FieldsFunc(texto, func(r rune) bool { return r < '0' || r > '9' }), t.numero)
 	default:
-		return strings.Contains(texto, t.texto)
+		return strings.Contains(texto, t.texto) ||
+			strings.ContainsAny(t.texto, ".:") && slices.ContainsFunc(d.tramos, func(r seguridad.Tramo) bool {
+				return strings.Contains(r.String(), t.texto)
+			})
 	}
 }
 
@@ -222,7 +226,8 @@ func datosDeOrigen(f filaOrigen) datosBusqueda {
 }
 
 func (s *Servidor) aplicarBusquedas(q url.Values, v *vistaSeguridad) {
-	v.BuscarContencion = buscadorDe(q, "contencion", "Contención activa y bloqueos manuales", "IP, ASN, operador o motivo")
+	v.BuscarContencion = buscadorDe(q, "contencion", "Contención activa", "IP, ASN, operador o motivo")
+	v.BuscarBloqueos = buscadorDe(q, "bloqueos", "Bloqueos manuales", "IP, ASN, operador o motivo")
 	v.BuscarOrigenes = buscadorDe(q, "origenes", "Orígenes", "IP, ASN, operador o señal")
 	v.BuscarCronologia = buscadorDe(q, "cronologia", "Cronología", "IP, ASN, operador, ruta o motivo")
 	v.FechasAlta = fechasDe(q, "alta_desde", "alta_hasta", "#contencion")
@@ -270,16 +275,18 @@ func (s *Servidor) aplicarBusquedas(q url.Values, v *vistaSeguridad) {
 	if contencionFiltrada {
 		operadores.buscarContencion(v)
 	}
+	bloqueosFiltrados := v.BuscarBloqueos.Texto != "" || v.FechasAlta.Activa()
+	if bloqueosFiltrados {
+		operadores.buscarBloqueos(v)
+	}
 	v.RecuentoContencion = recuentoSeguridad{totalContencion, len(v.Apartados) + len(v.Hallazgos), contencionFiltrada}
-	v.RecuentoBloqueos = recuentoSeguridad{totalBloqueos, len(v.Bloqueos), contencionFiltrada}
+	v.RecuentoBloqueos = recuentoSeguridad{totalBloqueos, len(v.Bloqueos), bloqueosFiltrados}
 	v.RecuentoOrigenes = recuentoSeguridad{totalOrigenes, len(v.Origenes), v.BuscarOrigenes.Texto != ""}
 }
 
 func (o operadoresDeBusqueda) buscarContencion(v *vistaSeguridad) {
 	terminos := terminosDeSeguridad(v.BuscarContencion.Texto)
-	v.SinContener = ""
 	v.OperadoresApartados = make(map[netip.Addr]geoip.Info)
-	v.OperadoresBloqueos = make(map[string]geoip.Info)
 	// Orígenes conserva punteros a la misma foto de apartados.
 	v.Apartados = slices.DeleteFunc(slices.Clone(v.Apartados), func(a seguridad.Apartado) bool {
 		if !v.FechasAlta.contiene(a.Desde) {
@@ -288,36 +295,15 @@ func (o operadoresDeBusqueda) buscarContencion(v *vistaSeguridad) {
 		if len(terminos) == 0 {
 			return false
 		}
-		info := o.buscar(a.IP)
-		if a.ASN != 0 && a.ASN != info.ASN {
-			info = geoip.Info{ASN: a.ASN}
-		}
+		info := atribucionApartado(a, o.buscar(a.IP))
 		if !o.coincide(terminos, datosBusqueda{ip: a.IP, geo: info, cubreASN: a.ASN,
-			campos:  []string{"Apartado", "Apartados por conducta", a.Senal.Etiqueta(), fechaDeBusqueda(a.Desde, ""), fechaDeBusqueda(a.Hasta, "sin caducidad")},
+			campos: []string{"Apartado", a.Senal.Etiqueta(), fechaDeBusqueda(a.Desde, ""),
+				fechaDeBusqueda(a.Hasta, "sin caducidad"), fechaDeBusqueda(a.UltimoFrenado, "")},
 			numeros: []int64{a.Frenados}}) {
 			return true
 		}
 		v.OperadoresApartados[a.IP] = info
 		return false
-	})
-	v.Bloqueos = slices.DeleteFunc(v.Bloqueos, func(b filaBloqueo) bool {
-		if !v.FechasAlta.contiene(b.Alta) {
-			return true
-		}
-		if len(terminos) == 0 {
-			return false
-		}
-		var info geoip.Info
-		if b.Alcance == seguridad.AlcanceOperador {
-			cabeza, _, _ := strings.Cut(b.Etiqueta, " ")
-			info.ASN = asnDe(cabeza)
-		} else if len(b.Tramos) > 0 {
-			info = o.buscar(b.Tramos[0].Desde)
-			v.OperadoresBloqueos[b.ID] = info
-		}
-		return !o.coincide(terminos, datosBusqueda{geo: info, tramos: b.Tramos,
-			campos:  []string{"Bloqueado", "Bloqueos puestos", "Bloqueos manuales", b.Etiqueta, b.Alcance.Etiqueta(), b.Motivo, fechaDeBusqueda(b.Alta, ""), fechaDeBusqueda(b.Caduca, "sin caducidad")},
-			numeros: []int64{b.Frenados, int64(len(b.Tramos))}})
 	})
 	v.Hallazgos = slices.DeleteFunc(v.Hallazgos, func(h seguridad.Hallazgo) bool {
 		return !v.FechasAlta.contiene(h.Primera) || len(terminos) != 0 && !o.coincide(terminos,
@@ -325,4 +311,57 @@ func (o operadoresDeBusqueda) buscarContencion(v *vistaSeguridad) {
 				campos:  []string{"Respuestas inesperadas", h.Metodo, h.Ruta, fechaDeBusqueda(h.Primera, ""), fechaDeBusqueda(h.Ultima, "")},
 				numeros: []int64{int64(h.Estado), h.Veces}})
 	})
+}
+
+func (o operadoresDeBusqueda) buscarBloqueos(v *vistaSeguridad) {
+	terminos := terminosDeSeguridad(v.BuscarBloqueos.Texto)
+	v.Bloqueos = slices.DeleteFunc(v.Bloqueos, func(b filaBloqueo) bool {
+		if !v.FechasAlta.contiene(b.Alta) {
+			return true
+		}
+		if len(terminos) == 0 {
+			return false
+		}
+		campos := []string{"Bloqueado", b.Etiqueta, b.Alcance.Etiqueta(), b.Motivo, b.Autor,
+			fechaDeBusqueda(b.Alta, ""), fechaDeBusqueda(b.Caduca, "sin caducidad"),
+			fechaDeBusqueda(b.BaseGeo, ""), fechaDeBusqueda(b.UltimoFrenado, "")}
+		if b.BaseMasNueva {
+			campos = append(campos, "Base ASN actualizada")
+		}
+		autor, _ := netip.ParseAddr(b.Autor)
+		return !o.coincide(terminos, datosBusqueda{ip: autor, geo: b.Geo, tramos: b.Tramos,
+			campos: campos, numeros: []int64{b.Frenados, int64(len(b.Tramos))}})
+	})
+}
+
+func atribucionApartado(a seguridad.Apartado, info geoip.Info) geoip.Info {
+	if a.ASN != 0 && a.ASN != info.ASN {
+		return geoip.Info{ASN: a.ASN}
+	}
+	return info
+}
+
+func (s *Servidor) atribucionBloqueo(b seguridad.Entrada) geoip.Info {
+	if b.Alcance == seguridad.AlcanceOperador {
+		partes := strings.SplitN(b.Etiqueta, " · ", 3)
+		info := geoip.Info{ASN: asnDe(partes[0])}
+		if len(partes) > 1 {
+			info.Nombre = partes[1]
+		}
+		if len(partes) == 3 {
+			info.Pais = partes[2]
+		}
+		return info
+	}
+	if len(b.Tramos) == 1 {
+		t := b.Tramos[0]
+		if t.Desde == t.Hasta {
+			info, _ := s.geo.Buscar(t.Desde)
+			return info
+		}
+		if r, ok := s.geo.BuscarRango(t.Desde); ok && r.Desde == t.Desde && r.Hasta == t.Hasta {
+			return r.Info
+		}
+	}
+	return geoip.Info{}
 }
