@@ -521,6 +521,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .marq-nvo{flex:0 0 auto; display:inline-flex; align-items:center; padding:3px 10px; border-radius:var(--rc); font-size:var(--f1); font-weight:600;
   color:var(--av); background:var(--avT); white-space:nowrap;}
 .marq-nvo[hidden]{display:none;}
+.marq-nvo svg{display:none;}
 /* LOS BORDES DIFUMINADOS SON DOS DEGRADADOS FIJOS, NO UNA MÁSCARA (v1.138.0).
    La cinta corre siempre —así la quiere el responsable— y va pegada arriba.
    Con «mask-image», el navegador vuelve a componer la capa enmascarada en cada
@@ -529,6 +530,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
    pintan una vez. La pista se mueve solo con «transform». Lo vigila
    TestLoPegadoNoDesenfocaNiEnmascara. */
 .marq-caja{position:relative; flex:1 1 auto; min-width:0; overflow:hidden;}
+.marq-caja:focus-visible{outline-offset:-2px;}
 .marq-caja::before, .marq-caja::after{content:""; position:absolute; top:0; bottom:0; z-index:1; width:20px; pointer-events:none;}
 .marq-caja::before{left:0; background:linear-gradient(90deg, var(--s0), oklch(0.150 0.008 255 / 0));}
 .marq-caja::after{right:0; background:linear-gradient(270deg, var(--s0), oklch(0.150 0.008 255 / 0));}
@@ -684,10 +686,12 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   [data-modulo="seguridad"] .kpis > .kpi:nth-last-child(-n+2){grid-column:span 3;}
   [data-modulo="seguridad"] .kpi :is(.q,.n,.d){overflow-wrap:anywhere;}
   [data-modulo="seguridad"] .kpi .sp{height:18px; margin-top:auto;}
-  [data-modulo="seguridad"] .marq{flex-wrap:wrap; align-content:center; padding:var(--e2);}
-  [data-modulo="seguridad"] .marq-caja{flex:1 0 100%;}
-  [data-modulo="seguridad"] .pil{max-width:100%; flex-wrap:wrap;}
-  [data-modulo="seguridad"] .marq-nvo{flex:0 1 auto; min-width:0; white-space:normal;}
+  .marq-caja{flex-basis:3.5rem; min-width:3.5rem;}
+  .marq .pil{flex:0 1 auto; min-width:0;}
+  .marq .pil :is(.pil-txt,.pil-hr){min-width:0; overflow:hidden; text-overflow:ellipsis;}
+  .marq-nvo{justify-content:center; width:26px; height:26px; padding:0;}
+  .marq-nvo svg{display:block;}
+  .marq-nvo span{display:none;}
 }
 
 /* ═════ CUENTAS ═════ */
@@ -979,16 +983,22 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .vivo i, .pil-vivo i{animation:none;}
   .mcapa .pulso{animation-duration:.6s;}
   .mcapa .anillo{display:none;}
-  .marq{flex-wrap:wrap; border-radius:var(--r-pieza); padding:var(--e2);}
-  .marq-caja{flex-basis:100%; overflow:visible;}
   .marq-caja::before, .marq-caja::after{content:none;}
-  .marq-pista{animation:none; width:auto;}
+  .marq-pista{animation:none;}
   .marq-copia{display:none;}
-  .tira{flex-wrap:wrap; max-width:100%; row-gap:4px;}
-  .sg{max-width:100%; flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere;}
   .sg + .sg{box-shadow:none;}
   ::view-transition-group(*){animation-duration:0s !important;}
   ::view-transition-new(titulo){animation-name:fundido !important;}
+}
+@media (max-width:879px) and (prefers-reduced-motion:reduce){
+  .marq-caja{overflow-x:auto; overflow-anchor:none; scrollbar-width:none;}
+}
+@media (min-width:880px) and (prefers-reduced-motion:reduce){
+  .marq{flex-wrap:wrap; border-radius:var(--r-pieza); padding:var(--e2);}
+  .marq-caja{flex-basis:100%; overflow:visible;}
+  .marq-pista{width:auto;}
+  .tira{flex-wrap:wrap; max-width:100%; row-gap:4px;}
+  .sg{max-width:100%; flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere;}
 }
 /* Curva continua donde el navegador la sabe dibujar (Chrome y Edge 139+). */
 @supports (corner-shape:squircle){

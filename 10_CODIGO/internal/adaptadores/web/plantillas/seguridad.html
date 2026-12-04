@@ -133,9 +133,12 @@
          sección que dejó ocho pantallas más arriba. Anclado aquí, llega
          siempre. Lo descubre seguridad.js comparando «data-contencion» con lo
          que trae el flujo; solo aparece, nunca desaparece. */}}
-    <span class="marq-nvo" id="contencion-nueva" hidden>la contención cambió — recargue</span>
+    <a class="marq-nvo" id="contencion-nueva" href="{{.EnlaceCerrar}}" aria-label="Actualizar contención" title="La contención cambió" hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.4 8.6A7 7 0 0 1 17 7l3 5M4 12l3 5a7 7 0 0 0 11.6-1.6"/></svg>
+      <span>la contención cambió — recargue</span>
+    </a>
 
-    <div class="marq-caja">
+    <div class="marq-caja" tabindex="0">
       <div class="marq-pista {{.Cinta.Velocidad}}">
         <div class="tira">{{template "cinta-segmentos" .Cinta}}</div>
         <div class="tira marq-copia" aria-hidden="true">{{template "cinta-segmentos" .Cinta}}</div>
