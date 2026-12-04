@@ -1487,27 +1487,18 @@ func valorDeCifra(t *testing.T, cuerpo, clave string) string {
 // frase NO puede seguir diciendo que no hay apartados.
 func TestLaFraseDeContencionSoloNombraLoVacio(t *testing.T) {
 	casos := []struct {
-		nombre                         string
-		apartados, bloqueos, hallazgos int
-		quiero                         string
+		nombre               string
+		apartados, hallazgos int
+		quiero               string
 	}{
-		{"nada de nada", 0, 0, 0,
-			"Sin apartados por conducta, sin bloqueos puestos a mano y sin respuestas inesperadas del servidor."},
-		{"solo hallazgos", 0, 0, 3,
-			"Sin apartados por conducta y sin bloqueos puestos a mano."},
-		{"solo apartados", 2, 0, 0,
-			"Sin bloqueos puestos a mano y sin respuestas inesperadas del servidor."},
-		{"solo bloqueos", 0, 1, 0,
-			"Sin apartados por conducta y sin respuestas inesperadas del servidor."},
-		{"apartados y bloqueos", 2, 1, 0,
-			"Sin respuestas inesperadas del servidor."},
-		// Con los tres llenos no hay nada que decir: las tres tablas están a la
-		// vista y la frase desaparece entera.
-		{"los tres llenos", 1, 1, 1, ""},
+		{"ambos grupos vacíos", 0, 0, "Sin apartados por conducta y sin respuestas inesperadas del servidor."},
+		{"solo hallazgos", 0, 3, "Sin apartados por conducta."},
+		{"solo apartados", 2, 0, "Sin respuestas inesperadas del servidor."},
+		{"ambos grupos con registros", 1, 1, ""},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			if hay := fraseDeVacios(c.apartados, c.bloqueos, c.hallazgos); hay != c.quiero {
+			if hay := fraseDeVacios(c.apartados, c.hallazgos); hay != c.quiero {
 				t.Errorf("frase\n  quiero: %q\n  llegó:  %q", c.quiero, hay)
 			}
 		})
@@ -1524,7 +1515,7 @@ func TestConApartadosLaFraseNoDiceQueNoHayApartados(t *testing.T) {
 	if strings.Contains(cuerpo, "Sin apartados por conducta") {
 		t.Error("la página enseña un apartado y a la vez dice que no hay apartados")
 	}
-	if !strings.Contains(cuerpo, "sin respuestas inesperadas del servidor") {
+	if !strings.Contains(cuerpo, "Sin respuestas inesperadas del servidor.") {
 		t.Error("no hay hallazgos y la página no lo dice")
 	}
 }

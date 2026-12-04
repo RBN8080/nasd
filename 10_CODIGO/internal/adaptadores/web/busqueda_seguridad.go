@@ -32,6 +32,11 @@ type buscadorSeguridad struct {
 	Campos                               []campoFiltro
 }
 
+type recuentoSeguridad struct {
+	Total, Coincidencias int
+	Filtrado             bool
+}
+
 func buscadorDe(q url.Values, panel, nombre, pista string) buscadorSeguridad {
 	clave := "buscar_" + panel
 	omitir := []string{clave}
@@ -217,11 +222,14 @@ func datosDeOrigen(f filaOrigen) datosBusqueda {
 }
 
 func (s *Servidor) aplicarBusquedas(q url.Values, v *vistaSeguridad) {
-	v.BuscarContencion = buscadorDe(q, "contencion", "Contención activa", "IP, ASN, operador o motivo")
+	v.BuscarContencion = buscadorDe(q, "contencion", "Contención activa y bloqueos manuales", "IP, ASN, operador o motivo")
 	v.BuscarOrigenes = buscadorDe(q, "origenes", "Orígenes", "IP, ASN, operador o señal")
 	v.BuscarCronologia = buscadorDe(q, "cronologia", "Cronología", "IP, ASN, operador, ruta o motivo")
 	v.FechasAlta = fechasDe(q, "alta_desde", "alta_hasta", "#contencion")
-	v.TotalOrigenes = len(v.Origenes)
+	totalContencion := len(v.Apartados) + len(v.Hallazgos)
+	totalBloqueos := len(v.Bloqueos)
+	totalOrigenes := len(v.Origenes)
+	totalEventos := len(v.Eventos)
 	operadores := operadoresDeBusqueda{s.geo, make(map[netip.Addr]geoip.Info)}
 	if v.BuscarCronologia.Texto != "" || v.BuscarContencion.Texto != "" {
 		for _, f := range v.Origenes {
@@ -252,16 +260,19 @@ func (s *Servidor) aplicarBusquedas(q url.Values, v *vistaSeguridad) {
 				numeros: []int64{int64(e.Estado)}})
 		})
 	}
-	v.TotalCronologia = len(v.Eventos)
-	v.HayMas = v.TotalCronologia > topeCronologico
+	v.RecuentoCronologia = recuentoSeguridad{totalEventos, len(v.Eventos), v.BuscarCronologia.Texto != ""}
+	v.HayMas = len(v.Eventos) > topeCronologico
 	if v.HayMas {
 		v.Eventos = v.Eventos[:topeCronologico]
 	}
 	v.OperadoresBuscados = operadores.porIP
-	if v.BuscarContencion.Texto != "" || v.FechasAlta.Activa() {
+	contencionFiltrada := v.BuscarContencion.Texto != "" || v.FechasAlta.Activa()
+	if contencionFiltrada {
 		operadores.buscarContencion(v)
 	}
-	v.MostradasContencion = len(v.Apartados) + len(v.Bloqueos) + len(v.Hallazgos)
+	v.RecuentoContencion = recuentoSeguridad{totalContencion, len(v.Apartados) + len(v.Hallazgos), contencionFiltrada}
+	v.RecuentoBloqueos = recuentoSeguridad{totalBloqueos, len(v.Bloqueos), contencionFiltrada}
+	v.RecuentoOrigenes = recuentoSeguridad{totalOrigenes, len(v.Origenes), v.BuscarOrigenes.Texto != ""}
 }
 
 func (o operadoresDeBusqueda) buscarContencion(v *vistaSeguridad) {
@@ -305,7 +316,7 @@ func (o operadoresDeBusqueda) buscarContencion(v *vistaSeguridad) {
 			v.OperadoresBloqueos[b.ID] = info
 		}
 		return !o.coincide(terminos, datosBusqueda{geo: info, tramos: b.Tramos,
-			campos:  []string{"Bloqueado", "Bloqueos puestos", b.Etiqueta, b.Alcance.Etiqueta(), b.Motivo, fechaDeBusqueda(b.Alta, ""), fechaDeBusqueda(b.Caduca, "sin caducidad")},
+			campos:  []string{"Bloqueado", "Bloqueos puestos", "Bloqueos manuales", b.Etiqueta, b.Alcance.Etiqueta(), b.Motivo, fechaDeBusqueda(b.Alta, ""), fechaDeBusqueda(b.Caduca, "sin caducidad")},
 			numeros: []int64{b.Frenados, int64(len(b.Tramos))}})
 	})
 	v.Hallazgos = slices.DeleteFunc(v.Hallazgos, func(h seguridad.Hallazgo) bool {

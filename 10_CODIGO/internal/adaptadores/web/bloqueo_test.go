@@ -220,7 +220,7 @@ func TestElPanelEnsenaLosBloqueosYDejaRetirarlos(t *testing.T) {
 	}
 
 	cuerpo := panelSeguridad(t, s, "")
-	for _, quiero := range []string{"Bloqueos puestos", "barrido medido el 16/08", "Retirar"} {
+	for _, quiero := range []string{"Bloqueos manuales", "barrido medido el 16/08", "Retirar"} {
 		if !strings.Contains(cuerpo, quiero) {
 			t.Errorf("el panel no enseña %q", quiero)
 		}

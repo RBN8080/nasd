@@ -35,6 +35,11 @@
   {{if .ASN}}<small class="operador-busqueda">AS{{.ASN}}{{if .Nombre}} · {{.Nombre}}{{end}}</small>{{end}}
 {{end}}
 
+{{define "recuento-de-seguridad"}}
+  {{if .Filtrado}}<span class="ms recuento-seguridad" role="status" aria-label="{{.Coincidencias}} {{if eq .Coincidencias 1}}coincidencia{{else}}coincidencias{{end}} de {{.Total}} registros"><b>{{.Coincidencias}}</b> de {{.Total}}</span>
+  {{else}}<span class="ms recuento-seguridad">Total <b>{{.Total}}</b></span>{{end}}
+{{end}}
+
 {{define "seguridad.html"}}<!doctype html>
 <html lang="es">
 <head>
@@ -154,58 +159,29 @@
      que el nodo tenía frenadas en ese momento había que bajar por el gráfico,
      dos bandas de cifras, una lista de rutas y una cronología plegada.
 
-     LAS TRES TABLAS YA VIVÍAN FUERA DE LOS FILTROS, cada una por su motivo
-     escrito, así que agruparlas no cambia ni una consulta: solo junta lo que
-     comparte una propiedad —no es historia, está pasando— y lo sube.
-
-     # POR QUÉ «RESPUESTAS INESPERADAS» ENTRA AQUÍ, CONTRA LO QUE DECÍA ANTES
-
-     Hasta hoy este archivo afirmaba lo contrario, y con razón: apartados y
-     bloqueos son contención sobre UN EXTRAÑO, mientras que una respuesta
-     inesperada es un defecto DEL PROPIO NODO. Son cosas distintas y se dijo
-     así durante meses, aquí, en NAS_OPERACION.txt §15 y en panel_seguridad.go.
-
-     El responsable decidió agruparlas de todos modos el 2026-09-10, y la
-     agrupación tiene un criterio que se sostiene: no las une QUIÉN las causa,
-     las une QUÉ hay que hacer con ellas. Las tres son lo que está vigente en
-     este momento y lo único de la página que puede terminar en una acción
-     —soltar, retirar, ir a arreglar—. El resto del panel cuenta lo que pasó.
-
-     La distinción vieja no se pierde: cada tabla conserva su título y su
-     rótulo, y «Respuestas inesperadas» sigue diciendo que requiere revisión.
-     Lo que se agrupa es el sitio, no el significado. Los otros dos documentos
-     se enmendaron el mismo día para que ninguno contradiga a la pantalla.
+     Contención activa reúne apartados y respuestas inesperadas. Bloqueos
+     manuales tiene su propio cuadro. Ambos comparten los criterios de búsqueda
+     y fecha de alta, e indican el número de registros de su propia lista.
      ═══════════════════════════════════════════════════════════════════════ -->
-<section class="sc s5 prim" tabindex="-1" id="contencion">
-  <div class="sch cabecera-busqueda"><h2>Contención activa</h2>{{template "buscador-de-seguridad" .BuscarContencion}}</div>
-<div class="sc-cuerpo">
+<section class="sc s12 prim" tabindex="-1" id="contencion">
+  <div class="sch cabecera-busqueda">
+    <h2>Contención activa</h2>
+    {{template "buscador-de-seguridad" .BuscarContencion}}
+    {{template "recuento-de-seguridad" .RecuentoContencion}}
+  </div>
   {{if .FechasAlta.ClaveDesde}}
   <details class="fechas-seguridad"{{if .FechasAlta.Error}} open{{end}}>
     <summary>Fecha de alta{{if .FechasAlta.Activa}} <span>{{.FechasAlta.Etiqueta}}</span>{{end}}</summary>
     {{template "fechas-de-seguridad" .FechasAlta}}
   </details>
   {{end}}
-  {{if or .BuscarContencion.Texto .FechasAlta.Activa}}
-  {{if .MostradasContencion}}
-  <p class="resultado-busqueda" role="status">{{.MostradasContencion}} de {{.Contencion}} elementos vigentes</p>
-  {{else}}
-  <p class="resultado-busqueda" role="status">Sin coincidencias en la contención activa.</p>
-  {{end}}
-  {{end}}
-
+  {{if or .Apartados .Hallazgos}}
+  <div class="lista-limitada"{{if gt .RecuentoContencion.Coincidencias 5}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de contención activa"{{end}}>
+  <div class="lista-registros">
   {{if .Apartados}}
-  <!-- LO QUE PUSO EL NODO SOLO. Fuera de los filtros a propósito: los filtros
-       gobiernan lo que PASÓ, y esto es lo que está pasando ahora.
-
-       DOS LÍNEAS POR ELEMENTO (v1.138.0): quién y en qué estado, y debajo por
-       qué y cuánto. El cuadro va junto al mapa y nunca llega al ancho de una
-       tabla: salía en tarjetas con la etiqueta repetida en cada renglón. La
-       acción va en el menú de cada elemento, como en Archivos. En escritorio
-       el cuadro ocupa una fila completa desde el 2026-12-02.
-
-       EL ESTADO Y EL MOTIVO NO COMPARTEN COLOR: «Apartado» dice que el control
-       está en vigor; el motivo va en ámbar porque es una INFERENCIA SOBRE
-       ALGUIEN, y aquí el ámbar es el color de las sospechas (ADR-0061). -->
+  <!-- La fila muestra dirección y estado, luego motivo y caducidad. El estado
+       declara la vigencia del control y el ámbar identifica la inferencia
+       sobre la conducta (ADR-0061). -->
   <div class="sch"><h3 class="sub">Apartados por conducta</h3></div>
   <div class="its t-apa">
     {{range .Apartados}}
@@ -227,48 +203,13 @@
            de time.Time, no una fecha. */}}
       <div class="it2">
         <span class="pls"><span class="p p-av">{{.Senal.Etiqueta}}</span></span>
-        <span class="ct2">{{.Frenados}} frenados <small>· {{if .Hasta.IsZero}}sin caducidad{{else}}hasta {{fecha .Hasta}}{{end}}{{if $.FechasAlta.Activa}} · alta {{fecha .Desde}}{{end}}</small></span>
+        <span class="ct2">{{.Frenados}} conexiones cerradas <small>· {{if .Hasta.IsZero}}sin caducidad{{else}}hasta {{fecha .Hasta}}{{end}}{{if $.FechasAlta.Activa}} · alta {{fecha .Desde}}{{end}}</small></span>
         {{with index $.OperadoresApartados .IP}}{{template "operador-en-busqueda" .}}{{end}}
       </div>
     </div>
     {{end}}
   </div>
   {{end}}
-  {{if .CierresFallidos}}
-  <p class="nota"><b>Atención:</b> {{.CierresFallidos}} cierres no se pudieron completar desde que arrancó el servicio; esas conexiones siguieron vivas y no están contadas aquí.</p>
-  {{end}}
-
-  {{if .Bloqueos}}
-  <div class="sch"><h3 class="sub">Bloqueos puestos</h3><span class="ms">{{len .Bloqueos}} · a mano · motivo obligatorio</span></div>
-  <div class="its t-blo">
-    {{range .Bloqueos}}
-    <div class="it">
-      <div class="it1"><span class="ip">{{.Etiqueta}}</span><span class="pls"><span class="p p-ll">{{.Alcance.Etiqueta}}</span></span>
-        <details class="menu menu-fila">
-          <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.Etiqueta}}">⋯</summary>
-          <div class="menu-panel">
-            <form method="post" action="/seguridad/retirar">
-              <input type="hidden" name="csrf" value="{{$.Csrf}}">
-              <input type="hidden" name="volver" value="{{$.Volver}}">
-              <input type="hidden" name="id" value="{{.ID}}">
-              <button type="submit" class="bt pel">Retirar</button>
-            </form>
-          </div>
-        </details>
-      </div>
-      <div class="it2"><span class="op"><i>«{{.Motivo}}»</i></span></div>
-      {{/* LA FECHA DE LA BASE va escrita: sin ella el alcance envejece EN
-           SILENCIO (ver filaBloqueo). */}}
-      <div class="it2">
-        <span class="ct2">{{.Frenados}} frenados <small>· {{len .Tramos}} tramos · {{if .Caduca.IsZero}}sin caducidad{{else}}caduca {{fecha .Caduca}}{{end}}{{if not .BaseGeo.IsZero}} · base de {{fecha .BaseGeo}}{{end}}{{if $.FechasAlta.Activa}} · alta {{fecha .Alta}}{{end}}</small></span>
-        {{with index $.OperadoresBloqueos .ID}}{{template "operador-en-busqueda" .}}{{end}}
-      </div>
-      {{if .BaseMasNueva}}<p class="nota">hay una base más nueva: conviene revisarlo</p>{{end}}
-    </div>
-    {{end}}
-  </div>
-  {{end}}
-
   {{if .Hallazgos}}
   <!-- LO QUE HABLA DEL NODO Y NO DE QUIEN LLAMA: es lo único que pide ir a
        arreglar algo. FUERA DE LOS FILTROS: un hallazgo no caduca porque pasen
@@ -290,29 +231,55 @@
     {{end}}
   </div>
   {{end}}
-
-  <!-- LA LÍNEA QUE ENUMERA SOLO LO QUE ESTÁ VACÍO, y esa es toda su gracia.
-       Aquí hubo una pastilla que decía «sin hallazgos», y el responsable la
-       tumbó con la pregunta correcta: «entonces si pongo un bloqueo a mano,
-       ¿se cambia de color?». Una pastilla de estado que resume tres listas
-       tiene que elegir un color cuando una de las tres deja de estar vacía, y
-       cualquier elección miente sobre las otras dos.
-
-       Esta frase no puede afirmar de más porque no afirma nada en positivo:
-       la compone el servidor nombrando ÚNICAMENTE los grupos sin contenido
-       (ver fraseDeVacios). Si aparece un bloqueo, su trozo de la frase
-       desaparece con él; si aparecen los tres, la frase entera desaparece. -->
+  </div>
+  </div>
+  {{else if .RecuentoContencion.Filtrado}}
+  <p class="resultado-busqueda" role="status">Sin registros de contención que coincidan con los criterios.</p>
+  {{end}}
+  {{if .CierresFallidos}}
+  <p class="nota"><b>Atención:</b> {{.CierresFallidos}} cierres no se pudieron completar desde que arrancó el servicio; esas conexiones siguieron vivas y no están contadas aquí.</p>
+  {{end}}
   {{if .SinContener}}<p class="nota">{{.SinContener}}</p>{{end}}
+</section>
 
-  <!-- EL AVISO DE «HA CAMBIADO LA CONTENCIÓN» YA NO VIVE AQUÍ: subió a la
-       cinta, con «data-contencion» y todo. El mecanismo no cambia —las tablas
-       siguen sin refrescarse solas, porque mover filas bajo el cursor mientras
-       alguien va a pulsar «Soltar» es peor que no moverlas, igual que en
-       /administracion; el flujo CUENTA y avisa sin decidir por nadie—. Lo que
-       cambia es dónde se lee: al pie de esta sección quedaba fuera de la
-       pantalla justo cuando servía, porque quien está leyendo la cronología
-       dejó este párrafo ocho pantallas más arriba. -->
-</div>
+<section class="sc s12" id="bloqueos">
+  <div class="sch">
+    <h2>Bloqueos manuales</h2>
+    {{template "recuento-de-seguridad" .RecuentoBloqueos}}
+  </div>
+  {{if .Bloqueos}}
+  <div class="lista-limitada"{{if gt .RecuentoBloqueos.Coincidencias 5}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de bloqueos manuales"{{end}}>
+    <div class="its t-blo">
+      {{range .Bloqueos}}
+      <div class="it">
+        <div class="it1"><span class="ip">{{.Etiqueta}}</span><span class="pls"><span class="p p-ll">{{.Alcance.Etiqueta}}</span></span>
+          <details class="menu menu-fila">
+            <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.Etiqueta}}">⋯</summary>
+            <div class="menu-panel">
+              <form method="post" action="/seguridad/retirar">
+                <input type="hidden" name="csrf" value="{{$.Csrf}}">
+                <input type="hidden" name="volver" value="{{$.Volver}}">
+                <input type="hidden" name="id" value="{{.ID}}">
+                <button type="submit" class="bt pel">Retirar</button>
+              </form>
+            </div>
+          </details>
+        </div>
+        <div class="it2"><span class="op"><i>«{{.Motivo}}»</i></span></div>
+        <div class="it2">
+          <span class="ct2">{{.Frenados}} conexiones bloqueadas <small>· {{len .Tramos}} {{if eq (len .Tramos) 1}}tramo{{else}}tramos{{end}} · {{if .Caduca.IsZero}}sin caducidad{{else}}caduca {{fecha .Caduca}}{{end}}{{if not .BaseGeo.IsZero}} · base de {{fecha .BaseGeo}}{{end}}{{if $.FechasAlta.Activa}} · alta {{fecha .Alta}}{{end}}</small></span>
+          {{with index $.OperadoresBloqueos .ID}}{{template "operador-en-busqueda" .}}{{end}}
+        </div>
+        {{if .BaseMasNueva}}<p class="nota">Base ASN actualizada. Revise el alcance del bloqueo.</p>{{end}}
+      </div>
+      {{end}}
+    </div>
+  </div>
+  {{else if .RecuentoBloqueos.Filtrado}}
+  <p class="resultado-busqueda" role="status">Sin bloqueos manuales que coincidan con los criterios.</p>
+  {{else}}
+  <p class="nota">No hay bloqueos manuales activos.</p>
+  {{end}}
 </section>
 
 <!-- PROCEDENCIA — EL MAPA DE PAÍSES (ADR-0089).
@@ -527,9 +494,9 @@
   <div class="sch cabecera-busqueda">
     <h2>Orígenes</h2>
     {{template "buscador-de-seguridad" .BuscarOrigenes}}
-    {{if not .BuscarOrigenes.Texto}}<span class="ms">{{.TotalOrigenes}} · lista completa{{if .HayGeo}} · base de operadores {{fecha .FechaGeo}}{{end}}</span>{{end}}
+    {{template "recuento-de-seguridad" .RecuentoOrigenes}}
   </div>
-  {{if and .BuscarOrigenes.Texto .Origenes}}<p class="resultado-busqueda" role="status">{{len .Origenes}} de {{.TotalOrigenes}} orígenes{{if .HayGeo}} · base de operadores {{fecha .FechaGeo}}{{end}}</p>{{end}}
+  {{if .HayGeo}}<p class="nota">Base ASN · {{fecha .FechaGeo}}</p>{{end}}
   <div class="sc-cuerpo">
   <div class="t-seg">
     <!-- COLUMNAS CONDICIONALES, y las dos por el mismo motivo: una columna
@@ -654,10 +621,12 @@
      está aquí es el orden exacto y la ruta de cada suceso. Estaba a mitad de
      página, partiendo la lectura en dos. -->
 <section class="sc s12 desliza" tabindex="-1" id="cronologia">
-  <div class="sch cabecera-busqueda"><h2>Cronología</h2>{{template "buscador-de-seguridad" .BuscarCronologia}}{{if and .HayMas (not .BuscarCronologia.Texto)}}<span class="ms">{{.TopeCronologico}} de {{.TotalCronologia}} · acote la ventana para ver el resto</span>{{end}}</div>
-  {{if and .BuscarCronologia.Texto .Eventos}}
-  <p class="resultado-busqueda" role="status">{{if .HayMas}}{{.TopeCronologico}} de {{.TotalCronologia}} coincidencias · acota la ventana para ver el resto{{else}}{{.TotalCronologia}} {{if eq .TotalCronologia 1}}coincidencia{{else}}coincidencias{{end}}{{end}}</p>
-  {{end}}
+  <div class="sch cabecera-busqueda">
+    <h2>Cronología</h2>
+    {{template "buscador-de-seguridad" .BuscarCronologia}}
+    {{template "recuento-de-seguridad" .RecuentoCronologia}}
+  </div>
+  {{if .HayMas}}<p class="nota">{{.TopeCronologico}} de {{.RecuentoCronologia.Coincidencias}} registros visibles. Acote el intervalo para consultar el resto.</p>{{end}}
   <div class="sc-cuerpo">
     <div class="t-cro">
       <div class="th"><span>Momento</span><span>Dirección</span><span>Ruta</span><span>Motivo</span><span>Cliente</span></div>

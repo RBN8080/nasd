@@ -1,3 +1,24 @@
+// La lista conserva las filas en el DOM. El alto sigue la quinta fila al
+// cambiar el ancho o la tipografía, incluso cuando el texto ocupa más líneas.
+(() => {
+  'use strict';
+
+  for (const lista of document.querySelectorAll('[data-limite-lista]')) {
+    const contenido = lista.firstElementChild;
+    const filas = Array.from(contenido.querySelectorAll('.it')).slice(0, Number(lista.dataset.limiteLista));
+    const ultima = filas[filas.length - 1];
+    const ajustar = () => {
+      const alto = ultima.getBoundingClientRect().bottom - contenido.getBoundingClientRect().top;
+      lista.style.setProperty('--alto-lista', `${alto}px`);
+    };
+    ajustar();
+    if (typeof ResizeObserver !== 'function') continue;
+    const cambios = new ResizeObserver(ajustar);
+    cambios.observe(contenido);
+    for (const fila of filas) cambios.observe(fila);
+  }
+})();
+
 (() => {
   'use strict';
 
