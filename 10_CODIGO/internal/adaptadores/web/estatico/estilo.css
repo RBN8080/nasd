@@ -140,6 +140,7 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .tv > .p{align-self:flex-start;}
 .usr{width:36px; height:36px; flex:0 0 36px; margin-left:auto; border-radius:var(--rc); background:var(--ac); color:var(--s0);
   display:grid; place-items:center; font-weight:700; font-size:var(--f2);}
+.usr-escritorio{display:none;}
 .cuerpo{grid-area:cuerpo; padding:var(--e4) var(--e3) var(--e6);}
 .vw{display:flex; flex-direction:column; gap:var(--e3);}
 
@@ -473,6 +474,32 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 .dp b{font-family:var(--f-dat); font-weight:500; text-align:right; overflow-wrap:anywhere;}
 .dac{display:flex; flex-direction:column; gap:var(--e2); margin-top:auto;}
 .dac form{display:flex; flex-direction:column;}
+
+/* Sesión móvil: la hoja del avatar y las salidas visibles de cada rol. */
+.menu-sesion{margin-inline-start:auto;}
+.menu-sesion > summary .usr{margin:0;}
+.f1:has(.menu-sesion[open]){z-index:35;}
+.menu-sesion .sesion-hoja{position:fixed; inset:auto var(--e2) max(var(--e2), var(--inset-inf)); border-radius:var(--r-hoja);
+  max-block-size:calc(100svh - var(--alto-f1) - var(--inset-inf) - var(--e4)); overflow-y:auto; overscroll-behavior:contain;}
+.sesion-cabecera, .sesion-resumen{display:flex; align-items:center; justify-content:space-between; gap:var(--e3);}
+.sesion-cabecera h2, .sesion-resumen h2{margin:0; font-size:var(--f2); font-weight:600;}
+.sesion-cabecera span, .sesion-resumen span{font-size:var(--f1); color:var(--tx2);}
+.sesion-cabecera .menu-cerrar{margin:0; padding:0; border:0; cursor:pointer;}
+.sesion-resumen{padding:var(--e3) 0 0; border-top:1px solid var(--lnT);}
+.sesion-resumen .od, .sesion-hoja .od, .tabs-archivos .od{min-height:44px; justify-content:center; padding-inline:var(--e4); box-shadow:none; font-size:var(--f2);}
+.tabs-archivos{align-items:center; gap:var(--e2);}
+.tabs-archivos .tb{align-self:stretch;}
+.tabs-archivos .od{background:transparent;}
+.tabs-archivos .od:hover{background:var(--s2);}
+
+@container app (max-width:879px){
+  .app:is([data-modulo="archivos"],[data-modulo="resumen"]) .f1{
+    height:calc(60px + env(safe-area-inset-top, 0px));
+    padding-block:calc(6px + env(safe-area-inset-top, 0px)) 6px;
+  }
+  .app:is([data-modulo="archivos"],[data-modulo="resumen"]) .tv h1{font-size:var(--f5);}
+  .app:is([data-modulo="archivos"],[data-modulo="resumen"]) .menu-sesion .usr{width:32px; height:32px;}
+}
 #ficha-seguridad:not([open]), #ficha-seguridad:modal + .ficha-velo{display:none;}
 #ficha-seguridad{top:auto; width:auto; max-width:none; margin:0; border:0; color:var(--tx);
   max-height:calc(100svh - var(--e6) - var(--inset-inf)); overscroll-behavior:contain;}
@@ -843,8 +870,10 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .disco .ley span{display:inline-flex; align-items:center; gap:5px;}
   .disco .ley u{width:8px; height:8px; border-radius:2px; display:block; text-decoration:none;}
   .disco .ley u.sg-a{background:var(--ac);} .disco .ley u.sg-b{background:color-mix(in oklab, var(--ac) 55%, var(--s3));} .disco .ley u.sg-o{background:var(--tx3);}
-  .salir-rail{margin:var(--e1) 0 0;}
-  .salir-rail .od{min-height:40px;}
+  .rail .form-salir{margin:var(--e1) 0 0;}
+  .rail .form-salir .od{min-height:40px;}
+  .usr-escritorio{display:grid;}
+  .menu-sesion, .sesion-resumen{display:none;}
   .top{grid-area:top; display:flex; flex-direction:column; gap:var(--e3); margin:var(--e2) var(--e2) 0 0; padding:var(--e4) var(--e5) var(--e3);
     background:var(--s1); border-radius:var(--r-hoja) var(--r-hoja) 0 0;}
   .f1{position:static; height:auto; padding:0; background:none; box-shadow:none;}

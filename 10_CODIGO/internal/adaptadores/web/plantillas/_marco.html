@@ -67,13 +67,7 @@
       </div>
       {{end}}
 
-      <form method="post" action="/salir" class="salir-rail">
-        <input type="hidden" name="csrf" value="{{.Marco.Csrf}}">
-        <button type="submit" class="od">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-          Salir
-        </button>
-      </form>
+      {{template "formulario-salir" .Marco.Csrf}}
     </aside>
 
     <div class="top">
@@ -147,7 +141,17 @@
      poner en la línea del título. */}}
 {{define "marco-cabeza"}}
         </div>
-        <div class="usr">{{.Marco.Inicial}}</div>
+        <div class="usr usr-escritorio">{{.Marco.Inicial}}</div>
+        <details class="menu menu-sesion">
+          <summary class="menu-p" aria-label="Menú de sesión"><span class="usr" aria-hidden="true">{{.Marco.Inicial}}</span></summary>
+          <div class="menu-panel sesion-hoja">
+            <div class="sesion-cabecera">
+              <div><h2>Sesión</h2><span>{{if .Marco.EsSuperusuario}}Administrador{{else}}Cuenta de archivos{{end}}</span></div>
+              <button class="x menu-cerrar" type="button" aria-label="Cerrar menú de sesión" hidden>✕</button>
+            </div>
+            {{template "formulario-salir" .Marco.Csrf}}
+          </div>
+        </details>
       </div>
 {{end}}
 
@@ -166,13 +170,15 @@
 {{define "marco-cierra"}}
     {{/* SIN TIRA DE ESTADO AL PIE desde el 2026-11-07 (consola 2): el diseño
          queda lo más limpio posible. La línea del binario sigue en /estado. */}}
-    <nav class="tabs">
+    {{$salidaArchivos := and (eq .Marco.Modulo "archivos") (not .Marco.EsSuperusuario)}}
+    <nav class="tabs{{if $salidaArchivos}} tabs-archivos{{end}}" aria-label="Módulos">
       {{range .Marco.Todos}}
       <a class="tb{{if .Activo}} tb-activo{{end}}" href="{{.Ruta}}"{{if .Activo}} aria-current="page"{{end}}>
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">{{.Icono}}</svg>
         {{.Rotulo}}{{if .Marca}}<i class="mk" aria-hidden="true"></i>{{end}}
       </a>
       {{end}}
+      {{if $salidaArchivos}}{{template "formulario-salir" .Marco.Csrf}}{{end}}
     </nav>
 
   </div>
@@ -185,4 +191,14 @@
      se mueve, y lo que conserva la posición al abrir un detalle. */}}
 <script src="/estatico/quieto.js"></script>
 <script src="/estatico/menus.js"></script>
+{{end}}
+
+{{define "formulario-salir"}}
+<form method="post" action="/salir" class="form-salir">
+  <input type="hidden" name="csrf" value="{{.}}">
+  <button type="submit" class="od">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+    Salir
+  </button>
+</form>
 {{end}}

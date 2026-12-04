@@ -24,7 +24,7 @@
     if (!menu.open) return;
     menu.open = false;
     const boton = menu.querySelector(':scope > summary');
-    if (devolverFoco && boton) boton.focus();
+    if (devolverFoco && boton) boton.focus({ preventScroll: menu.classList.contains('menu-sesion') });
   }
 
   // EN EL NAVEGADOR, EL MENÚ DE UNA FILA FLOTA (v1.138.0). Las filas de
@@ -73,6 +73,11 @@
       if (e.target === menu) cerrar(menu, false);
     });
     menu.addEventListener('toggle', () => {
+      if (menu.classList.contains('menu-sesion')) {
+        for (const zona of menu.closest('.marco').querySelectorAll('.cuerpo, .ordenes, .tabs')) {
+          zona.inert = menu.open;
+        }
+      }
       if (!menu.open) return;
       cerrarSalvo(menu);
       colocar(menu);
@@ -84,12 +89,16 @@
 
     const panel = menu.querySelector(':scope > .menu-panel');
     if (panel) {
-      const x = document.createElement('button');
-      x.type = 'button';
-      x.className = 'bt menu-cerrar';
-      x.textContent = 'Cerrar';
+      let x = panel.querySelector('.menu-cerrar');
+      if (!x) {
+        x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'bt menu-cerrar';
+        x.textContent = 'Cerrar';
+        panel.append(x);
+      }
+      x.hidden = false;
       x.addEventListener('click', () => cerrar(menu, true));
-      panel.append(x);
     }
   }
 
@@ -121,5 +130,12 @@
   // «Atrás» puede devolver la página tal como quedó, con el menú abierto.
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) cerrarSalvo(null);
+  });
+
+  // Al pasar a escritorio el avatar se oculta y el rail vuelve a ofrecer Salir.
+  ANCHO.addEventListener('change', (e) => {
+    if (!e.matches) return;
+    const sesion = document.querySelector('.menu-sesion[open]');
+    if (sesion) cerrar(sesion, false);
   });
 })();

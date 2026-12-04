@@ -2,10 +2,59 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 )
+
+func TestSalirMovilSegunCuentaYModulo(t *testing.T) {
+	s, _ := servidorMultiusuario(t)
+	rutas := s.Rutas()
+	origen := "192.168.1.18:5000"
+	formulario := regexp.MustCompile(`(?s)<form method="post" action="/salir" class="form-salir">\s*<input type="hidden" name="csrf" value="([^"]+)">`)
+
+	for _, caso := range []struct {
+		nombre, ruta, origen, vista, rol string
+		cookie                           *http.Cookie
+		directo                          bool
+	}{
+		{"administrador por Internet", "/resumen", "203.0.113.7:44001", `class="sesion-resumen"`, "Administrador", superusuarioEn(t, s), true},
+		{"administrador en Seguridad", "/seguridad", origen, `class="sesion-resumen"`, "Administrador", superusuarioEn(t, s), false},
+		{"cuenta de archivos", "/", origen, `class="tabs tabs-archivos"`, "Cuenta de archivos", sesionAbiertaPara(t, s, "juan"), true},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			respuesta := pedirDesde(t, rutas, http.MethodGet, caso.ruta, caso.origen, caso.cookie)
+			cuerpo := respuesta.Body.String()
+			if respuesta.Code != http.StatusOK || !strings.Contains(cuerpo, `class="menu menu-sesion"`) || !strings.Contains(cuerpo, caso.rol) {
+				t.Fatalf("la cuenta no tiene acceso al menú de sesión: %d", respuesta.Code)
+			}
+			if strings.Contains(cuerpo, caso.vista) != caso.directo {
+				t.Fatal("la salida directa no coincide con el módulo y la cuenta")
+			}
+			formularios := formulario.FindAllStringSubmatch(cuerpo, -1)
+			cuantos := 2 // Rail y menú móvil.
+			if caso.directo {
+				cuantos++
+			}
+			if len(formularios) != cuantos {
+				t.Fatalf("hay %d formularios de salida con testigo, se esperaban %d", len(formularios), cuantos)
+			}
+
+			datos := url.Values{"csrf": {formularios[len(formularios)-1][1]}}
+			r := httptest.NewRequest(http.MethodPost, "/salir", strings.NewReader(datos.Encode()))
+			r.RemoteAddr = caso.origen
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.AddCookie(caso.cookie)
+			w := httptest.NewRecorder()
+			rutas.ServeHTTP(w, r)
+			if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/acceso" || s.sesiones.Valida(caso.cookie.Value) {
+				t.Fatal("Salir no devolvió al acceso e invalidó la sesión")
+			}
+		})
+	}
+}
 
 // El rail (ADR-0075) no vuelve a derivar autoridad: lee usuarioDe y
 // acotadoPorRed, las MISMAS funciones que ya deciden quién entra por la

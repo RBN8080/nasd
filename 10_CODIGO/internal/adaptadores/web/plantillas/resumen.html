@@ -85,6 +85,11 @@
   </section>
 </div>
 
+<section class="sesion-resumen" aria-labelledby="sesion-actual">
+  <div><h2 id="sesion-actual">Sesión</h2><span>Administrador</span></div>
+  {{template "formulario-salir" .Marco.Csrf}}
+</section>
+
 {{template "marco-fin" .}}
 {{template "marco-cierra" .}}
 <script src="/estatico/estado.js"></script>

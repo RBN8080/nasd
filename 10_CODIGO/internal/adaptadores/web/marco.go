@@ -107,9 +107,10 @@ type marco struct {
 	Modulo string
 	// Grupos es el rail: bloques con rótulo. Todos es la MISMA lista aplanada,
 	// para las pestañas del teléfono, que no llevan separadores.
-	Grupos []grupoMarco
-	Todos  []itemMarco
-	Csrf   string
+	Grupos         []grupoMarco
+	Todos          []itemMarco
+	Csrf           string
+	EsSuperusuario bool
 
 	// Nodo y NodoSub son la marca del rail: «nas-ejemplo» y «en línea · 4d 20h».
 	Nodo    string
@@ -227,12 +228,13 @@ func (s *Servidor) anotarVolumen(n sistema.Nodo) {
 // construirMarco resuelve la tabla contra ESTA petición.
 func (s *Servidor) construirMarco(r *http.Request, activo, titulo, sub string) marco {
 	m := marco{
-		Titulo:  titulo,
-		Sub:     sub,
-		Modulo:  activo,
-		Csrf:    s.csrfDe(r),
-		Nodo:    nombreDelNodo(r),
-		Inicial: inicialDe(usuarioDe(r)),
+		Titulo:         titulo,
+		Sub:            sub,
+		Modulo:         activo,
+		Csrf:           s.csrfDe(r),
+		EsSuperusuario: esSuperusuario(r),
+		Nodo:           nombreDelNodo(r),
+		Inicial:        inicialDe(usuarioDe(r)),
 	}
 
 	for _, def := range modulos {
@@ -262,7 +264,7 @@ func (s *Servidor) construirMarco(r *http.Request, activo, titulo, sub string) m
 	// El pie y la marca del rail hablan del NODO, no de la carpeta que se está
 	// mirando, así que solo se arman para quien puede verlos. A una cuenta
 	// normal no le informan de nada suyo — mismo criterio que /estado.
-	if esSuperusuario(r) {
+	if m.EsSuperusuario {
 		n := s.volumenReciente()
 		if n.Vivo.UptimeOK {
 			m.NodoSub = "en línea · " + duracionLegible(n.Vivo.Uptime)
