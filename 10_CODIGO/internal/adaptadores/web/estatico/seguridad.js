@@ -29,6 +29,16 @@
 (() => {
   'use strict';
 
+  const valores = document.getElementById('valores-actividad');
+  const boton = document.querySelector('[data-valores-actividad]');
+  if (!boton || typeof valores?.showModal !== 'function') return;
+  boton.hidden = false;
+  boton.addEventListener('click', () => valores.showModal());
+})();
+
+(() => {
+  'use strict';
+
   const ficha = document.getElementById('ficha-seguridad');
   if (!ficha || typeof ficha.showModal !== 'function') return;
 

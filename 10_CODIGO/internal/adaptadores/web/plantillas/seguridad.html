@@ -139,9 +139,9 @@
      día» (pordia.go), así que no se mide nada nuevo. «Países» ocupa el sitio
      de «Contraseñas» desde el 2026-09-13; sin base va «—» y no cero. -->
 <div class="kpis">
-  <div class="kpi" data-cifra="paquetes"><span class="q">Paquetes</span><span class="n mono cifra">{{if .HayToques}}{{.Toques}}{{else}}—{{end}}</span><span class="d">{{if .HuecoDePaquetes}}Desde {{fecha .PaquetesDesde}}{{else if .HayToques}}nas-sensor{{else}}Sin sensor instalado{{end}}</span>{{range .Paneles}}{{if eq .Clase "gp"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
+  <div class="kpi" data-cifra="paquetes"><span class="q">Paquetes</span><span class="n mono cifra">{{if .HayToques}}{{.Toques}}{{else}}—{{end}}</span><span class="d">{{if .HuecoDePaquetes}}Desde {{fecha .PaquetesDesde}}{{else if .HayToques}}nas-sensor{{else}}Sin sensor instalado{{end}}</span>{{range .Actividad.Paneles}}{{if eq .Clase "gp"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
   <div class="kpi" data-cifra="conexiones"><span class="q">Conexiones</span><span class="n mono cifra">{{.Conexiones}}</span><span class="d">Aceptadas en TCP</span></div>
-  <div class="kpi" data-cifra="rechazos"><span class="q">Rechazos</span><span class="n mono cifra">{{.Resumen.Eventos}}</span><span class="d">{{if .SinFiltroDeRed}}{{.Resumen.DesdeFuera}} desde Internet{{else}}Por nasd{{end}}</span>{{range .Paneles}}{{if eq .Clase "gl"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
+  <div class="kpi" data-cifra="rechazos"><span class="q">Rechazos</span><span class="n mono cifra">{{.Resumen.Eventos}}</span><span class="d">{{if .SinFiltroDeRed}}{{.Resumen.DesdeFuera}} desde Internet{{else}}Por nasd{{end}}</span>{{range .Actividad.Paneles}}{{if eq .Clase "gl"}}{{template "kpi-serie" .}}{{end}}{{end}}</div>
   <div class="kpi" data-cifra="direcciones"><span class="q">Direcciones</span><span class="n mono cifra">{{.Resumen.IPsUnicas}}</span><span class="d">Distintas</span></div>
   <div class="kpi" data-cifra="paises"><span class="q">Países</span><span class="n mono cifra">{{if .HayGeo}}{{.Paises}}{{else}}—{{end}}</span><span class="d">{{if .HayGeo}}Distintos{{else}}Sin base de operadores{{end}}</span></div>
 </div>
@@ -392,63 +392,49 @@
 {{end}}{{end}}
 
 
-<!-- ACTIVIDAD POR DÍA — UN PANEL POR SERIE, CADA UNO CON SU EJE DE VALORES.
-
-     Hasta el 2026-09-10 era un solo marco con las dos capas compartiendo
-     escala y SIN eje: la forma se leía, la magnitud solo salía al posar el
-     cursor. El responsable pidió el eje, y el eje obliga a separar los marcos
-     —está razonado en panelGrafica—: paquetes y rechazos tienen rangos que no
-     se parecen, y un eje para los dos o miente sobre uno o exige dos escalas
-     verticales en el mismo dibujo.
-
-     LA SERIE SALE DEL CONTEO PERSISTIDO (pordia.go) y no de los eventos de la
-     ventana: con «24 horas» once de las doce columnas
-     salían en cero para todo el mundo. Obedece al filtro de RED, y por eso el
-     rótulo dice de qué origen habla; el de motivo y el de ventana no la tocan.
-
-     EL EJE VA EN SU PROPIO SVG, sin estirar, porque el del trazo se estira con
-     preserveAspectRatio="none" y ahí dentro el texto saldría deformado — y en
-     HTML habría que colocarlo con «style», que la CSP descarta en silencio.
-     Todo el razonamiento está en grafica_seguridad.go, junto a las constantes.
-
-     SIN LEYENDA Y SIN MARCA DE PICO. La leyenda sobra porque cada panel lleva
-     el nombre de su serie encima. El realce del día más alto se retiró por
-     encargo: con eje, el pico ya se lee contra un número.
-
-     SIN BARRA PROPIA (v1.138.0): las gráficas se ven enteras, y son ellas las
-     que dan el alto a la fila. Rutas se ajusta a ese alto y desplaza su lista
-     por dentro; Países toma ahora el alto del mapa. -->
+<!-- Cada serie tiene su propio eje de valores. La posición de los días se
+     comparte y el mosaico de rutas toma el alto de la gráfica en escritorio. -->
 <section class="sc s4 fila-3" id="actividad">
-  <div class="sch">
-    <h2>Actividad por día</h2>
-    <span class="ms">{{if .ActividadDesde.IsZero}}sin rechazos registrados{{else}}desde {{dia .ActividadDesde}}{{end}}{{if .ConPaquetes}} · paquetes desde {{dia .PaquetesDesde}}{{end}}</span>
-  </div>
+  <div class="sch"><h2>Actividad por día</h2></div>
   <div class="sc-cuerpo">
-  {{range .Paneles}}
-  <div class="grp">
-    <div class="grh"><b>{{.Rotulo}}</b><span class="ms">{{.Escala}}{{if .Hay}} · máx {{.Max}}{{end}}</span></div>
-    <div class="grc">
-      <!-- El eje es decorativo para quien no ve la pantalla: la gráfica de al
-           lado ya declara su máximo y su escala en aria-label, y los valores
-           día a día están en el <title> de cada banda. Leerlo dos veces sería
-           ruido. -->
-      <svg class="gry" viewBox="0 0 46 112" aria-hidden="true">
-        {{range .Marcas}}<text class="gyt" x="40" y="{{.Y}}" dy="0.32em">{{.Valor}}</text>{{end}}
-      </svg>
-      <svg class="grl" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
-           aria-label="{{.Rotulo}} por día, últimos {{len .Dias}} días, {{.Escala}}{{if .Hay}}, máximo {{.Max}}{{end}}">
-        {{range .Marcas}}<line class="grj" x1="0" y1="{{.YGrafica}}" x2="100" y2="{{.YGrafica}}" vector-effect="non-scaling-stroke"></line>{{end}}
-        {{if .Relleno}}<polygon class="ga" points="{{.Relleno}}"></polygon>{{end}}
-        <polyline class="{{.Clase}}" points="{{.Trazo}}" vector-effect="non-scaling-stroke"></polyline>
-        <!-- La zona sensible de cada día va ENCIMA y transparente: una línea no
-             tiene superficie que señalar, así que el <title> necesita una banda
-             propia o el rótulo al posar el cursor se pierde. -->
-        {{range .Dias}}<rect class="gz" x="{{.X}}" y="0" width="{{.Ancho}}" height="100"><title>{{.Titulo}}</title></rect>{{end}}
-      </svg>
-      <div class="gre">{{range .Dias}}<span>{{.Etiqueta}}</span>{{end}}</div>
+    <div class="gr-series">
+    {{range .Actividad.Paneles}}
+      <div class="grp">
+        <div class="grh"><b>{{.Rotulo}}</b>{{if and .AnchoSinRegistro (not .RotuloDentroDelHueco)}}<span class="gr-historial">Registro parcial</span>{{end}}</div>
+        <div class="grc">
+          <svg class="gry" viewBox="0 0 46 72" aria-hidden="true">
+            {{range .Marcas}}<text class="gyt" x="40" y="{{.Y}}" dy="0.32em">{{.Rotulo}}</text>{{end}}
+          </svg>
+          <div class="grt">
+            {{if .AnchoSinRegistro}}<svg class="gr-sin-registro" width="{{.AnchoSinRegistro}}%" height="84%" aria-hidden="true"></svg>{{end}}
+            <svg class="grl" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+                 aria-label="{{.Rotulo}} por día, eje de 0 a {{(index .Marcas 0).Valor}}{{if .Trazo}}, máximo registrado {{.Max}}{{end}}{{if .AnchoSinRegistro}}, con tramo sin registros conservados{{end}}">
+              {{range .Marcas}}<line class="{{if eq .Valor 0}}grj gr-cero{{else}}grj{{end}}" x1="0" y1="{{.YGrafica}}" x2="100" y2="{{.YGrafica}}" vector-effect="non-scaling-stroke"></line>{{end}}
+              {{if .Relleno}}<polygon class="ga" points="{{.Relleno}}"></polygon>{{end}}
+              {{if .Trazo}}<polyline class="{{.Clase}}" points="{{.Trazo}}" vector-effect="non-scaling-stroke"></polyline>{{end}}
+              {{range .Bandas}}<rect class="gz" x="{{.X}}" y="0" width="{{.Ancho}}" height="100"><title>{{.Titulo}}</title></rect>{{end}}
+            </svg>
+            {{if .RotuloDentroDelHueco}}<span class="gr-historial gr-hueco" aria-hidden="true">Sin registros conservados</span>{{end}}
+          </div>
+        </div>
+      </div>
+    {{end}}
+      <div class="gre" aria-hidden="true">{{range .Actividad.Dias}}<span{{if .Movil}} class="gr-dia-movil"{{end}}><b>{{.Etiqueta}}</b></span>{{end}}</div>
     </div>
-  </div>
-  {{end}}
+    <button type="button" class="gr-valores" data-valores-actividad hidden>Valores por día</button>
+    <dialog id="valores-actividad" class="gr-dialogo" aria-labelledby="titulo-valores-actividad">
+      <form method="dialog" class="sch">
+        <h2 id="titulo-valores-actividad">Valores por día</h2>
+        <button type="submit" class="bt" autofocus>Cerrar</button>
+      </form>
+      <table aria-labelledby="titulo-valores-actividad">
+        <thead><tr><th scope="col">Fecha</th>{{if .ConPaquetes}}<th scope="col">Paquetes</th>{{end}}<th scope="col">Rechazos</th></tr></thead>
+        <tbody>
+          {{range .Actividad.Dias}}<tr><th scope="row"><time datetime="{{dia .Fecha}}">{{.FechaBreve}}</time></th>{{if $.ConPaquetes}}<td>{{.Paquetes}}</td>{{end}}<td>{{.Rechazos}}</td></tr>{{end}}
+        </tbody>
+      </table>
+      {{if .Actividad.SinRegistros}}<p class="nota">— Sin registros conservados para ese día.</p>{{end}}
+    </dialog>
   </div>
 </section>
 
@@ -827,7 +813,7 @@
      hecho cuando apareciera, y la primera puerta cerrada del día exigiría
      recargar para verse. Es el límite que «cuentas.js» declaró para las filas
      que no están en la página, aquí resuelto reservando el hueco. */}}
-{{define "kpi-serie"}}{{if .Hay}}<svg class="sp" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{{if .Relleno}}<polygon points="{{.Relleno}}"></polygon>{{end}}<polyline points="{{.Trazo}}"></polyline></svg>{{end}}{{end}}
+{{define "kpi-serie"}}{{with .Mini}}{{if .Trazo}}<svg class="sp" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{{if .Relleno}}<polygon points="{{.Relleno}}"></polygon>{{end}}<polyline points="{{.Trazo}}"></polyline></svg>{{end}}{{end}}{{end}}
 {{define "unidad-capa"}}<span class="capa-movil">{{.EtiquetaCapa}}</span><span class="capa-escritorio">{{if eq .Capa "paquetes"}}Paquetes registrados{{else}}Solicitudes HTTP rechazadas{{end}}</span>{{end}}
 {{define "cinta-segmentos"}}
 {{- range .Segmentos}}<span class="sg {{.Clase}}" data-seg="{{.Clave}}"><span class="et">{{.Etiqueta}}</span><span class="vl">{{.Valor}}</span></span>{{end}}

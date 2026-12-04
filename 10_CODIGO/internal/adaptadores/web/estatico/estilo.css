@@ -659,23 +659,44 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .mt .mb .v{fill:color-mix(in oklab, var(--ac) 60%, var(--s3));}
 .mt .mv{grid-column:2; grid-row:1; font-family:var(--f-dat); font-size:var(--f2); color:var(--tx);}
 /* Actividad por día: un panel por serie, cada uno con su eje. */
-.grp{display:flex; flex-direction:column; gap:var(--e1);}
-.grp + .grp{margin-top:var(--e2);}
-.grh{display:flex; align-items:baseline; justify-content:space-between; gap:var(--e2);}
+.gr-series{display:grid; gap:6px;}
+.grp{display:flex; flex-direction:column; gap:3px;}
+.grh{display:flex; align-items:baseline; gap:var(--e2);}
 .grh b{font-size:var(--f2); font-weight:600; color:var(--tx2);}
-.grh .ms{font-family:var(--f-dat); font-size:var(--f1); color:var(--tx3);}
-.grc{display:grid; grid-template-columns:46px minmax(0,1fr); align-items:start; padding:var(--e2) 0 0;}
-.grl, .gry{display:block; height:112px;}
-.grl{width:100%;}
+.grc{display:grid; grid-template-columns:46px minmax(0,1fr);}
+.grt{position:relative; min-width:0;}
+.grl, .gry{display:block; height:72px;}
+.grl{position:relative; width:100%;}
 .gry{width:46px;}
 .gyt{fill:var(--tx3); font-family:var(--f-dat); font-size:9px; text-anchor:end; font-variant-numeric:tabular-nums;}
 .grl .grj{stroke:var(--lnT); stroke-width:1;}
+.grl .gr-cero{stroke:var(--ln);}
 .grl .gl{fill:none; stroke:var(--av); stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round;}
 .grl .gp{fill:none; stroke:var(--ac); stroke-width:1.4; stroke-linejoin:round;}
 .grl .ga{fill:var(--acT);}
 .grl .gz{fill:transparent;}
-.gre{grid-column:2; display:flex; margin-top:6px; font-family:var(--f-dat); font-size:10px; color:var(--tx3);}
-.gre span{flex:1; text-align:center; min-width:0;}
+.gr-sin-registro{position:absolute; inset:8% auto auto 0; height:84%; pointer-events:none;
+  border-inline-end:1px solid var(--ln); background:repeating-linear-gradient(-45deg, transparent 0 6px, rgb(255 255 255 / .032) 6px 7px);}
+.gr-historial{color:var(--tx2); font-size:11px;}
+.gr-hueco{position:absolute; left:37.5%; top:50%; transform:translate(-50%,-50%); padding:2px 4px;
+  border-radius:4px; background:var(--pan); white-space:nowrap; pointer-events:none;}
+.gre{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); margin-inline-start:46px;
+  font:11px/17px var(--f-dat); color:var(--tx3);}
+.gre span{display:flex; flex-direction:column; align-items:center; min-width:0; white-space:nowrap;}
+.gre span::before{content:""; width:1px; height:3px; background:var(--ln);}
+.gre b{font-weight:400;}
+.gre span:not(.gr-dia-movil) b{visibility:hidden;}
+@container (min-width:480px){.gre span:not(.gr-dia-movil) b{visibility:visible;}}
+.gr-valores{min-height:28px; margin:var(--e1) 0 0 42px; padding:2px 4px; border:0; background:none;
+  color:var(--ac); font:inherit; font-size:var(--f1); cursor:pointer; text-decoration:underline; text-underline-offset:3px;}
+.gr-dialogo{inline-size:min(440px,calc(100% - 24px)); max-block-size:86dvh; padding:var(--e4);
+  border:1px solid var(--ln); border-radius:var(--r-pieza); color:var(--tx); background:var(--pan);}
+.gr-dialogo::backdrop{background:rgb(0 0 0 / .45);}
+.gr-dialogo table{inline-size:100%; margin-top:var(--e2); border-collapse:collapse; font-size:var(--f1);}
+.gr-dialogo :is(td,th){padding:5px var(--e1); border-bottom:1px solid var(--lnT); text-align:right;}
+.gr-dialogo th:first-child{text-align:left;}
+.gr-dialogo td{font-family:var(--f-dat); overflow-wrap:anywhere;}
+.gr-dialogo .nota{margin:var(--e2) 0 0;}
 /* Contención: tres tablas compactas dentro de su panel. */
 .t-apa .fl, .t-blo .fl{padding:var(--e3); background:var(--s1); border-radius:var(--r-pozo); box-shadow:none;}
 .t-apa .fls, .t-blo .fls{gap:var(--e2);}
@@ -899,7 +920,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   #contencion, #bloqueos{grid-column:span 12; order:1;}
   #procedencia{grid-column:span 8; order:2;}
   #paises{grid-column:span 4; order:3;}
-  #actividad{grid-column:span 8; order:4; min-height:22rem;}
+  #actividad{grid-column:span 8; order:4;}
   #rutas{grid-column:span 4; order:5; contain:size; max-height:none;}
   #origenes{order:6;}
   #cronologia{order:7;}

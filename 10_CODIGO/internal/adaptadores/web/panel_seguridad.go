@@ -358,17 +358,9 @@ type vistaSeguridad struct {
 	// filtrar. Sin esto habria que volver a abrirlo para corregir una
 	// eleccion, que es justo cuando uno lo necesita.
 	FiltroAbierto bool
-	// Paneles es «Actividad por día»: UNO por serie, cada uno con su propio eje
-	// de valores. Ver panelGrafica en grafica_seguridad.go, donde está escrito
-	// por qué son dos marcos y no dos líneas en uno.
-	//
-	// Salen del conteo persistido del anillo (seguridad.Anillo.Serie) y NO de
-	// los eventos filtrados: la ventana del filtro gobierna la tabla, y una
-	// serie de doce días alimentada por una ventana de veinticuatro horas tenía
-	// once columnas en cero por construcción. ActividadDesde dice desde qué día
-	// hay dato de verdad.
-	Paneles        []panelGrafica
-	ActividadDesde time.Time
+	// Actividad comparte el eje temporal y conserva un eje de valores por
+	// serie. Se calcula con el historial diario de la red seleccionada.
+	Actividad actividadDiaria
 	// Procedencia es el mapa de países — ADR-0089, mapa_seguridad.go.
 	//
 	// Sale de los orígenes de la ventana antes de acotar la tabla por texto,
@@ -810,13 +802,12 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	// Y LA CAPA DE PAQUETES ENTRA AQUI, con los toques que ya se leyeron: sin
 	// ella la serie solo dibuja lo que llego a pedir algo por HTTP, y un
 	// escaneo del 443 que muere en el saludo TLS sale como un dia vacio.
-	diasActividad, actividadDesde := s.seguridad.Serie(ahora, f.Red)
+	diasActividad, _ := s.seguridad.Serie(ahora, f.Red)
 	v.ConPaquetes = hist.Hay && v.SoloInternet
 	if v.ConPaquetes {
 		diasActividad = seguridad.ConToques(diasActividad, hist.Toques)
 	}
-	v.Paneles = graficaDeActividad(diasActividad, v.ConPaquetes)
-	v.ActividadDesde = actividadDesde
+	v.Actividad = graficaDeActividad(diasActividad, v.ConPaquetes, hist.Desde)
 
 	// El mapa reutiliza los países de los orígenes de la ventana completa.
 	// La capa de paquetes se ofrece con la MISMA condición con la que se
