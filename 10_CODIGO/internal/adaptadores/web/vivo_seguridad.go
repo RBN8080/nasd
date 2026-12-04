@@ -228,7 +228,7 @@ func (s *Servidor) marcoDeSeguridad(f seguridad.Filtro) marcoSeguridad {
 //
 // Si no la pasara, o si llegara con basura, filtroDeSeguridad cae en la ventana
 // por omisión igual que la página — de modo que el peor caso es que el flujo
-// hable de «Internet · 24 horas», que es con lo que el panel abre.
+// hable de «Internet · 8 horas», que es con lo que el panel abre.
 func (s *Servidor) flujoDeSeguridad(w http.ResponseWriter, r *http.Request) {
 	emitirFlujo(s, w, r, func() (func(context.Context) (marcoSeguridad, bool), func()) {
 		t := time.NewTicker(intervaloSeguridadVivo)

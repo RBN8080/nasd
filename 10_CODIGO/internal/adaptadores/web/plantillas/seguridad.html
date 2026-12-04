@@ -402,7 +402,7 @@
      verticales en el mismo dibujo.
 
      LA SERIE SALE DEL CONTEO PERSISTIDO (pordia.go) y no de los eventos de la
-     ventana: con «24 horas» —como abre el panel— once de las doce columnas
+     ventana: con «24 horas» once de las doce columnas
      salían en cero para todo el mundo. Obedece al filtro de RED, y por eso el
      rótulo dice de qué origen habla; el de motivo y el de ventana no la tocan.
 
@@ -593,17 +593,12 @@
       </div>
       {{else}}
       {{if $.BuscarOrigenes.Texto}}
-      <p class="resultado-busqueda" role="status">Sin orígenes que coincidan en esta ventana.</p>
+      <p class="resultado-busqueda" role="status">Sin orígenes registrados para el intervalo y los filtros seleccionados.</p>
       {{else}}
-      <!-- Mismo criterio que el vacío de abajo: la cifra de paquetes vistos
-           desde siempre es lo único que distingue «no ha tocado nadie» de «el
-           sensor está muerto», porque sube con un SYN de la LAN aunque el panel
-           luego no lo enseñe. Solo se puede afirmar desde que nas-sensor relee
-           su archivo al arrancar: antes se ponía a cero en cada reinicio. -->
       <div class="vacio">
-        <p>Nadie ha tocado el nodo en esta ventana con estos filtros.</p>
+        <p>Sin orígenes registrados para el intervalo y los filtros seleccionados.</p>
         {{if .HayToques}}
-        <p class="nota">El sensor sigue mirando: lleva <b>{{.TotalToques}}</b> paquetes capturados{{if not .PaquetesDesde.IsZero}}, y conserva los recibidos desde el {{fecha .PaquetesDesde}}{{end}}.</p>
+        <p class="nota">Total del sensor · <b>{{.TotalToques}} paquetes capturados</b>.{{if not .PaquetesDesde.IsZero}} Registro conservado más antiguo de origen público · <b>{{fecha .PaquetesDesde}}</b>.{{end}}</p>
         {{end}}
       </div>
       {{end}}{{end}}
@@ -641,22 +636,16 @@
         </div>
         {{else}}
         {{if $.BuscarCronologia.Texto}}
-        <p class="resultado-busqueda" role="status">Sin eventos que coincidan en esta ventana.</p>
+        <p class="resultado-busqueda" role="status">Sin rechazos HTTP registrados para el intervalo y los filtros seleccionados.</p>
         {{else}}
-        <!-- UN VACÍO CON FECHA. Antes aquí solo ponía «Ningún rechazo en esta
-             ventana con estos filtros.», y esa frase se lee IGUAL si no ha
-             pasado nada que si dejó de grabarse. El 03/09 el responsable pasó
-             una noche creyendo que le habían vulnerado el NAS por culpa de este
-             hueco: llevaba tres días en blanco —el panel abre filtrado a
-             Internet— porque desde el 31/08 no había llamado nadie. -->
         <div class="vacio">
-          <p>Ningún rechazo en esta ventana con estos filtros.</p>
+          <p>Sin rechazos HTTP registrados para el intervalo y los filtros seleccionados.</p>
           {{if .UltimoRechazo.Hay}}
-          <p class="nota">Lo último que se registró aquí fue el <b>{{fecha .UltimoRechazo.Cuando}}</b>, desde {{.UltimoRechazo.Que}}. El registro sigue funcionando: lo que no ha habido es actividad.</p>
+          <p class="nota">Último rechazo HTTP conservado · <b>{{fecha .UltimoRechazo.Cuando}}</b> · IP de origen {{.UltimoRechazo.Que}}.</p>
           {{else}}
-          <p class="nota">No hay ningún rechazo guardado con estos filtros, tampoco fuera de esta ventana.</p>
+          <p class="nota">Sin rechazos HTTP en el historial conservado{{if not .SinFiltroDeRed}} para la red seleccionada{{end}}.</p>
           {{end}}
-          {{if .UltimoFrenado.Hay}}<p class="nota">Último cierre TCP · {{fecha .UltimoFrenado.Cuando}} · {{.UltimoFrenado.Que}}</p>{{end}}
+          {{if .UltimoFrenado.Hay}}<p class="nota">Último cierre TCP por un control vigente · <b>{{fecha .UltimoFrenado.Cuando}}</b> · {{.UltimoFrenado.Que}}.</p>{{end}}
         </div>
         {{end}}{{end}}
       </div>

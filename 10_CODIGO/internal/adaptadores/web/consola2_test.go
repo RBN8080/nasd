@@ -90,10 +90,17 @@ func TestLaVentanaEsUnEnlaceQueConservaElRestoDelFiltro(t *testing.T) {
 	if !strings.Contains(cuerpo, `href="/seguridad?horas=168&amp;motivo=credencial_incorrecta"`) {
 		t.Error("el enlace de «7 d» no conserva el motivo")
 	}
-	for _, corta := range []string{">1 h<", ">24 h<", ">7 d<", ">Todo<"} {
+	for _, corta := range []string{">8 h<", ">24 h<", ">7 d<", ">Todo<"} {
 		if !strings.Contains(cuerpo, corta) {
 			t.Errorf("falta la opción %s en el control de la ventana", corta)
 		}
+	}
+	if strings.Contains(cuerpo, ">1 h<") {
+		t.Error("el control ofrece la ventana retirada de una hora")
+	}
+	if !strings.Contains(cuerpo, `title="8 horas" class="on" aria-current="true">8 h</a>`) ||
+		!strings.Contains(cuerpo, `<option value="8" selected>8 horas</option>`) {
+		t.Error("las 8 horas deben estar seleccionadas en la barra y en el menú")
 	}
 }
 

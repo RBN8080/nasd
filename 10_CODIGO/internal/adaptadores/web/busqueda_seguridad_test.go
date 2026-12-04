@@ -166,7 +166,7 @@ func TestFechasAcotanLasTresCapasYElFlujo(t *testing.T) {
 		s.conexiones.Anotar(e.Origen, momento)
 	}
 	conSensor(t, s, momentos...)
-	q := url.Values{"desde": {"2026-10-15"}}
+	q := url.Values{"horas": {"8"}, "desde": {"2026-10-15"}}
 	cuerpo := panelSeguridad(t, s, "?"+q.Encode())
 	cronologia := seccionBuscada(t, cuerpo, "cronologia")
 	if !strings.Contains(cronologia, "/al-abrir") || !strings.Contains(cronologia, "/antes-de-cerrar") || strings.Contains(cronologia, "/al-cerrar") {

@@ -695,17 +695,17 @@ func TestElPanelDeSeguridadSeRenderizaEntero(t *testing.T) {
 func TestElRotuloDelFiltroDiceLoQueSeEstaMirando(t *testing.T) {
 	s := servidorConAuth(t)
 
-	if cuerpo := panelSeguridad(t, s, ""); !strings.Contains(cuerpo, "Internet · 24 horas") {
+	if cuerpo := panelSeguridad(t, s, ""); !strings.Contains(cuerpo, "Internet · 8 horas") {
 		t.Error("el rótulo no anuncia el filtro por omisión")
 	}
-	if cuerpo := panelSeguridad(t, s, "?red=&horas=1"); !strings.Contains(cuerpo, "Cualquier origen · 1 hora") {
+	if cuerpo := panelSeguridad(t, s, "?red=&horas=24"); !strings.Contains(cuerpo, "Cualquier origen · 24 horas") {
 		t.Error("el rótulo no siguió al desplegable")
 	}
 	// El motivo aparece SOLO cuando se ha elegido uno: «Todos los motivos» es
 	// la ausencia de filtro, y anunciarla en cada carga sería el mismo ruido
 	// que este trabajo viene a quitar.
 	conMotivo := panelSeguridad(t, s, "?motivo=credencial_incorrecta")
-	if !strings.Contains(conMotivo, "Internet · 24 horas · Credencial incorrecta") {
+	if !strings.Contains(conMotivo, "Internet · 8 horas · Credencial incorrecta") {
 		t.Error("el rótulo no anuncia el motivo elegido")
 	}
 	if strings.Contains(panelSeguridad(t, s, ""), "Todos los motivos ·") {
@@ -848,8 +848,7 @@ func TestUnEscaneoAPuertosCerradosApareceAunqueNoHablara(t *testing.T) {
 	// Sigue sin pintarse AQUÍ por un motivo distinto y más simple: al lado de
 	// una tabla con datos no contesta ninguna pregunta, y repetir números es lo
 	// que el responsable llamó «esto solo tú lo entiendes». Donde sí aparece es
-	// en el estado VACÍO, que es donde distingue «no ha tocado nadie» de «el
-	// sensor está muerto». Esa mitad la cubre TestElVacioDeToquesDiceQueElSensorSigueVivo.
+	// en el estado vacío, como contexto del historial del sensor.
 	//
 	// SE COMPRUEBA CON SU MARCADO Y NO CON EL NUMERO SUELTO, y la diferencia
 	// no es estetica: el pie de la pagina lleva la huella SHA-256 del binario
@@ -859,7 +858,7 @@ func TestUnEscaneoAPuertosCerradosApareceAunqueNoHablara(t *testing.T) {
 	// digitos, sin que nada estuviera roto. Paso el 2026-09-16, traduciendo
 	// cabeceras al ingles: cuatro pasadas en rojo, y la puerta senalando a un
 	// defecto que no existia.
-	if strings.Contains(panel, "<b>913</b>") || strings.Contains(panel, "El sensor sigue mirando") {
+	if strings.Contains(panel, "<b>913 paquetes capturados</b>") || strings.Contains(panel, "Total del sensor") {
 		t.Error("se pinta el total de paquetes junto a la tabla, donde no contesta nada")
 	}
 }
@@ -1209,13 +1208,13 @@ func rechazoViejo(s *Servidor, ip string, cuando time.Time, ruta string, m segur
 
 func TestElVacioDeRechazosDiceLaFechaDeLoUltimo(t *testing.T) {
 	s := servidorConAuth(t)
-	// Tres días atrás: la ventana por omisión son 24 horas, así que la tabla
+	// Tres días atrás: la ventana por omisión son 8 horas, así que la tabla
 	// sale vacía y el historial sigue ahí. Es exactamente lo que él tenía.
 	viejo := time.Now().Add(-72 * time.Hour)
 	rechazoViejo(s, "2a06:4883:5000::65", viejo, "/", seguridad.SinSesion)
 
 	panel := panelSeguridad(t, s, "")
-	if !strings.Contains(panel, "Lo último que se registró aquí fue el") {
+	if !strings.Contains(panel, "Último rechazo HTTP conservado") {
 		t.Fatal("la tabla vacía no dice desde cuándo lo está: se lee igual que si hubiera dejado de grabar")
 	}
 	if !strings.Contains(panel, viejo.Local().Format("2006-01-02 15:04")) {
@@ -1231,7 +1230,7 @@ func TestElVacioDeRechazosDiceLaFechaDeLoUltimo(t *testing.T) {
 func TestElVacioSinHistorialNoInventaFecha(t *testing.T) {
 	s := servidorConAuth(t)
 	panel := panelSeguridad(t, s, "")
-	if !strings.Contains(panel, "tampoco fuera de esta ventana") {
+	if !strings.Contains(panel, "Sin rechazos HTTP en el historial conservado para la red seleccionada.") {
 		t.Fatal("sin historial, el panel debe decir que no hay NADA guardado")
 	}
 	if strings.Contains(panel, "0001-01-01") {
@@ -1259,39 +1258,33 @@ func TestElVacioIdentificaElUltimoCierreTCP(t *testing.T) {
 
 	panel := panelSeguridad(t, s, "")
 	cronologia := seccionBuscada(t, panel, "cronologia")
-	if !strings.Contains(cronologia, "Último cierre TCP") || !strings.Contains(cronologia, ip) {
+	if !strings.Contains(cronologia, "Último cierre TCP por un control vigente") || !strings.Contains(cronologia, ip) {
 		t.Error("la cronología vacía debe identificar el último cierre TCP")
 	}
 }
 
-// EL SENSOR TIENE QUE PODER DECIR QUE SIGUE DESPIERTO. Su cifra de paquetes
-// vistos desde siempre sube con un SYN de la LAN aunque el panel luego no lo
-// enseñe, así que distingue «no ha tocado nadie» de «esto está muerto».
-//
-// Solo se puede afirmar desde que nas-sensor relee su archivo al arrancar: antes
-// volvía a cero en cada arranque suyo y en cada despliegue, así que un cero no
-// significaba nada.
-func TestElVacioDeToquesDiceQueElSensorSigueVivo(t *testing.T) {
+func TestElVacioDeOrigenesMuestraElTotalYElPrimerRegistroConservado(t *testing.T) {
 	s := servidorConAuth(t)
 	s.rutaToques = filepath.Join(t.TempDir(), "toques")
-	// Solo toques de CASA: el sensor está vivo y ha visto 42 paquetes, pero la
-	// tabla —que solo enseña Internet— sale vacía.
+	// El único paquete reciente es de la LAN. El de origen público se conserva
+	// aunque esté fuera de la ventana de 8 horas.
 	arranque := time.Now().UTC().Add(-time.Hour)
+	primerPublico := arranque.Add(-9 * time.Hour)
 	cuerpo := "# total-visto: 42\n" +
-		arranque.Format(time.RFC3339) + " 192.168.1.23 445 syn\n"
+		arranque.Format(time.RFC3339) + " 192.168.1.23 445 syn\n" +
+		primerPublico.Format(time.RFC3339) + " 203.0.113.7 443 syn\n"
 	if err := os.WriteFile(s.rutaToques, []byte(cuerpo), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	panel := panelSeguridad(t, s, "")
-	if !strings.Contains(panel, "El sensor sigue mirando") {
-		t.Fatal("la tabla de toques vacía no dice que el sensor siga vivo")
-	}
-	// Con su marcado, por lo mismo que el hermano de arriba: buscar "42" suelto
-	// podria darse por bueno por la huella del pie, y entonces esta prueba
-	// pasaria sin comprobar lo que dice comprobar.
-	if !strings.Contains(panel, "<b>42</b>") {
-		t.Error("no se pinta la cifra de paquetes vistos, que es la prueba de vida")
+	origenes := seccionBuscada(t, panelSeguridad(t, s, ""), "origenes")
+	for _, texto := range []string{"Sin orígenes registrados para el intervalo y los filtros seleccionados.",
+		"Total del sensor · <b>42 paquetes capturados</b>",
+		"Registro conservado más antiguo de origen público · <b>" + primerPublico.Local().Format(formatoFecha) + "</b>",
+	} {
+		if !strings.Contains(origenes, texto) {
+			t.Errorf("falta %q en Orígenes", texto)
+		}
 	}
 }
 
@@ -1355,7 +1348,7 @@ func puntosDe(t *testing.T, cuerpo, clase string) []float64 {
 }
 
 // EL DÍA DE UN ESCANEO DEJA DE SALIR PLANO. El toque se pone 30 horas atrás a
-// propósito: cae FUERA de la ventana de 24 horas con la que el panel abre —así
+// propósito: cae FUERA de la ventana de 8 horas con la que el panel abre —así
 // que la tabla no lo enseña— y DENTRO de la serie de la gráfica, que es
 // exactamente la situación que el responsable describió.
 func TestLaGraficaDibujaUnDiaConPaquetesYSinRechazos(t *testing.T) {

@@ -68,6 +68,48 @@ func valorDelMarco(t *testing.T, m marcoSeguridad, clave string) string {
 	return ""
 }
 
+func TestVentanasDeSeguridadCoincidenEnPaginaYFlujo(t *testing.T) {
+	s := servidorConAuth(t)
+	ahora := time.Now()
+	momentos := []time.Time{
+		ahora.Add(-169 * time.Hour),
+		ahora.Add(-25 * time.Hour),
+		ahora.Add(-8*time.Hour - time.Minute),
+		ahora.Add(-8*time.Hour + time.Minute),
+	}
+	for _, momento := range momentos {
+		e := rechazoViejo(s, "203.0.113.7", momento, "/ensayo", seguridad.SinSesion)
+		s.conexiones.Anotar(e.Origen, momento)
+	}
+	conSensor(t, s, momentos...)
+
+	casos := []struct {
+		nombre, consulta, total string
+	}{
+		{"inicial", "", "1"},
+		{"8 horas", "?horas=8", "1"},
+		{"24 horas", "?horas=24", "2"},
+		{"7 días", "?horas=168", "3"},
+		{"todo lo guardado", "?horas=0", "4"},
+		{"enlace antiguo", "?horas=1", "1"},
+		{"valor fuera del catálogo", "?horas=9999999999", "1"},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			cuerpo := panelSeguridad(t, s, caso.consulta)
+			marco := s.marcoDeSeguridad(filtroDeConsulta(t, caso.consulta))
+			for _, clave := range []string{"paquetes", "conexiones", "rechazos"} {
+				if valor := valorDeCifra(t, cuerpo, clave); valor != caso.total {
+					t.Errorf("%s en página: %q, se esperaba %s", clave, valor, caso.total)
+				}
+				if valor := valorDelMarco(t, marco, clave); valor != caso.total {
+					t.Errorf("%s en flujo: %q, se esperaba %s", clave, valor, caso.total)
+				}
+			}
+		})
+	}
+}
+
 // CADA CUADRO DE LA PÁGINA TIENE ANCLA EN EL FLUJO, y al revés. Espejo de
 // TestCadaFilaVivaDeLaPaginaTieneAnclaEnElFlujo, y por el mismo motivo: si una
 // clave deja de coincidir, ese cuadro se queda congelado y no falla nada a

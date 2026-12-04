@@ -35,17 +35,14 @@ import (
 // responsable pidió ver los números moverse mientras mira— y el ritmo: dos
 // segundos, no los 250 ms de /estado.
 
-// ventanaPorOmision es el «últimas 24 horas» que pidió el responsable.
-const ventanaPorOmision = 24 * time.Hour
-
-// ventanas ofrecidas. Se quedan en cuatro a propósito: con un anillo de 2000
+// La primera ventana es la que se aplica al abrir el panel. Con un anillo de 2000
 // eventos, ofrecer «último mes» prometería una profundidad que la estructura
 // no puede dar en un nodo con tráfico.
 var ventanas = []struct {
 	Etiqueta string
 	Horas    int
 }{
-	{"1 hora", 1},
+	{"8 horas", 8},
 	{"24 horas", 24},
 	{"7 días", 168},
 	{"Todo lo guardado", 0},
@@ -250,7 +247,7 @@ type vistaSeguridad struct {
 	// El aviso se esfumaba justo cuando hacía falta.
 	UltimoRechazo ultimoHecho
 	UltimoFrenado ultimoHecho
-	// FiltroActivo es el rótulo que acompaña al título: «Internet · 24 horas».
+	// FiltroActivo es el rótulo que acompaña al título: «Internet · 8 horas».
 	//
 	// Sustituye a la frase que explicaba en prosa que la página abre filtrada
 	// (ADR-0065). Aquella existía solo porque el desplegable que lo demuestra
@@ -455,7 +452,7 @@ type opcionFiltro struct {
 	Etiqueta string
 	Elegido  bool
 	// Corta y Enlace solo los llevan las ventanas: son el control segmentado
-	// de la barra de órdenes («1 h · 24 h · 7 d · Todo»), y cada uno es un
+	// de la barra de órdenes («8 h · 24 h · 7 d · Todo»), y cada uno es un
 	// enlace que conserva el resto del filtro, como la capa del mapa.
 	Corta  string
 	Enlace string
@@ -528,11 +525,14 @@ func (s *Servidor) soltarApartado(w http.ResponseWriter, r *http.Request) {
 //
 // Devuelve también las horas y la red en crudo porque de ellas salen las
 // opciones de los desplegables, que el flujo no necesita y la página sí.
-func filtroDeSeguridad(q url.Values) (f seguridad.Filtro, horas time.Duration, redElegida string) {
-	horas = ventanaPorOmision / time.Hour
-	if v := q.Get("horas"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			horas = time.Duration(n)
+func filtroDeSeguridad(q url.Values) (f seguridad.Filtro, horas int, redElegida string) {
+	horas = ventanas[0].Horas
+	if n, err := strconv.Atoi(q.Get("horas")); err == nil {
+		for _, ventana := range ventanas {
+			if n == ventana.Horas {
+				horas = n
+				break
+			}
 		}
 	}
 	// LOS FILTROS POR DIRECCIÓN, RUTA Y GRAVEDAD SE RETIRARON (ADR-0065). Los
@@ -544,7 +544,7 @@ func filtroDeSeguridad(q url.Values) (f seguridad.Filtro, horas time.Duration, r
 	// horas=0 significa «todo lo guardado»: Desde queda en el cero de
 	// time.Time, que el anillo interpreta como sin límite inferior.
 	if horas > 0 {
-		f.Desde = time.Now().Add(-horas * time.Hour)
+		f.Desde = time.Now().Add(-time.Duration(horas) * time.Hour)
 	}
 	if fechas := leerFechas(q, "desde", "hasta"); fechas.Activa() {
 		f.Desde, f.Hasta = fechas.inicio, fechas.fin
@@ -692,7 +692,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	// filtro activo sale de ELLAS y no de los parámetros crudos de la URL: si
 	// salieran de sitios distintos, el rótulo podría decir «Internet» mientras
 	// el desplegable enseña otra cosa.
-	ventanas := opcionesDeVentana(int(horas))
+	ventanas := opcionesDeVentana(horas)
 	fechas := fechasDe(q, "desde", "hasta", "")
 	for i := range ventanas {
 		ventanas[i].Enlace = enlaceDeSeguridad(q, map[string]string{"horas": ventanas[i].Valor, "desde": "", "hasta": ""})
@@ -804,7 +804,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// LA SERIE NO PASA POR EL FILTRO DE VENTANA, y ese era el defecto: con
-	// «24 horas» —que es como abre el panel— once de las doce columnas salían
+	// «24 horas» once de las doce columnas salían
 	// en cero para todo el mundo. Sí obedece al filtro de RED, que es el que
 	// decide de quién se está hablando en toda la página. Ver pordia.go.
 	// Y LA CAPA DE PAQUETES ENTRA AQUI, con los toques que ya se leyeron: sin
@@ -924,8 +924,7 @@ func opcionesDeMotivo(elegido string) []opcionFiltro {
 	return out
 }
 
-// elegida devuelve la opción marcada, o la vacía si ninguna lo está — que es lo
-// que pasa con un valor inventado en la URL, como «?horas=5».
+// elegida devuelve la opción marcada, o la vacía si ninguna lo está.
 func elegida(opciones []opcionFiltro) opcionFiltro {
 	for _, o := range opciones {
 		if o.Elegido {
@@ -980,7 +979,7 @@ func ultimoFrenadoDe(bloqueos []seguridad.Entrada, apartados []seguridad.Apartad
 	return out
 }
 
-// rotuloDeFiltro compone el «Internet · 24 horas» que acompaña al título.
+// rotuloDeFiltro compone el «Internet · 8 horas» que acompaña al título.
 //
 // El motivo solo aparece cuando se ha elegido uno: «Todos los motivos» es la
 // AUSENCIA de filtro, y anunciarla en cada carga sería el mismo ruido que este
