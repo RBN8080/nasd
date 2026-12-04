@@ -1,6 +1,7 @@
 {{define "listado.html"}}<!doctype html>
-<html lang="es">
+<html lang="es" data-vista-archivos="mosaico">
 <head>
+<script src="/estatico/vista-archivos.js"></script>
 {{template "cabeza" (printf "NAS — %s" .Ruta.Nombre)}}
 </head>
 <body>
@@ -84,16 +85,30 @@
   </a>
   {{end}}
 
-  {{/* La miga de pan vive en la barra de órdenes, a la derecha: dice DÓNDE
-       se está, que es contexto de este módulo y de ninguno más. */}}
-  <nav class="miga rango">
-    {{range .Migas}}<a href="{{listadoCon . $.Orden}}">{{if .EsRaiz}}Inicio{{else}}{{.Nombre}}{{end}}</a>{{end}}
-  </nav>
 </div>
 
 {{template "marco-cuerpo" .}}
 
 {{if .Mensaje}}<p class="msg {{if .EsError}}mal{{end}}">{{.Mensaje}}</p>{{end}}
+
+<div class="barra-archivos">
+  <nav class="ruta-archivos" aria-label="Ruta de la carpeta">
+    {{range .Migas}}<a href="{{listadoCon . $.Orden}}"{{if eq .Rel $.Ruta.Rel}} aria-current="location"{{end}}>{{if .EsRaiz}}Inicio{{else}}{{.Nombre}}{{end}}</a>{{end}}
+  </nav>
+  <div class="ajustes-archivos">
+    <span class="nota">{{len .Entradas}} {{if eq (len .Entradas) 1}}elemento{{else}}elementos{{end}}{{if .Truncado}} en pantalla{{end}}</span>
+    <div id="vistas-archivos" class="sgg vistas-archivos" role="group" aria-label="Vista de archivos" hidden>
+      <button type="button" data-vista="mosaico" aria-pressed="true" aria-controls="entradas-archivos">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Mosaico
+      </button>
+      <button type="button" data-vista="lista" aria-pressed="false" aria-controls="entradas-archivos">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/></svg>
+        Lista
+      </button>
+    </div>
+  </div>
+</div>
 
 <div class="t-arc">
   <!-- LOS ENCABEZADOS ORDENAN, Y CADA UNO TIENE UNA SOLA DIRECCIÓN (P-3).
@@ -104,14 +119,15 @@
        recién tocado. El orden viaja en la URL, así que un enlace copiado lo
        conserva. -->
   <div class="th">
-    <a class="{{if eq .Orden "nombre"}}act{{end}}" href="{{listadoCon .Ruta "nombre"}}">Nombre</a>
-    <a class="{{if eq .Orden "tamano"}}act{{end}}" href="{{listadoCon .Ruta "tamano"}}">Tamaño</a>
-    <a class="{{if eq .Orden "modificado"}}act{{end}}" href="{{listadoCon .Ruta "modificado"}}">Modificado</a>
-    <span></span>
+    <span class="orden-mosaico">Ordenar por</span>
+    <a {{if eq .Orden "nombre"}}class="act" {{end}}href="{{listadoCon .Ruta "nombre"}}"{{if eq .Orden "nombre"}} aria-current="true"{{end}}>Nombre</a>
+    <a {{if eq .Orden "tamano"}}class="act" {{end}}href="{{listadoCon .Ruta "tamano"}}"{{if eq .Orden "tamano"}} aria-current="true"{{end}}>Tamaño</a>
+    <a {{if eq .Orden "modificado"}}class="act" {{end}}href="{{listadoCon .Ruta "modificado"}}"{{if eq .Orden "modificado"}} aria-current="true"{{end}}>Modificado</a>
+    <span class="columna-acciones"></span>
   </div>
-  <div class="fls">
+  <div class="fls" id="entradas-archivos">
     {{if not .Ruta.EsRaiz}}
-    <div class="fl">
+    <div class="fl subir-nivel">
       <div class="cl"><a class="nomb" href="{{listadoCon .Ruta.Padre $.Orden}}">
         <span class="ico-f"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
         <span class="txt">Subir un nivel</span></a></div>
@@ -119,7 +135,7 @@
     </div>
     {{end}}
     {{range .Entradas}}
-    <div class="fl">
+    <div class="fl entrada-archivo">
       <!-- EL NOMBRE ABRE; SOLO EL MENÚ DESCARGA (RF-25). Hasta D-23 esto
            apuntaba a /descargar, que ordena «attachment»: el navegador hacía
            lo correcto y el producto pedía lo que no quería.
@@ -138,12 +154,14 @@
         <a class="nomb" href="{{listadoCon .Ruta $.Orden}}">
           <span class="ico-f"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
           <span class="txt">{{.Nombre}}</span>
+          <span class="dato-mosaico">Carpeta</span>
         </a>
         {{else}}{{$tipo := apertura .Nombre}}
         <a class="nomb" href="{{abrirCon .Ruta $.Orden}}"{{if and $.EsHTTPS (eq $tipo.Clase "imagen")}} target="_blank" rel="noopener"{{end}}>
           {{if eq $tipo.Clase "imagen"}}<img class="ico-f" src="/miniatura/{{rutaURL .Ruta.Rel}}" alt="" loading="lazy">
           {{else}}<span class="ico-f ext">{{ext .Nombre}}</span>{{end}}
           <span class="txt">{{.Nombre}}</span>
+          <span class="dato-mosaico">{{tamano .Tamano}}</span>
         </a>
         {{end}}
       </div>
@@ -154,7 +172,7 @@
              tabla cabe en el móvil y las acciones destructivas dejan de
              estar a un clic por accidente. -->
         <details class="menu menu-fila">
-          <summary class="menu-p" title="Acciones" aria-label="Acciones">⋯</summary>
+          <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.Nombre}}">⋯</summary>
           <div class="menu-panel">
             <!-- PRIMERA OPCIÓN, y el único gesto de toda la interfaz que
                  descarga. Va en <form> para que se lea como las demás. -->

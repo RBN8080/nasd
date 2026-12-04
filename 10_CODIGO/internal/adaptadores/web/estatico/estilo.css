@@ -369,6 +369,47 @@ details.plg[open] > summary::before{transform:rotate(45deg);}
 .nomb .txt{font-size:var(--f3); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .ico-f{width:40px; height:40px; flex:0 0 40px; border-radius:10px; display:grid; place-items:center; background:var(--s2); color:var(--tx2); font-weight:700; object-fit:cover;}
 .ico-f.ext{font-family:var(--f-dat); font-size:var(--f1); font-weight:500; text-transform:uppercase;}
+.barra-archivos, .ajustes-archivos{display:flex; align-items:center; flex-wrap:wrap; gap:var(--e2) var(--e3); min-width:0;}
+.barra-archivos{justify-content:space-between;}
+.ruta-archivos{display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--e2); min-width:0; font-size:var(--f2); color:var(--ac);}
+.ruta-archivos a{display:flex; align-items:center; gap:var(--e2); min-height:44px; max-width:100%; overflow-wrap:anywhere;}
+.ruta-archivos a + a::before{content:""; inline-size:5px; block-size:5px; flex:none; border-block-start:1px solid var(--tx3); border-inline-end:1px solid var(--tx3); transform:rotate(45deg);}
+.ruta-archivos a[aria-current]{font-weight:600; color:var(--tx);}
+.vistas-archivos button{display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:0 var(--e3);
+  border:0; border-radius:var(--rc); background:transparent; color:var(--tx2); cursor:pointer; font-size:var(--f2); font-weight:600;}
+.vistas-archivos button[aria-pressed=true]{background:var(--ac); color:var(--s0);}
+.t-arc .dato-mosaico, .t-arc .orden-mosaico{display:none;}
+
+[data-vista-archivos=mosaico] .t-arc .th{display:flex; align-items:center; flex-wrap:wrap; gap:0 var(--e3); padding:0; margin-bottom:var(--e2); box-shadow:none;}
+[data-vista-archivos=mosaico] .t-arc .th :is(a, .orden-mosaico){font-size:var(--f1); font-weight:500; letter-spacing:normal; text-transform:none; color:var(--tx3);}
+[data-vista-archivos=mosaico] .t-arc .th a{display:inline-flex; align-items:center; min-height:44px; color:var(--tx2);}
+[data-vista-archivos=mosaico] .t-arc .th a.act{font-weight:650; color:var(--ac);}
+[data-vista-archivos=mosaico] .t-arc .orden-mosaico{display:inline;}
+[data-vista-archivos=mosaico] .t-arc .columna-acciones{display:none;}
+[data-vista-archivos=mosaico] .t-arc .fls{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--e2);}
+[data-vista-archivos=mosaico] .t-arc :is(.subir-nivel,.vacio){grid-column:1 / -1;}
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo{position:relative; display:flex; flex-direction:column; align-items:stretch; gap:0; padding:0;
+  border-radius:var(--r-pozo); background:var(--s2); box-shadow:inset 0 0 0 1px var(--ln);}
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo > .cl:first-child{display:flex; flex:1;}
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo > .cl:nth-child(2),
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo > .cl:nth-child(3){display:none;}
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo > .cl:last-child{position:absolute; inset-block-start:var(--e1); inset-inline-end:var(--e1);}
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo .nomb{flex:1; flex-direction:column; align-items:flex-start; gap:4px; min-height:100px; padding:var(--e3); border-radius:var(--r-pozo);}
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo .ico-f{width:38px; height:34px; flex:0 0 34px; border-radius:var(--r-pozo); background:var(--s3); color:var(--ac);}
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo .ico-f.ext{color:var(--tx2);}
+[data-vista-archivos=mosaico] .t-arc .entrada-archivo .txt{font-size:var(--f2); font-weight:600; white-space:normal; overflow-wrap:anywhere;}
+[data-vista-archivos=mosaico] .t-arc .dato-mosaico{display:block; font-family:var(--f-dat); font-size:var(--f1); color:var(--tx3);}
+@container app (min-width:560px){
+  [data-vista-archivos=mosaico] .t-arc .fls{grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:var(--e3);}
+  [data-vista-archivos=mosaico] .t-arc .entrada-archivo .nomb{min-height:108px;}
+}
+@container app (min-width:880px){
+  .ruta-archivos a, .vistas-archivos button, [data-vista-archivos=mosaico] .t-arc .th a{min-height:32px;}
+}
+@media (hover:hover){
+  .ruta-archivos a:hover, [data-vista-archivos=mosaico] .t-arc .th a:hover{text-decoration:underline; text-underline-offset:3px;}
+  .vistas-archivos button[aria-pressed=false]:hover, [data-vista-archivos=mosaico] .t-arc .entrada-archivo:hover{background:var(--s3);}
+}
 .menu-p{width:44px; height:44px; display:grid; place-items:center; border-radius:var(--rc); color:var(--tx2); cursor:pointer; font-size:20px; line-height:1;
   list-style:none; transition:background-color var(--d1) var(--c-std), transform var(--d1) var(--c-std);}
 .menu-p::-webkit-details-marker{display:none;}

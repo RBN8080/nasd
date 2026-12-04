@@ -410,7 +410,7 @@ func TestSoloSonPublicosLosAssetsQueElFormularioNecesita(t *testing.T) {
 	inventada := observar(t, s, "GET", "/estatico/no-existe-jamas.js")
 	for _, a := range []string{
 		"/estatico/subida.js", "/estatico/cuentas.js", "/estatico/estado.js",
-		"/estatico/menus.js", "/estatico/visor.js",
+		"/estatico/menus.js", "/estatico/visor.js", "/estatico/vista-archivos.js",
 	} {
 		got := observar(t, s, "GET", a)
 		if got.estado != http.StatusNotFound {

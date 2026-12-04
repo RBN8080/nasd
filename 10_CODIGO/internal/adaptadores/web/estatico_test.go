@@ -78,6 +78,7 @@ func TestLosRecursosEstaticosSeSirven(t *testing.T) {
 		"/estatico/menus.js",
 		"/estatico/estado.js",
 		"/estatico/subida.js",
+		"/estatico/vista-archivos.js",
 		"/estatico/visor.js",
 	} {
 		w := httptest.NewRecorder()
