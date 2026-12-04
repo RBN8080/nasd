@@ -72,7 +72,12 @@
   /* Alto fijo de la barra superior en el teléfono: la cinta de Seguridad se
      pega justo debajo y tiene que saber dónde. */
   --alto-f1:calc(74px + env(safe-area-inset-top, 0px));
-  --alto-cinta:40px;
+  --alto-tabs:64px;
+  --alto-orden:48px;
+  --margen-ordenes:calc(var(--inset-inf) * .5 + var(--alto-tabs) + var(--e3));
+  --alto-cinta:34px;
+  --cinta-pegada:var(--alto-cinta);
+  --posicion-cinta:sticky;
 }
 
 /* ═════ BASE ═════ */
@@ -145,13 +150,12 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .vw{display:flex; flex-direction:column; gap:var(--e3);}
 
 /* D19: las órdenes bajan al pulgar, encima de las pestañas. */
-.ordenes{--margen-ordenes:calc(var(--inset-inf) * .5 + 64px + var(--e3));
-  grid-area:ordenes; position:sticky; z-index:25; bottom:var(--margen-ordenes);
+.ordenes{grid-area:ordenes; position:sticky; z-index:25; bottom:var(--margen-ordenes);
   display:flex; flex-wrap:wrap; gap:var(--e2); padding:0 var(--e3); margin-bottom:var(--e3); pointer-events:none;}
 .ordenes:empty{display:none;}
 .ordenes > *{pointer-events:auto;}
 .ordenes > details, .ordenes > form{position:static; margin:0;}
-.od{display:inline-flex; align-items:center; gap:var(--e2); min-height:48px; padding:0 var(--e5); border:0; border-radius:var(--rc);
+.od{display:inline-flex; align-items:center; gap:var(--e2); min-height:var(--alto-orden); padding:0 var(--e5); border:0; border-radius:var(--rc);
   background:var(--s3); color:var(--tx); font-size:var(--f3); font-weight:600; cursor:pointer; white-space:nowrap; list-style:none;
   box-shadow:0 0 0 1px color-mix(in oklch, var(--ln) 70%, transparent), 0 8px 24px rgb(0 0 0 / .35);
   transition:transform var(--d1) var(--c-std), background-color var(--d1) var(--c-std);}
@@ -167,7 +171,7 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .sgg a.on{background:var(--ac); color:var(--s0);}
 
 /* D20: pestañas flotantes en cápsula, sobre la zona segura. */
-.tabs{grid-area:tabs; position:sticky; bottom:calc(var(--inset-inf) * .5); z-index:30; display:flex; gap:2px; height:64px;
+.tabs{grid-area:tabs; position:sticky; bottom:calc(var(--inset-inf) * .5); z-index:30; display:flex; gap:2px; height:var(--alto-tabs);
   margin:0 var(--e3) max(var(--e3), calc(var(--inset-inf) * .5)); padding:6px; border-radius:var(--rc);
   background:var(--s3); box-shadow:0 0 0 1px color-mix(in oklch, var(--ln) 70%, transparent), 0 12px 32px rgb(0 0 0 / .5);}
 .tb{position:relative; flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
@@ -232,7 +236,6 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .menu-filtros .rango-fechas{width:100%;}
 .ordenes .rango.con-fechas{display:block; flex-basis:100%; width:fit-content; padding:4px var(--e3); border-radius:var(--rc);
   background:var(--s3); color:var(--tx2); font-size:var(--f1);}
-#contencion, #bloqueos, #origenes, #cronologia{scroll-margin-top:calc(var(--alto-f1) + var(--e2));}
 .vivo{display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 8px; border-radius:var(--rc); background:var(--okT);
   color:var(--ok); font-size:var(--f1); font-weight:600; white-space:nowrap;}
 .vivo i{width:7px; height:7px; border-radius:50%; background:currentColor; animation:latir 2s ease-in-out infinite;}
@@ -460,9 +463,8 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 @container app (width < 880px){
   .ordenes-seguridad .sgg a{padding-inline:var(--e2);}
   .ordenes-seguridad .od{padding-inline:var(--e3);}
-  .ordenes-seguridad .menu-panel{--alto-ordenes:48px; right:auto; width:min(22rem, calc(100% - 2 * var(--e3)));
-    max-height:min(70dvh, calc(100svh - var(--margen-ordenes) - var(--alto-ordenes) - 2 * var(--e2)));}
-  .ordenes-seguridad:has(.rango.con-fechas) .menu-panel{--alto-ordenes:calc(48px + 2.75rem);}
+  .ordenes-seguridad .menu-panel{right:auto; width:min(22rem, calc(100% - 2 * var(--e3)));
+    max-height:min(70dvh, calc(100svh - var(--margen-ordenes) - var(--alto-ordenes-seguridad) - 2 * var(--e2)));}
 }
 .menu-filtros > .menu-panel{overscroll-behavior:contain;}
 .menu-fila .menu-panel{position:fixed; left:var(--e2); right:var(--e2); bottom:calc(var(--inset-inf) * .5 + var(--e2)); max-height:80dvh; overflow-y:auto;
@@ -548,7 +550,16 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 /* La cinta en vivo (ADR-0090): piloto fijo, pista que corre, se para al posar. */
 .marq{display:flex; flex-wrap:nowrap; align-items:center; gap:var(--e2); min-height:var(--alto-cinta); padding:4px 4px 4px 6px; background:var(--s0);
   border-radius:var(--rc); box-shadow:inset 0 0 0 1px var(--lnT), 0 6px 16px rgb(0 0 0 / .35); overflow:hidden;}
-.vw > .marq{position:sticky; z-index:19; min-width:0;}
+.vw > .marq{position:var(--posicion-cinta); top:var(--alto-f1); z-index:19; min-width:0;}
+/* Las anclas y el foco usan el espacio entre las barras que quedan pegadas. */
+:root:has([data-modulo="seguridad"]){--alto-ordenes-seguridad:var(--alto-orden);
+  scroll-padding-block:calc(var(--alto-f1) + var(--cinta-pegada) + var(--e2))
+    calc(var(--margen-ordenes) + var(--alto-ordenes-seguridad) + var(--e2));}
+:root:has(.ordenes-seguridad .rango.con-fechas){--alto-ordenes-seguridad:calc(var(--alto-orden) + 2.75rem);}
+/* Con poca altura, la cinta se lee al pasar y libera el espacio de lectura. */
+@media (max-height:480px){
+  :root{--cinta-pegada:0px; --posicion-cinta:static;}
+}
 .pil{flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 8px; border-radius:var(--rc); font-size:var(--f1); font-weight:600;
   white-space:nowrap; background:var(--s3); color:var(--tx3);}
 .pil i{width:7px; height:7px; border-radius:50%; background:currentColor; flex:0 0 7px;}
@@ -745,15 +756,12 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 [data-modulo="seguridad"] .it1 a.ip{color:var(--ac);}
 [data-modulo="seguridad"] .it1 a.ip:hover{text-decoration:underline;}
 @media (max-width:879px){
-  :root:has([data-modulo="seguridad"]){scroll-padding-top:calc(var(--alto-f1) + var(--alto-cinta) + var(--e2));}
-  #contencion, #bloqueos, #origenes, #cronologia{scroll-margin-top:0;}
   [data-modulo="seguridad"] .cuerpo{padding-top:var(--e2);}
   [data-modulo="seguridad"] .kpis{grid-template-columns:repeat(6,minmax(0,1fr));}
   [data-modulo="seguridad"] .kpis > .kpi{grid-column:span 2; padding:var(--e2);}
   [data-modulo="seguridad"] .kpis > .kpi:nth-last-child(-n+2){grid-column:span 3;}
   [data-modulo="seguridad"] .kpi :is(.q,.n,.d){overflow-wrap:anywhere;}
   [data-modulo="seguridad"] .kpi .sp{height:18px; margin-top:auto;}
-  .vw > .marq{top:var(--alto-f1);}
   .marq-caja{flex-basis:3.5rem; min-width:3.5rem;}
   .marq .pil{flex:0 1 auto; min-width:0; gap:var(--e1); padding-inline:6px; font-size:.6875rem;}
   .marq .pil :is(.pil-txt,.pil-hr){min-width:0; overflow:hidden; text-overflow:ellipsis;}
@@ -879,9 +887,8 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .rail{display:flex; flex-direction:column; gap:var(--e2); padding:var(--e4) var(--e3); overflow-y:auto;}
   .marca{display:flex; flex-direction:column; gap:2px; padding:var(--e2) var(--e3) var(--e3);}
   .marca .nm{display:flex; flex-direction:column; gap:2px; min-width:0;}
-  .marca .nm b{font-size:var(--f4); font-weight:700; letter-spacing:-.01em; overflow:hidden; text-overflow:ellipsis;}
-  .marca .nm span{display:flex; align-items:center; gap:6px; font-family:var(--f-dat); font-size:var(--f2); color:var(--tx3);}
-  .marca .nm span i{width:8px; height:8px; border-radius:2px; background:var(--ok); display:block;}
+  .marca .nm b{font-size:var(--f4); font-weight:700; letter-spacing:-.01em;}
+  .marca [data-uptime-ms]{font-family:var(--f-dat); font-size:.6875rem; color:var(--tx3); white-space:nowrap;}
   .gr{display:flex; flex-direction:column; gap:2px;}
   .gr .cab{font-size:var(--f1); font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--tx3); padding:var(--e4) var(--e3) var(--e2);}
   .ni{display:flex; align-items:center; gap:var(--e3); min-height:40px; padding:0 var(--e3); border-radius:var(--rc); color:var(--tx2); font-size:var(--f3);
@@ -912,6 +919,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .tv{flex-direction:row; align-items:baseline; gap:var(--e3);}
   .app[data-modulo="archivos"] .tv .sb{display:none;}
   .cuerpo{overflow-y:auto; margin:0 var(--e2) var(--e2) 0; padding:var(--e2) var(--e5) var(--e6); background:var(--s1); border-radius:0 0 var(--r-hoja) var(--r-hoja);}
+  [data-modulo="seguridad"] .cuerpo{scroll-padding-block:calc(var(--cinta-pegada) + var(--e2)) var(--e2);}
   .tabs{display:none;}
   .ordenes{position:relative; bottom:auto; z-index:auto; padding:0; margin:0; pointer-events:auto; align-items:center;}
   .od{min-height:36px; padding:0 var(--e4); font-size:var(--f2); color:var(--tx2); background:var(--s2); box-shadow:none;}
@@ -928,15 +936,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .ordenes-seguridad .rango{grid-area:1 / 2; max-width:100%; overflow-wrap:anywhere; white-space:normal; text-align:end;}
   .tablero{grid-template-columns:repeat(12, minmax(0,1fr));}
   .s12{grid-column:span 12;} .s8{grid-column:span 8;} .s7{grid-column:span 7;} .s6{grid-column:span 6;} .s5{grid-column:span 5;} .s4{grid-column:span 4;}
-  /* Contención y bloqueos ocupan filas propias. El mapa y la actividad
-     ocupan ocho columnas, y países y rutas ocupan cuatro. */
-  #contencion, #bloqueos{grid-column:span 12; order:1;}
-  #procedencia{grid-column:span 8; order:2;}
-  #paises{grid-column:span 4; order:3;}
-  #actividad{grid-column:span 8; order:4;}
-  #rutas{grid-column:span 4; order:5; contain:size; max-height:none;}
-  #origenes{order:6;}
-  #cronologia{order:7;}
+  #rutas{contain:size; max-height:none;}
   /* Países toma el alto del mapa solo cuando hay geometría; en vacío conserva
      alto propio y no colapsa. Su barra sigue dentro del cuadro. */
   .tablero:has(#procedencia .mfig) #paises{contain:size; max-height:none;}
@@ -976,7 +976,6 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .buscador-seguridad{min-height:30px;}
   .buscador-seguridad input{font-size:var(--f2);}
   .buscador-seguridad button, .buscador-seguridad a{flex-basis:32px;}
-  #contencion, #bloqueos, #origenes, #cronologia{scroll-margin-top:3.5rem;}
   .fechas-seguridad > summary{min-height:32px; padding-block:4px;}
   .campos-fechas input{min-height:36px; font-size:var(--f2);}
   .capa-movil{display:none;}
@@ -984,9 +983,6 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   p.capa-escritorio{display:block;}
   #procedencia .mctl, #procedencia .sgg{min-width:0; max-width:100%; flex-wrap:wrap;}
   #procedencia .sgg a{white-space:normal;}
-}
-@container (max-width:879px){
-  .prim{order:-1;}
 }
 /* LOS MENÚS MIDEN LA VENTANA, NO EL PANEL (v1.136.0). Cada .sc es un
    contenedor, y un menú dentro de uno —las subidas a medias de Resumen—
@@ -1067,6 +1063,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .marq-caja{overflow-x:auto; overflow-anchor:none; scrollbar-width:none;}
 }
 @media (min-width:880px) and (prefers-reduced-motion:reduce){
+  :root{--cinta-pegada:0px; --posicion-cinta:static;}
   .marq{flex-wrap:wrap; border-radius:var(--r-pieza); padding:var(--e2);}
   .marq-caja{flex-basis:100%; overflow:visible;}
   .marq-pista{width:auto;}

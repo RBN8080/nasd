@@ -1,13 +1,48 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"nasd/internal/adaptadores/sistema"
 )
+
+func TestTiempoNodoUsaSegundosYSoloSeSirveAlSuperusuario(t *testing.T) {
+	if got := textoTiempoNodo((365+23)*24*time.Hour + 4*time.Hour + 8*time.Minute + 37*time.Second); got != "1 a 23 d 04 h 08 min 37 s" {
+		t.Fatalf("tiempo de arranque: %q", got)
+	}
+	s, _ := servidorMultiusuario(t)
+	rutas := s.Rutas()
+	const origen = "192.168.1.18:5000"
+	const ruta = "/estado/uptime"
+	if w := pedirDesde(t, rutas, http.MethodGet, ruta, origen, nil); w.Code == http.StatusOK {
+		t.Fatal("se entregó el tiempo del nodo sin sesión")
+	}
+	cuenta := sesionAbiertaPara(t, s, "juan")
+	if w := pedirDesde(t, rutas, http.MethodGet, ruta, origen, cuenta); w.Code != http.StatusForbidden {
+		t.Fatalf("una cuenta de archivos recibió %d al pedir el tiempo del nodo", w.Code)
+	}
+	if w := pedirDesde(t, rutas, http.MethodGet, "/", origen, cuenta); strings.Contains(w.Body.String(), `data-uptime-ms=`) {
+		t.Fatal("el rail de una cuenta de archivos revela el tiempo del nodo")
+	}
+	w := pedirDesde(t, rutas, http.MethodGet, ruta, origen, superusuarioEn(t, s))
+	if _, err := sistema.LeerUptime(); err != nil {
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("el nodo sin medición respondió %d", w.Code)
+		}
+		return
+	}
+	var ms int64
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &ms) != nil || ms < 0 {
+		t.Fatalf("respuesta de tiempo inválida: %d, %q", w.Code, w.Body.String())
+	}
+}
 
 func TestSalirMovilSegunCuentaYModulo(t *testing.T) {
 	s, _ := servidorMultiusuario(t)

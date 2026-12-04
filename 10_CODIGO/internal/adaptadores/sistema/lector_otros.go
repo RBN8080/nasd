@@ -32,6 +32,8 @@ func Leer(_ context.Context, puntoDatos string) Nodo {
 // servidor existe; las cifras se juzgan en la Pi.
 func LeerCPU() MuestraCPU { return MuestraCPU{} }
 
+func LeerUptime() (time.Duration, error) { return 0, ErrNoDisponible }
+
 func LeerVivo(_ MuestraCPU) (Vivo, MuestraCPU) {
 	return Vivo{Momento: time.Now(), Disponible: false}, MuestraCPU{}
 }

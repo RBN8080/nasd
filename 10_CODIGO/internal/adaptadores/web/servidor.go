@@ -608,6 +608,7 @@ func (s *Servidor) Rutas() http.Handler {
 	// cierra, que es la clase de asimetría que D-21 obliga a comprobar vía por
 	// vía en lugar de darla por hecha.
 	protegido.HandleFunc("GET /estado/flujo", s.soloSuperusuario(s.flujoDeEstado))
+	protegido.HandleFunc("GET /estado/uptime", s.soloSuperusuario(verTiempoNodo))
 
 	// Panel de administración — P-4, etapa 2 (ADR-0055). SOLO el
 	// superusuario, misma envoltura que /estado. Ninguna de las cuatro

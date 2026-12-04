@@ -37,7 +37,7 @@ func Leer(ctx context.Context, puntoDatos string) Nodo {
 		return string(b), true
 	}
 
-	if d, err := leerUptime(); err != nil {
+	if d, err := LeerUptime(); err != nil {
 		n.avisar("%v", err)
 	} else {
 		n.Uptime, n.UptimeOK = d, true
@@ -145,7 +145,8 @@ func (n *Nodo) medirCPU(ctx context.Context) {
 // evidente de que un día el flujo y la página midieran cosas distintas.
 // ---------------------------------------------------------------------------
 
-func leerUptime() (time.Duration, error) {
+// LeerUptime mide el tiempo que lleva arrancado el nodo, en /proc/uptime.
+func LeerUptime() (time.Duration, error) {
 	b, err := os.ReadFile("/proc/uptime")
 	if err != nil {
 		return 0, fmt.Errorf("no se pudo leer /proc/uptime: %w", err)
@@ -220,7 +221,7 @@ func LeerCPU() MuestraCPU {
 func LeerVivo(previa MuestraCPU) (Vivo, MuestraCPU) {
 	v := Vivo{Momento: time.Now(), Disponible: true}
 
-	if d, err := leerUptime(); err == nil {
+	if d, err := LeerUptime(); err == nil {
 		v.Uptime, v.UptimeOK = d, true
 	}
 	if c1, c5, c15, err := leerCarga(); err == nil {

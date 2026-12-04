@@ -2,10 +2,10 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"html/template"
 	"math"
 	"net/http"
-	"strings"
 	"time"
 
 	"nasd/internal/adaptadores/sistema"
@@ -112,9 +112,8 @@ type marco struct {
 	Csrf           string
 	EsSuperusuario bool
 
-	// Nodo y NodoSub son la marca del rail: «nas-ejemplo» y «en línea · 4d 20h».
-	Nodo    string
-	NodoSub string
+	// TiempoNodo se muestra en el rail del superusuario cuando se puede medir.
+	TiempoNodo *tiempoNodo
 	// Inicial es la letra del avatar de la barra superior. La MISMA regla que
 	// el formulario de acceso (inicialDe, sesion.go): identifica sin publicar
 	// el nombre a quien mire por encima del hombro.
@@ -123,6 +122,29 @@ type marco struct {
 	// Disco es nulo cuando el volumen no se pudo medir; el rail se queda sin
 	// medidor en vez de pintar ceros.
 	Disco *discoRail
+}
+
+type tiempoNodo struct {
+	Milisegundos int64
+	Texto        string
+}
+
+func textoTiempoNodo(d time.Duration) string {
+	const dia = 24 * time.Hour
+	dias := int64(d / dia)
+	return fmt.Sprintf("%d a %d d %02d h %02d min %02d s", dias/365, dias%365,
+		d%dia/time.Hour, d%time.Hour/time.Minute, d%time.Minute/time.Second)
+}
+
+func verTiempoNodo(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	d, err := sistema.LeerUptime()
+	if err != nil {
+		http.Error(w, "Tiempo de actividad no disponible", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	fmt.Fprint(w, d.Milliseconds())
 }
 
 // modulo es UNA fila de la tabla del rail, antes de resolverla.
@@ -233,7 +255,6 @@ func (s *Servidor) construirMarco(r *http.Request, activo, titulo, sub string) m
 		Modulo:         activo,
 		Csrf:           s.csrfDe(r),
 		EsSuperusuario: esSuperusuario(r),
-		Nodo:           nombreDelNodo(r),
 		Inicial:        inicialDe(usuarioDe(r)),
 	}
 
@@ -261,32 +282,14 @@ func (s *Servidor) construirMarco(r *http.Request, activo, titulo, sub string) m
 		m.Todos = append(m.Todos, item)
 	}
 
-	// El pie y la marca del rail hablan del NODO, no de la carpeta que se está
-	// mirando, así que solo se arman para quien puede verlos. A una cuenta
-	// normal no le informan de nada suyo — mismo criterio que /estado.
+	// El medidor y el tiempo de arranque tienen el mismo permiso que /estado.
 	if m.EsSuperusuario {
-		n := s.volumenReciente()
-		if n.Vivo.UptimeOK {
-			m.NodoSub = "en línea · " + duracionLegible(n.Vivo.Uptime)
+		if d, err := sistema.LeerUptime(); err == nil {
+			m.TiempoNodo = &tiempoNodo{Milisegundos: d.Milliseconds(), Texto: textoTiempoNodo(d)}
 		}
-		m.Disco = s.medidorDeDisco(n)
+		m.Disco = s.medidorDeDisco(s.volumenReciente())
 	}
 	return m
-}
-
-// nombreDelNodo es el anfitrión por el que se ha llegado, sin puerto: es lo
-// que el responsable teclea y lo que reconoce. Se cae al nombre genérico
-// cuando la petición no trae Host —solo pasa en pruebas—.
-func nombreDelNodo(r *http.Request) string {
-	h := r.Host
-	if i := strings.LastIndex(h, ":"); i > 0 && !strings.Contains(h[i:], "]") {
-		h = h[:i]
-	}
-	h = strings.Trim(h, "[]")
-	if h == "" {
-		return "NAS"
-	}
-	return h
 }
 
 // tonosDeCuenta son los tramos del medidor. Alternan entre dos grises, igual

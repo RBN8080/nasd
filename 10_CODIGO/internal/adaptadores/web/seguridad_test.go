@@ -657,17 +657,17 @@ func TestElPanelDeSeguridadSeRenderizaEntero(t *testing.T) {
 	// de ellas con ADR-0075 —vive bajo demanda tras «Filtrar», en la barra de
 	// órdenes, no como sección con su propio <h2>— y se comprueba por ese
 	// control en vez de por el encabezado que ya no tiene.
-	// «Resumen» pasó a «Volumen observado» y entró «Contención activa» al
-	// reordenar el panel el 2026-09-10. El cambio de nombre no es cosmético para
-	// esta prueba: «Resumen» es TAMBIÉN el rótulo de un ítem del rail, así que
-	// buscarlo suelto habría seguido en verde para siempre sin comprobar nada.
-	// Por eso todas van con su «<h2>» pegado.
+	// El orden del HTML también es el orden de lectura y navegación por teclado.
+	posicion := strings.Index(cuerpo, `data-cifra="paises"`)
 	for _, seccion := range []string{
-		"Contención activa", "Actividad por día", "Orígenes", "Cronología",
+		"Procedencia", "Países", "Actividad por día", "Rutas más rechazadas",
+		"Contención activa", "Bloqueos manuales", "Orígenes", "Cronología",
 	} {
-		if !strings.Contains(cuerpo, "<h2>"+seccion+"</h2>") {
-			t.Errorf("falta la sección %q", seccion)
+		siguiente := strings.Index(cuerpo, "<h2>"+seccion+"</h2>")
+		if siguiente <= posicion {
+			t.Fatalf("falta la sección %q o cambió su posición", seccion)
 		}
+		posicion = siguiente
 	}
 	// La banda de cifras (antes «Volumen observado») con sus cinco anclas.
 	for _, cifra := range []string{"paquetes", "conexiones", "rechazos", "direcciones", "paises"} {

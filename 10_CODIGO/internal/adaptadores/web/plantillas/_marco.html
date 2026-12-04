@@ -29,12 +29,8 @@
   <div class="marco">
 
     <aside class="rail">
-      {{/* SIN CUADRADO CON LAS INICIALES DEL NODO. Eran las dos primeras
-           letras de «192.168.1.38», o sea «19», que no le dicen nada a
-           nadie: tenía la forma de un dato sin serlo. Queda el nombre
-           entero y desde cuándo lleva en línea. */}}
       <div class="marca">
-        <div class="nm"><b>{{.Marco.Nodo}}</b>{{if .Marco.NodoSub}}<span><i></i>{{.Marco.NodoSub}}</span>{{end}}</div>
+        <div class="nm"><b>NAS</b>{{with .Marco.TiempoNodo}}<span data-uptime-ms="{{.Milisegundos}}" title="Tiempo desde el último arranque">{{.Texto}}</span>{{end}}</div>
       </div>
 
       {{range .Marco.Grupos}}
@@ -191,6 +187,7 @@
      se mueve, y lo que conserva la posición al abrir un detalle. */}}
 <script src="/estatico/quieto.js"></script>
 <script src="/estatico/menus.js"></script>
+{{if .Marco.TiempoNodo}}<script src="/estatico/uptime.js"></script>{{end}}
 {{end}}
 
 {{define "formulario-salir"}}

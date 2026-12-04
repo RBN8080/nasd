@@ -148,19 +148,182 @@
 
 <div class="tablero">
 
-<!-- ═══════════════════════════════════════════════════════════════════════
-     CONTENCIÓN ACTIVA — LO PRIMERO, PORQUE ES LO ÚNICO QUE PIDE DECIDIR ALGO.
+<!-- PROCEDENCIA — EL MAPA DE PAÍSES (ADR-0089).
 
-     Reordenado el 2026-09-10 por el responsable, sobre captura y con el
-     criterio de una consola SIEM escrito en una frase: primero lo que exige
-     una decisión AHORA, después el volumen, después el detalle, y el registro
-     crudo al final. El panel iba casi al revés — para ver las dos direcciones
-     que el nodo tenía frenadas en ese momento había que bajar por el gráfico,
-     dos bandas de cifras, una lista de rutas y una cronología plegada.
+     NO LEE NADA NUEVO. Agrupa por su código ISO-2 las MISMAS filas que pinta
+     la tabla de abajo, así que obedece exactamente al mismo filtro y las dos
+     no pueden discrepar. Sin base de operadores no se pinta —igual que la
+     columna de operador— y el resto de la página sigue entera (RF-30, 1).
 
-     Contención activa reúne apartados y respuestas inesperadas.
-     ═══════════════════════════════════════════════════════════════════════ -->
-<section class="sc s12 prim" tabindex="-1" id="contencion">
+     EL FONDO ES UNA IMAGEN Y LO ENCENDIDO VA EN LÍNEA. /estatico/mundo.svg
+     son 176 países en gris tierra, servidos con ETag y 304 en las recargas:
+     se baja UNA vez. Encima va un SVG con los trazos de SOLO los países con
+     actividad —cinco o veinte, unos pocos KB— que es lo que cambia en cada
+     carga. Los dos comparten viewBox, así que se alinean sin que nadie
+     calcule un porcentaje.
+
+     EL COLOR VA EN CLASES «b0…b5» Y NUNCA EN «fill» EN LÍNEA: la CSP es
+     «style-src 'self'» sin 'unsafe-inline' (ADR-0060) y un estilo en línea se
+     descartaría en silencio. Mismo mecanismo que el medidor de disco del rail
+     y que las barras de «Rutas más rechazadas». -->
+{{with .Procedencia}}{{if .Hay}}
+<section class="sc s8" id="procedencia">
+  <div class="sch">
+    <h2>Procedencia</h2>
+    {{if gt (len .Opciones) 1}}
+    <div class="mctl">
+      <span class="sgl">Capa</span>
+      <div class="sgg">
+      {{range .Opciones}}<a{{if .Elegido}} class="on"{{end}} href="{{.Enlace}}"{{if .Elegido}} aria-current="true"{{end}}><span class="capa-movil">{{.Etiqueta}}</span><span class="capa-escritorio">{{if eq .Valor "paquetes"}}Tráfico observado{{else}}Solicitudes HTTP rechazadas{{end}}</span></a>{{end}}
+      </div>
+    </div>
+    {{end}}
+    <span class="ms">{{len .Paises}} {{if eq (len .Paises) 1}}país{{else}}países{{end}} · {{$.FiltroActivo}}{{if $.HayGeo}} · base de operadores {{fecha $.FechaGeo}}{{end}}</span>
+  </div>
+  {{if .SinDatos}}
+  <!-- UNA AUSENCIA ANUNCIADA, no un hueco en blanco (ADR-0083): con este
+       filtro no hay ningún origen de Internet que situar, y decirlo distingue
+       «no ha venido nadie» de «esto dejó de funcionar». -->
+  <div class="vacio">
+    <p>Ningún origen de Internet con estos filtros.</p>
+    <p class="nota">El mapa solo sitúa direcciones de fuera: las de la LAN, el túnel y el propio nodo no tienen país que resolver.</p>
+  </div>
+  {{else}}
+  <!-- EL MAPA SE ENCIENDE EN VIVO (2026-11-07): cada rechazo de Internet que
+       trae el flujo ilumina su país y deja un anillo donde está. Ver
+       llegadasDesde en vivo_seguridad.go y encender() en seguridad.js. -->
+  <div class="mcaja">
+    <div class="mfig">
+          <img class="mfondo" src="/estatico/mundo.svg" alt="" width="1000" height="501">
+          <svg class="mcapa" viewBox="0 0 1000 501" role="img"
+               aria-label="Mapa del mundo: {{len .Paises}} países con actividad, coloreados por {{.EtiquetaCapa}}, máximo {{.Max}}">
+            {{- range .Paises}}{{if .EnMapa}}
+            {{- if .Punto}}<circle class="pt b{{.Cubo}}" cx="{{.CX}}" cy="{{.CY}}" r="5.5" tabindex="0" data-iso="{{.ISO}}" data-lectura="{{.Lectura}}"><title>{{.Titulo}}</title></circle>
+            {{- else}}<path class="pa b{{.Cubo}}" d="{{.Trazo}}" tabindex="0" data-iso="{{.ISO}}" data-lectura="{{.Lectura}}"><title>{{.Titulo}}</title></path>{{end}}
+            {{- end}}{{end}}
+          </svg>
+      <p class="lect" id="lector-mapa" aria-live="polite"
+         data-reposo="Posa el cursor sobre un país —o recórrelos con el tabulador— para ver quién es.">Posa el cursor sobre un país —o recórrelos con el tabulador— para ver quién es.</p>
+    </div>
+  </div>
+    <div class="ley">
+      <span class="cap">{{template "unidad-capa" .}}</span>
+      <span class="sw"><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><i class="l5"></i></span>
+      <span class="sw"><span class="tk">0</span>{{range .Cortes}}<span class="tk">{{.}}</span>{{end}}</span>
+      <span class="mx mono">máx {{.Max}}</span>
+    </div>
+  {{end}}
+</section>
+<!-- LA LISTA DE PAÍSES, EN SU PROPIO PANEL desde la consola 2: el mapa dice
+     DÓNDE y la lista CUÁNTO. Se ven los primeros y el resto está en el HTML;
+     lo descubre un interruptor de CSS, sin JavaScript. El cuadro se pinta
+     aunque el filtro no deje ningún país (v1.138.0): si desapareciera, los de
+     al lado cambiarían de ancho. -->
+<section class="sc s4 desliza fila-3" id="paises">
+  <div class="sch"><h2>Países</h2><span class="ms">{{template "unidad-capa" .}}</span></div>
+  <div class="sc-cuerpo">
+    {{if .SinDatos}}<p class="nota">Ningún país con estos filtros.</p>{{else}}
+    <div class="mlista">
+      <input class="ctl" type="checkbox" id="m-todos">
+      <ol class="rank">
+        {{$tope := .Tope}}{{$max := .Max}}
+        {{range .Paises}}
+        <li class="rk{{if gt .Puesto $tope}} rk-mas{{end}}" tabindex="0" data-iso="{{.ISO}}" data-lectura="{{.Lectura}}">
+          <span class="rkp mono">{{.Puesto}}</span>
+          <span class="rkn">{{.Nombre}}{{if not .EnMapa}} <span class="avi" title="sin forma en el mapa: la base de operadores devolvió un código que el mapa no dibuja">•</span>{{end}}<small class="rko mono">{{.ISO}}{{if .Operador}} · {{.Operador}}{{end}}</small></span>
+          <span class="rkv mono">{{.Valor}}</span>
+          <svg class="rkb" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+            <rect class="rkbf" x="0" y="0" width="{{porcentaje .Valor $max}}" height="4"></rect>
+          </svg>
+        </li>
+        {{end}}
+      </ol>
+      {{if gt (len .Paises) .Tope}}
+      <label class="rkmas" for="m-todos">
+        <span class="mas-abrir">Ver los {{len .Paises}} — ahora se ven los {{.Tope}} primeros</span>
+        <span class="mas-cerrar">Ver solo los {{.Tope}} primeros</span>
+      </label>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}{{end}}
+
+
+<!-- Cada serie tiene su propio eje de valores. La posición de los días se
+     comparte y el mosaico de rutas toma el alto de la gráfica en escritorio. -->
+<section class="sc s8 fila-3" id="actividad">
+  <div class="sch"><h2>Actividad por día</h2></div>
+  <div class="sc-cuerpo">
+    <div class="gr-series">
+    {{range .Actividad.Paneles}}
+      <div class="grp">
+        <div class="grh"><b>{{.Rotulo}}</b>{{if and .AnchoSinRegistro (not .RotuloDentroDelHueco)}}<span class="gr-historial">Registro parcial</span>{{end}}</div>
+        <div class="grc">
+          <svg class="gry" viewBox="0 0 46 72" aria-hidden="true">
+            {{range .Marcas}}<text class="gyt" x="40" y="{{.Y}}" dy="0.32em">{{.Rotulo}}</text>{{end}}
+          </svg>
+          <div class="grt">
+            {{if .AnchoSinRegistro}}<svg class="gr-sin-registro" width="{{.AnchoSinRegistro}}%" height="84%" aria-hidden="true"></svg>{{end}}
+            <svg class="grl" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+                 aria-label="{{.Rotulo}} por día, eje de 0 a {{(index .Marcas 0).Valor}}{{if .Trazo}}, máximo registrado {{.Max}}{{end}}{{if .AnchoSinRegistro}}, con tramo sin registros conservados{{end}}">
+              {{range .Marcas}}<line class="{{if eq .Valor 0}}grj gr-cero{{else}}grj{{end}}" x1="0" y1="{{.YGrafica}}" x2="100" y2="{{.YGrafica}}" vector-effect="non-scaling-stroke"></line>{{end}}
+              {{if .Relleno}}<polygon class="ga" points="{{.Relleno}}"></polygon>{{end}}
+              {{if .Trazo}}<polyline class="{{.Clase}}" points="{{.Trazo}}" vector-effect="non-scaling-stroke"></polyline>{{end}}
+              {{range .Bandas}}<rect class="gz" x="{{.X}}" y="0" width="{{.Ancho}}" height="100"><title>{{.Titulo}}</title></rect>{{end}}
+            </svg>
+            {{if .RotuloDentroDelHueco}}<span class="gr-historial gr-hueco" aria-hidden="true">Sin registros conservados</span>{{end}}
+          </div>
+        </div>
+      </div>
+    {{end}}
+      <div class="gre" aria-hidden="true">{{range .Actividad.Dias}}<span{{if .Movil}} class="gr-dia-movil"{{end}}><b>{{.Etiqueta}}</b></span>{{end}}</div>
+    </div>
+    <button type="button" class="gr-valores" data-valores-actividad hidden>Valores por día</button>
+    <dialog id="valores-actividad" class="gr-dialogo" aria-labelledby="titulo-valores-actividad">
+      <form method="dialog" class="sch">
+        <h2 id="titulo-valores-actividad">Valores por día</h2>
+        <button type="submit" class="bt" autofocus>Cerrar</button>
+      </form>
+      <table aria-labelledby="titulo-valores-actividad">
+        <thead><tr><th scope="col">Fecha</th>{{if .ConPaquetes}}<th scope="col">Paquetes</th>{{end}}<th scope="col">Rechazos</th></tr></thead>
+        <tbody>
+          {{range .Actividad.Dias}}<tr><th scope="row"><time datetime="{{dia .Fecha}}">{{.FechaBreve}}</time></th>{{if $.ConPaquetes}}<td>{{.Paquetes}}</td>{{end}}<td>{{.Rechazos}}</td></tr>{{end}}
+        </tbody>
+      </table>
+      {{if .Actividad.SinRegistros}}<p class="nota">— Sin registros conservados para ese día.</p>{{end}}
+    </dialog>
+  </div>
+</section>
+
+<!-- «Más rechazadas» y no «más pedidas»: esta tabla sale del anillo de
+     RECHAZOS, así que una ruta servida con éxito mil veces no aparece aquí. -->
+<section class="sc s4 desliza fila-3" id="rutas">
+  <div class="sch">
+    <h2>Rutas más rechazadas</h2>
+    {{if .HayMasRutas}}<span class="ms">las {{.TopeRutas}} más frecuentes de {{.Resumen.RutasVistas}} distintas</span>{{end}}
+  </div>
+  <div class="sc-cuerpo">
+  {{/* El cuadro se queda aunque no haya rutas (v1.138.0): sin él, «Actividad
+       por día» se quedaba sola con un hueco al lado. */}}
+  {{if not .Resumen.RutasMasPedidas}}<p class="nota">Ninguna ruta rechazada con estos filtros.</p>{{end}}
+  <div class="mts">
+    {{range .Resumen.RutasMasPedidas}}
+    <div class="mt">
+      <div class="mn">{{.Valor}}<i>{{.Veces}}</i></div>
+      <svg class="mb" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+        <rect class="v" x="0" y="0" width="{{porcentaje .Veces $.Resumen.Eventos}}" height="6"></rect>
+      </svg>
+      <div class="mv">{{.Veces}}</div>
+    </div>
+    {{end}}
+  </div>
+  </div>
+</section>
+
+<!-- Contención activa y bloqueos manuales ocupan filas propias. -->
+<section class="sc s12" tabindex="-1" id="contencion">
   <div class="sch cabecera-busqueda">
     <h2>Contención activa</h2>
     {{template "buscador-de-seguridad" .BuscarContencion}}
@@ -284,194 +447,11 @@
   {{end}}
 </section>
 
-<!-- PROCEDENCIA — EL MAPA DE PAÍSES (ADR-0089).
-
-     VA ENTRE «ACTIVIDAD POR DÍA» Y «ORÍGENES» a propósito: el panel está
-     ordenado como una consola SIEM —primero lo que exige decidir, luego el
-     volumen, luego cuándo, luego dónde, luego quién—, y «dónde» es justo el
-     escalón que faltaba entre la serie temporal y la tabla de direcciones.
-
-     NO LEE NADA NUEVO. Agrupa por su código ISO-2 las MISMAS filas que pinta
-     la tabla de abajo, así que obedece exactamente al mismo filtro y las dos
-     no pueden discrepar. Sin base de operadores no se pinta —igual que la
-     columna de operador— y el resto de la página sigue entera (RF-30, 1).
-
-     EL FONDO ES UNA IMAGEN Y LO ENCENDIDO VA EN LÍNEA. /estatico/mundo.svg
-     son 176 países en gris tierra, servidos con ETag y 304 en las recargas:
-     se baja UNA vez. Encima va un SVG con los trazos de SOLO los países con
-     actividad —cinco o veinte, unos pocos KB— que es lo que cambia en cada
-     carga. Los dos comparten viewBox, así que se alinean sin que nadie
-     calcule un porcentaje.
-
-     EL COLOR VA EN CLASES «b0…b5» Y NUNCA EN «fill» EN LÍNEA: la CSP es
-     «style-src 'self'» sin 'unsafe-inline' (ADR-0060) y un estilo en línea se
-     descartaría en silencio. Mismo mecanismo que el medidor de disco del rail
-     y que las barras de «Rutas más rechazadas». -->
-{{with .Procedencia}}{{if .Hay}}
-<section class="sc s7" id="procedencia">
-  <div class="sch">
-    <h2>Procedencia</h2>
-    {{if gt (len .Opciones) 1}}
-    <div class="mctl">
-      <span class="sgl">Capa</span>
-      <div class="sgg">
-      {{range .Opciones}}<a{{if .Elegido}} class="on"{{end}} href="{{.Enlace}}"{{if .Elegido}} aria-current="true"{{end}}><span class="capa-movil">{{.Etiqueta}}</span><span class="capa-escritorio">{{if eq .Valor "paquetes"}}Tráfico observado{{else}}Solicitudes HTTP rechazadas{{end}}</span></a>{{end}}
-      </div>
-    </div>
-    {{end}}
-    <span class="ms">{{len .Paises}} {{if eq (len .Paises) 1}}país{{else}}países{{end}} · {{$.FiltroActivo}}{{if $.HayGeo}} · base de operadores {{fecha $.FechaGeo}}{{end}}</span>
-  </div>
-  {{if .SinDatos}}
-  <!-- UNA AUSENCIA ANUNCIADA, no un hueco en blanco (ADR-0083): con este
-       filtro no hay ningún origen de Internet que situar, y decirlo distingue
-       «no ha venido nadie» de «esto dejó de funcionar». -->
-  <div class="vacio">
-    <p>Ningún origen de Internet con estos filtros.</p>
-    <p class="nota">El mapa solo sitúa direcciones de fuera: las de la LAN, el túnel y el propio nodo no tienen país que resolver.</p>
-  </div>
-  {{else}}
-  <!-- EL MAPA SE ENCIENDE EN VIVO (2026-11-07): cada rechazo de Internet que
-       trae el flujo ilumina su país y deja un anillo donde está. Ver
-       llegadasDesde en vivo_seguridad.go y encender() en seguridad.js. -->
-  <div class="mcaja">
-    <div class="mfig">
-          <img class="mfondo" src="/estatico/mundo.svg" alt="" width="1000" height="501">
-          <svg class="mcapa" viewBox="0 0 1000 501" role="img"
-               aria-label="Mapa del mundo: {{len .Paises}} países con actividad, coloreados por {{.EtiquetaCapa}}, máximo {{.Max}}">
-            {{- range .Paises}}{{if .EnMapa}}
-            {{- if .Punto}}<circle class="pt b{{.Cubo}}" cx="{{.CX}}" cy="{{.CY}}" r="5.5" tabindex="0" data-iso="{{.ISO}}" data-lectura="{{.Lectura}}"><title>{{.Titulo}}</title></circle>
-            {{- else}}<path class="pa b{{.Cubo}}" d="{{.Trazo}}" tabindex="0" data-iso="{{.ISO}}" data-lectura="{{.Lectura}}"><title>{{.Titulo}}</title></path>{{end}}
-            {{- end}}{{end}}
-          </svg>
-      <p class="lect" id="lector-mapa" aria-live="polite"
-         data-reposo="Posa el cursor sobre un país —o recórrelos con el tabulador— para ver quién es.">Posa el cursor sobre un país —o recórrelos con el tabulador— para ver quién es.</p>
-    </div>
-  </div>
-    <div class="ley">
-      <span class="cap">{{template "unidad-capa" .}}</span>
-      <span class="sw"><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><i class="l5"></i></span>
-      <span class="sw"><span class="tk">0</span>{{range .Cortes}}<span class="tk">{{.}}</span>{{end}}</span>
-      <span class="mx mono">máx {{.Max}}</span>
-    </div>
-  {{end}}
-</section>
-<!-- LA LISTA DE PAÍSES, EN SU PROPIO PANEL desde la consola 2: el mapa dice
-     DÓNDE y la lista CUÁNTO. Se ven los primeros y el resto está en el HTML;
-     lo descubre un interruptor de CSS, sin JavaScript. El cuadro se pinta
-     aunque el filtro no deje ningún país (v1.138.0): si desapareciera, los de
-     al lado cambiarían de ancho. -->
-<section class="sc s4 desliza fila-3" id="paises">
-  <div class="sch"><h2>Países</h2><span class="ms">{{template "unidad-capa" .}}</span></div>
-  <div class="sc-cuerpo">
-    {{if .SinDatos}}<p class="nota">Ningún país con estos filtros.</p>{{else}}
-    <div class="mlista">
-      <input class="ctl" type="checkbox" id="m-todos">
-      <ol class="rank">
-        {{$tope := .Tope}}{{$max := .Max}}
-        {{range .Paises}}
-        <li class="rk{{if gt .Puesto $tope}} rk-mas{{end}}" tabindex="0" data-iso="{{.ISO}}" data-lectura="{{.Lectura}}">
-          <span class="rkp mono">{{.Puesto}}</span>
-          <span class="rkn">{{.Nombre}}{{if not .EnMapa}} <span class="avi" title="sin forma en el mapa: la base de operadores devolvió un código que el mapa no dibuja">•</span>{{end}}<small class="rko mono">{{.ISO}}{{if .Operador}} · {{.Operador}}{{end}}</small></span>
-          <span class="rkv mono">{{.Valor}}</span>
-          <svg class="rkb" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
-            <rect class="rkbf" x="0" y="0" width="{{porcentaje .Valor $max}}" height="4"></rect>
-          </svg>
-        </li>
-        {{end}}
-      </ol>
-      {{if gt (len .Paises) .Tope}}
-      <label class="rkmas" for="m-todos">
-        <span class="mas-abrir">Ver los {{len .Paises}} — ahora se ven los {{.Tope}} primeros</span>
-        <span class="mas-cerrar">Ver solo los {{.Tope}} primeros</span>
-      </label>
-      {{end}}
-    </div>
-    {{end}}
-  </div>
-</section>
-{{end}}{{end}}
-
-
-<!-- Cada serie tiene su propio eje de valores. La posición de los días se
-     comparte y el mosaico de rutas toma el alto de la gráfica en escritorio. -->
-<section class="sc s4 fila-3" id="actividad">
-  <div class="sch"><h2>Actividad por día</h2></div>
-  <div class="sc-cuerpo">
-    <div class="gr-series">
-    {{range .Actividad.Paneles}}
-      <div class="grp">
-        <div class="grh"><b>{{.Rotulo}}</b>{{if and .AnchoSinRegistro (not .RotuloDentroDelHueco)}}<span class="gr-historial">Registro parcial</span>{{end}}</div>
-        <div class="grc">
-          <svg class="gry" viewBox="0 0 46 72" aria-hidden="true">
-            {{range .Marcas}}<text class="gyt" x="40" y="{{.Y}}" dy="0.32em">{{.Rotulo}}</text>{{end}}
-          </svg>
-          <div class="grt">
-            {{if .AnchoSinRegistro}}<svg class="gr-sin-registro" width="{{.AnchoSinRegistro}}%" height="84%" aria-hidden="true"></svg>{{end}}
-            <svg class="grl" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
-                 aria-label="{{.Rotulo}} por día, eje de 0 a {{(index .Marcas 0).Valor}}{{if .Trazo}}, máximo registrado {{.Max}}{{end}}{{if .AnchoSinRegistro}}, con tramo sin registros conservados{{end}}">
-              {{range .Marcas}}<line class="{{if eq .Valor 0}}grj gr-cero{{else}}grj{{end}}" x1="0" y1="{{.YGrafica}}" x2="100" y2="{{.YGrafica}}" vector-effect="non-scaling-stroke"></line>{{end}}
-              {{if .Relleno}}<polygon class="ga" points="{{.Relleno}}"></polygon>{{end}}
-              {{if .Trazo}}<polyline class="{{.Clase}}" points="{{.Trazo}}" vector-effect="non-scaling-stroke"></polyline>{{end}}
-              {{range .Bandas}}<rect class="gz" x="{{.X}}" y="0" width="{{.Ancho}}" height="100"><title>{{.Titulo}}</title></rect>{{end}}
-            </svg>
-            {{if .RotuloDentroDelHueco}}<span class="gr-historial gr-hueco" aria-hidden="true">Sin registros conservados</span>{{end}}
-          </div>
-        </div>
-      </div>
-    {{end}}
-      <div class="gre" aria-hidden="true">{{range .Actividad.Dias}}<span{{if .Movil}} class="gr-dia-movil"{{end}}><b>{{.Etiqueta}}</b></span>{{end}}</div>
-    </div>
-    <button type="button" class="gr-valores" data-valores-actividad hidden>Valores por día</button>
-    <dialog id="valores-actividad" class="gr-dialogo" aria-labelledby="titulo-valores-actividad">
-      <form method="dialog" class="sch">
-        <h2 id="titulo-valores-actividad">Valores por día</h2>
-        <button type="submit" class="bt" autofocus>Cerrar</button>
-      </form>
-      <table aria-labelledby="titulo-valores-actividad">
-        <thead><tr><th scope="col">Fecha</th>{{if .ConPaquetes}}<th scope="col">Paquetes</th>{{end}}<th scope="col">Rechazos</th></tr></thead>
-        <tbody>
-          {{range .Actividad.Dias}}<tr><th scope="row"><time datetime="{{dia .Fecha}}">{{.FechaBreve}}</time></th>{{if $.ConPaquetes}}<td>{{.Paquetes}}</td>{{end}}<td>{{.Rechazos}}</td></tr>{{end}}
-        </tbody>
-      </table>
-      {{if .Actividad.SinRegistros}}<p class="nota">— Sin registros conservados para ese día.</p>{{end}}
-    </dialog>
-  </div>
-</section>
-
-<!-- «Más rechazadas» y no «más pedidas»: esta tabla sale del anillo de
-     RECHAZOS, así que una ruta servida con éxito mil veces no aparece aquí. -->
-<section class="sc s4 desliza fila-3" id="rutas">
-  <div class="sch">
-    <h2>Rutas más rechazadas</h2>
-    {{if .HayMasRutas}}<span class="ms">las {{.TopeRutas}} más frecuentes de {{.Resumen.RutasVistas}} distintas</span>{{end}}
-  </div>
-  <div class="sc-cuerpo">
-  {{/* El cuadro se queda aunque no haya rutas (v1.138.0): sin él, «Actividad
-       por día» se quedaba sola con un hueco al lado. */}}
-  {{if not .Resumen.RutasMasPedidas}}<p class="nota">Ninguna ruta rechazada con estos filtros.</p>{{end}}
-  <div class="mts">
-    {{range .Resumen.RutasMasPedidas}}
-    <div class="mt">
-      <div class="mn">{{.Valor}}<i>{{.Veces}}</i></div>
-      <svg class="mb" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
-        <rect class="v" x="0" y="0" width="{{porcentaje .Veces $.Resumen.Eventos}}" height="6"></rect>
-      </svg>
-      <div class="mv">{{.Veces}}</div>
-    </div>
-    {{end}}
-  </div>
-  </div>
-</section>
-
 <!-- LA TABLA DE LA PÁGINA: una fila por dirección con las TRES CAPAS en la
      misma celda (ADR-0066). Con tres tablas había que cruzar tres filas a ojo
      para reconstruir una sola historia. Las cifras NO se mezclan: van
      etiquetadas una a una, que es lo que ADR-0064 exigía al prohibir
-     sumarlas.
-
-     SUBE POR DELANTE DE «RUTAS» Y DE LA CRONOLOGÍA el 2026-09-10: es la tabla
-     a la que lleva todo lo anterior —de una cifra de la banda o de un día de
-     la gráfica se viene aquí a ver quién—, y estaba la última de todas. -->
+     sumarlas. -->
 <section class="sc s12" tabindex="-1" id="origenes">
   <div class="sch cabecera-busqueda">
     <h2>Orígenes</h2>
