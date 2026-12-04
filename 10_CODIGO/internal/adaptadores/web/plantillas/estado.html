@@ -5,12 +5,8 @@
 </head>
 <body>
 {{template "marco-abre" .}}
-{{/* El rótulo de conexión, en la misma línea del título. Lo enciende
-     estado.js al conectar el flujo y nace oculto A PROPÓSITO: sin
-     JavaScript la página no se actualiza sola, y un cartel que dijera
-     «en línea» sobre una foto congelada sería justo la clase de
-     indicador que miente que 00_RECTOR.md §12.5 lleva años corrigiendo. */}}
-<span id="latido" class="p p-na" hidden></span>
+{{/* estado.js muestra un aviso en el título si se interrumpe el flujo. */}}
+<span id="latido" class="p p-av" hidden></span>
 {{template "marco-cabeza" .}}
 {{/* Estado NO tiene barra de órdenes, y no es un olvido: medir es
      automático, aquí no hay nada que crear, subir ni filtrar. Un módulo sin
@@ -22,12 +18,6 @@
   las del momento en que se abrió. Recárguela para verlas de nuevo.</p>
 </noscript>
 
-<!-- LA ESCALERA SE FUE, Y LA TABLA EMPIEZA JUSTO BAJO EL RÓTULO DE CONEXIÓN.
-     Eran tres cifras —SoC, disco, en marcha— que Resumen ya enseña, así que
-     aquí sobraban dos veces: repetían la primera pantalla del superusuario y
-     repetían las filas de esta misma tabla, tres renglones más abajo. Quien
-     llega a /estado viene a leer los quince indicadores, no un resumen del
-     resumen. -->
 <!-- CONSOLA 2 (ADR-0105): un panel por grupo, en rejilla. «Nodo» va entero
      arriba porque lleva las dos cifras vivas con su gráfica. -->
 <div class="tablero">

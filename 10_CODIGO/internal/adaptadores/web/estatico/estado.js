@@ -181,14 +181,12 @@ function aplicar(indice, filas) {
   }
 }
 
-function marcarLatido(estado, texto) {
-  const l = document.getElementById('latido');
-  if (!l) return;
-  // Cuatro marcos por segundo: solo se toca lo que cambia.
-  const clase = 'p ' + (estado === 'si' ? 'p-ok' : 'p-av');
-  if (l.hidden) l.hidden = false;
-  if (l.className !== clase) l.className = clase;
-  ponerTexto(l, texto);
+function avisarConexion(texto = '') {
+  const aviso = document.getElementById('latido');
+  if (!aviso) return;
+  ponerTexto(aviso, texto);
+  const oculto = texto === '';
+  if (aviso.hidden !== oculto) aviso.hidden = oculto;
 }
 
 // NADA SE ESCRIBE MIENTRAS LA PÁGINA SE MUEVE (ADR-0107). En el iPhone, cada
@@ -204,7 +202,7 @@ function arrancar() {
   const filas = indexar();
 
   const pintar = pintorQuieto(function (marco) {
-    marcarLatido('si', 'en línea');
+    avisarConexion();
     aplicar(filas, marco.nodo || []);
     aplicar(filas, marco.servicio || []);
     redibujarCPU();
@@ -229,7 +227,7 @@ function arrancar() {
 
   flujo.onopen = function () {
     fallos = 0;
-    marcarLatido('si', 'en línea');
+    avisarConexion();
   };
 
   flujo.onmessage = function (e) {
@@ -255,10 +253,10 @@ function arrancar() {
     fallos++;
     if (fallos >= FALLOS_PARA_RENDIRSE) {
       flujo.close();
-      marcarLatido('no', 'sin conexión — recargue la página');
+      avisarConexion('sin conexión — recargue la página');
       return;
     }
-    marcarLatido('no', 'reconectando…');
+    avisarConexion('reconectando…');
   };
 }
 

@@ -66,10 +66,10 @@
      control segmentado —cada opción es un enlace que conserva el resto del
      filtro— y el resto del filtro en un menú. En el teléfono baja al pulgar.
      La cinta en vivo ya no vive aquí: abre el cuerpo, a todo el ancho. -->
-<div class="ordenes">
+<div class="ordenes ordenes-seguridad">
   <nav class="sgg" aria-label="Ventana">{{range .Ventanas}}<a href="{{.Enlace}}" title="{{.Etiqueta}}"{{if .Elegido}} class="on" aria-current="true"{{end}}>{{.Corta}}</a>{{end}}</nav>
-  <details class="menu"{{if .FechasActividad.Error}} open{{end}}>
-    <summary class="od"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filtrar</summary>
+  <details class="menu menu-filtros"{{if .FechasActividad.Error}} open{{end}}>
+    <summary class="od"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filtrar</summary>
     <div class="menu-panel">
       <span class="sub">{{.FiltroActivo}}</span>
       <form method="get" action="/seguridad" class="filtros">
@@ -87,10 +87,10 @@
           <select id="motivo" name="motivo">
             {{range .Motivos}}<option value="{{.Valor}}"{{if .Elegido}} selected{{end}}>{{.Etiqueta}}</option>{{end}}
           </select></div>
-        <div><button type="submit" class="bt">Filtrar</button></div>
+        <button type="submit" class="bt">Aplicar filtros</button>
       </form>
       <details class="fechas-seguridad"{{if .FechasActividad.Error}} open{{end}}>
-        <summary>Fechas…{{if .FechasActividad.Activa}} <span>{{.FechasActividad.Etiqueta}}</span>{{end}}</summary>
+        <summary>Fechas personalizadas{{if .FechasActividad.Activa}} <span>{{.FechasActividad.Etiqueta}}</span>{{end}}</summary>
         {{template "fechas-de-seguridad" .FechasActividad}}
       </details>
     </div>

@@ -145,7 +145,8 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .vw{display:flex; flex-direction:column; gap:var(--e3);}
 
 /* D19: las órdenes bajan al pulgar, encima de las pestañas. */
-.ordenes{grid-area:ordenes; position:sticky; z-index:25; bottom:calc(var(--inset-inf) * .5 + 64px + var(--e3));
+.ordenes{--margen-ordenes:calc(var(--inset-inf) * .5 + 64px + var(--e3));
+  grid-area:ordenes; position:sticky; z-index:25; bottom:var(--margen-ordenes);
   display:flex; flex-wrap:wrap; gap:var(--e2); padding:0 var(--e3); margin-bottom:var(--e3); pointer-events:none;}
 .ordenes:empty{display:none;}
 .ordenes > *{pointer-events:auto;}
@@ -226,6 +227,9 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .campos-fechas input{display:block; min-width:0; width:100%; min-height:44px; margin-top:4px; padding:0 var(--e2); border:1px solid var(--ctl);
   border-radius:var(--r-dato); background:var(--s1); color:var(--tx); font:inherit; font-size:16px;}
 .acciones-fechas .bt{width:auto; min-height:44px;}
+.menu-filtros .fechas-seguridad{align-self:stretch; border-block-start:1px solid var(--ln); padding-block-start:var(--e2);}
+.menu-filtros .fechas-seguridad > summary{padding-inline:0; background:none;}
+.menu-filtros .rango-fechas{width:100%;}
 .ordenes .rango.con-fechas{display:block; flex-basis:100%; width:fit-content; padding:4px var(--e3); border-radius:var(--rc);
   background:var(--s3); color:var(--tx2); font-size:var(--f1);}
 #contencion, #bloqueos, #origenes, #cronologia{scroll-margin-top:calc(var(--alto-f1) + var(--e2));}
@@ -453,6 +457,14 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 .menu-panel form{display:flex; flex-direction:column; gap:var(--e2);}
 .menu-panel .bt{width:100%; min-height:48px;}
 .ordenes .menu-panel{left:var(--e3); right:var(--e3); bottom:calc(100% + var(--e2)); max-height:70dvh; overflow-y:auto;}
+@container app (width < 880px){
+  .ordenes-seguridad .sgg a{padding-inline:var(--e2);}
+  .ordenes-seguridad .od{padding-inline:var(--e3);}
+  .ordenes-seguridad .menu-panel{--alto-ordenes:48px; right:auto; width:min(22rem, calc(100% - 2 * var(--e3)));
+    max-height:min(70dvh, calc(100svh - var(--margen-ordenes) - var(--alto-ordenes) - 2 * var(--e2)));}
+  .ordenes-seguridad:has(.rango.con-fechas) .menu-panel{--alto-ordenes:calc(48px + 2.75rem);}
+}
+.menu-filtros > .menu-panel{overscroll-behavior:contain;}
 .menu-fila .menu-panel{position:fixed; left:var(--e2); right:var(--e2); bottom:calc(var(--inset-inf) * .5 + var(--e2)); max-height:80dvh; overflow-y:auto;
   border-radius:32px; padding:var(--e3) var(--e4) var(--e4);}
 .menu-fila .menu-panel::before, .detalle::before{content:""; flex:0 0 auto; width:36px; height:5px; margin-bottom:var(--e1); align-self:center; border-radius:var(--rc); background:var(--ln);}
@@ -525,7 +537,7 @@ input[type=file]{padding:6px; color:var(--tx3);}
 input[type=file]::file-selector-button{border:0; border-radius:var(--rc); background:var(--s3); color:var(--tx); font:inherit; font-weight:600; padding:8px 16px; margin-right:var(--e3); cursor:pointer;}
 input::placeholder{color:var(--tx3);}
 input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0 0 3px var(--acT);}
-.filtros{display:flex; flex-direction:column; gap:var(--e3);}
+.menu-filtros .filtros{display:grid; grid-template-columns:minmax(0,1fr); gap:var(--e2);}
 .filtros > div{display:flex; flex-direction:column; gap:6px; min-width:0;}
 .fila-bt{display:flex; flex-wrap:wrap; gap:var(--e2);}
 .fila-bt > *{flex:1 1 auto;}
@@ -822,8 +834,6 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .metricas .pl + .pl{box-shadow:inset 1px 0 0 var(--lnT);}
   .metricas .pl{padding:0 var(--e5);}
   .metricas .pl:first-child{padding-left:0;}
-  .filtros{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); align-items:end;}
-  .filtros > div:last-child{grid-column:1 / -1;}
 }
 @container (min-width:520px){
   .t-est .fl{grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr) auto; grid-template-areas:"nom val ver";}
@@ -913,6 +923,9 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .ordenes .miga a:last-child{color:var(--tx); font-weight:600;}
   .ordenes .rango{display:inline; margin-left:auto; font-family:var(--f-dat); font-size:var(--f1); color:var(--tx3); white-space:nowrap;}
   .ordenes .rango.con-fechas{flex-basis:auto; padding:0; background:none; color:var(--tx3);}
+  .ordenes-seguridad{display:grid; grid-template-columns:auto minmax(0,1fr) auto;}
+  .ordenes-seguridad .menu-filtros{grid-area:1 / 3;}
+  .ordenes-seguridad .rango{grid-area:1 / 2; max-width:100%; overflow-wrap:anywhere; white-space:normal; text-align:end;}
   .tablero{grid-template-columns:repeat(12, minmax(0,1fr));}
   .s12{grid-column:span 12;} .s8{grid-column:span 8;} .s7{grid-column:span 7;} .s6{grid-column:span 6;} .s5{grid-column:span 5;} .s4{grid-column:span 4;}
   /* Contención y bloqueos ocupan filas propias. El mapa y la actividad
@@ -985,6 +998,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .menu-panel{border-radius:var(--r-hoja); padding:var(--e3);}
   .menu[open] > .menu-panel{animation:menu-in var(--d3) var(--c-ent) both;}
   .ordenes .menu-panel{left:0; right:auto; bottom:auto; top:calc(100% + var(--e2)); width:22rem;}
+  .ordenes-seguridad .menu-panel{left:auto; right:0; max-height:min(70dvh, calc(100dvh - 8rem));}
   .menu-fila .menu-panel{position:absolute; left:auto; right:0; bottom:auto; top:calc(100% + var(--e1)); width:17rem; max-height:none;}
   .menu-fila .menu-panel::before{content:none;}
   .menu-panel .bt{min-height:36px; font-size:var(--f2);}
