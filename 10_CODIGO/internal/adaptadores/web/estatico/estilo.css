@@ -981,6 +981,14 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .capa-movil{display:none;}
   .capa-escritorio{display:inline;}
   p.capa-escritorio{display:block;}
+  /* El espacio reservado incluye la leyenda y crece cuando el encabezado
+     del mapa pasa a dos líneas. Las dos capas se ajustan a la vez. */
+  #procedencia .mfig{--reserva-mapa:30rem;
+    --alto-mapa:max(14rem, calc(100dvh - var(--reserva-mapa) - var(--reserva-cinta-envuelta, 0px)));
+    max-inline-size:calc(var(--alto-mapa) * 1000 / 501); margin-inline:auto;}
+  @container (width < 64rem){
+    #procedencia .mfig{--reserva-mapa:32rem;}
+  }
   #procedencia .mctl, #procedencia .sgg{min-width:0; max-width:100%; flex-wrap:wrap;}
   #procedencia .sgg a{white-space:normal;}
 }
@@ -1064,6 +1072,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 }
 @media (min-width:880px) and (prefers-reduced-motion:reduce){
   :root{--cinta-pegada:0px; --posicion-cinta:static;}
+  #procedencia .mfig{--reserva-cinta-envuelta:2.25rem;}
   .marq{flex-wrap:wrap; border-radius:var(--r-pieza); padding:var(--e2);}
   .marq-caja{flex-basis:100%; overflow:visible;}
   .marq-pista{width:auto;}

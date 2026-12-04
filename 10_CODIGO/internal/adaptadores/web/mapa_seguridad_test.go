@@ -142,12 +142,19 @@ func TestUnPaisSinActividadEnLaCapaNoSale(t *testing.T) {
 
 func TestLaCapaDePaquetesCuentaToquesYNoRechazos(t *testing.T) {
 	filas := []filaOrigen{filaDePrueba("203.0.113.1", "CN", "CHINANET", 4134, 900, 63)}
-	p := procedenciaDe(filas, url.Values{"capa": {"paquetes"}}, true, true)
-	if p.Capa != "paquetes" {
-		t.Fatalf("Capa = %q, se esperaba «paquetes»", p.Capa)
-	}
-	if p.Paises[0].Valor != 63 {
-		t.Errorf("Valor = %d, se esperaban los 63 toques", p.Paises[0].Valor)
+	for _, caso := range []struct {
+		parametro string
+		capa      string
+		valor     int
+	}{
+		{"", "paquetes", 63},
+		{"paquetes", "paquetes", 63},
+		{"rechazos", "rechazos", 900},
+	} {
+		p := procedenciaDe(filas, url.Values{"capa": {caso.parametro}}, true, true)
+		if p.Capa != caso.capa || len(p.Paises) != 1 || p.Paises[0].Valor != caso.valor {
+			t.Errorf("capa=%q: se esperaba %q con un país y valor %d, se obtuvo %q con %+v", caso.parametro, caso.capa, caso.valor, p.Capa, p.Paises)
+		}
 	}
 }
 
@@ -174,22 +181,19 @@ func TestUnaCapaQueYaNoSePuedeServirSeCaeARechazos(t *testing.T) {
 
 func TestElEnlaceDeCapaConservaElRestoDelFiltro(t *testing.T) {
 	q := url.Values{"red": {"internet"}, "horas": {"168"}, "motivo": {"ruta_inexistente"}}
-	enlace := enlaceConCapa(q, "paquetes")
-	for _, trozo := range []string{"red=internet", "horas=168", "motivo=ruta_inexistente", "capa=paquetes"} {
+	enlace := enlaceConCapa(q, "rechazos")
+	for _, trozo := range []string{"red=internet", "horas=168", "motivo=ruta_inexistente", "capa=rechazos"} {
 		if !strings.Contains(enlace, trozo) {
 			t.Errorf("el enlace %q perdió %q — cambiar de capa no puede cambiar el filtro", enlace, trozo)
 		}
 	}
 }
 
-// TestLaCapaPorOmisionNoEnsuciaLaURL: «/seguridad» y «/seguridad?capa=rechazos»
-// son la misma vista, y escribir el caso normal en la barra de direcciones
-// hace más difícil compartir el enlace útil.
 func TestLaCapaPorOmisionNoEnsuciaLaURL(t *testing.T) {
-	if enlace := enlaceConCapa(url.Values{}, "rechazos"); enlace != "/seguridad" {
+	if enlace := enlaceConCapa(url.Values{}, "paquetes"); enlace != "/seguridad" {
 		t.Errorf("enlace = %q, se esperaba «/seguridad» a secas", enlace)
 	}
-	if enlace := enlaceConCapa(url.Values{"capa": {"paquetes"}}, "rechazos"); strings.Contains(enlace, "capa=") {
+	if enlace := enlaceConCapa(url.Values{"capa": {"rechazos"}}, "paquetes"); strings.Contains(enlace, "capa=") {
 		t.Errorf("enlace = %q: volver a la capa por omisión debería quitar el parámetro", enlace)
 	}
 }
@@ -445,7 +449,7 @@ func TestElSelectorDeCapaNoSeOfreceSinSensor(t *testing.T) {
 	tocarDesde(t, s, "203.0.113.7")
 	cuerpo := panelSeguridad(t, s, "")
 
-	if strings.Contains(cuerpo, "capa=paquetes") {
+	if strings.Contains(cuerpo, `class="mctl"`) {
 		t.Error("sin sensor no debería ofrecerse la capa de paquetes")
 	}
 }

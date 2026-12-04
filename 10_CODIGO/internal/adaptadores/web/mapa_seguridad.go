@@ -424,22 +424,14 @@ func lecturaDe(p paisMapa, etiquetaCapa string) string {
 	return strings.Join(partes, " · ")
 }
 
-// capaElegida resuelve qué capa pinta el mapa.
-//
-// «rechazos» es la omisión y no «paquetes», aunque la capa de paquetes sea la
-// que ve a un escáner que muere en el saludo TLS: los rechazos existen
-// siempre, y los paquetes solo con el sensor instalado y mirando Internet. Un
-// panel que abriera en una capa que a veces no hay abriría a veces vacío.
-//
-// UN «?capa=paquetes» QUE YA NO SE PUEDE SERVIR SE CAE A RECHAZOS EN SILENCIO,
-// y es lo correcto: pasa al cambiar el filtro de red con la capa de paquetes
-// puesta —el enlace conserva los dos parámetros—, y la alternativa sería
-// pintar un mapa vacío que parecería decir «desde ahí no ha tocado nadie».
+// Tráfico observado es la vista inicial con sensor y filtro de Internet.
+// Los rechazos se muestran por elección explícita o cuando el filtro o el
+// sensor impiden ofrecer la capa de paquetes.
 func capaElegida(q url.Values, permitePaquetes bool) string {
-	if q.Get("capa") == "paquetes" && permitePaquetes {
-		return "paquetes"
+	if !permitePaquetes || q.Get("capa") == "rechazos" {
+		return "rechazos"
 	}
-	return "rechazos"
+	return "paquetes"
 }
 
 func opcionesDeCapa(q url.Values, elegida string, permitePaquetes bool) []opcionCapa {
@@ -469,13 +461,10 @@ func opcionesDeCapa(q url.Values, elegida string, permitePaquetes bool) []opcion
 // tabla de debajo. Son dos controles ortogonales y tienen que comportarse
 // como tales.
 //
-// La capa por omisión no se escribe en la URL: «/seguridad» y
-// «/seguridad?capa=rechazos» son la misma vista, y ensuciar la barra de
-// direcciones con el caso normal hace más difícil compartir el enlace útil.
-// Por eso «rechazos» viaja como cadena vacía, que es como enlaceDeSeguridad
-// dice «quita esta clave».
+// La capa por omisión usa el enlace sin «capa». La selección de rechazos
+// conserva «capa=rechazos» al compartir el enlace o ajustar los filtros.
 func enlaceConCapa(q url.Values, capa string) string {
-	if capa == "rechazos" {
+	if capa == "paquetes" {
 		capa = ""
 	}
 	return enlaceDeSeguridad(q, map[string]string{"capa": capa})
