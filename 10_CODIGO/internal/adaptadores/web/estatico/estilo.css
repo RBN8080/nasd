@@ -197,7 +197,7 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .recuento-seguridad{justify-self:end; font-variant-numeric:tabular-nums; white-space:nowrap;}
 .recuento-seguridad b{color:var(--tx); font-weight:600;}
 .lista-registros{display:flex; flex-direction:column; gap:var(--e3);}
-.lista-limitada[data-limite-lista]{max-block-size:var(--alto-lista, 29rem); overflow-y:auto; scrollbar-gutter:stable;
+.lista-desplazable{max-block-size:var(--alto-lista, 29rem); overflow-y:auto; scrollbar-gutter:stable;
   scrollbar-color:var(--ctl) transparent; padding-inline-end:var(--e2); overflow-anchor:none;}
 .buscador-seguridad{display:flex; align-items:stretch; min-width:0; margin:0;
   min-height:44px; border:1px solid var(--ctl); border-radius:var(--rc); background:var(--s1);}

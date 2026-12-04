@@ -176,7 +176,8 @@
   </details>
   {{end}}
   {{if or .Apartados .Hallazgos}}
-  <div class="lista-limitada"{{if gt .RecuentoContencion.Coincidencias 5}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de contención activa"{{end}}>
+  {{$desplaza := gt .RecuentoContencion.Coincidencias 5}}
+  <div class="lista-limitada{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de contención activa"{{end}}>
   <div class="lista-registros">
   {{if .Apartados}}
   <!-- La fila muestra dirección y estado, luego motivo y caducidad. El estado
@@ -248,7 +249,8 @@
     {{template "recuento-de-seguridad" .RecuentoBloqueos}}
   </div>
   {{if .Bloqueos}}
-  <div class="lista-limitada"{{if gt .RecuentoBloqueos.Coincidencias 5}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de bloqueos manuales"{{end}}>
+  {{$desplaza := gt .RecuentoBloqueos.Coincidencias 5}}
+  <div class="lista-limitada{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de bloqueos manuales"{{end}}>
     <div class="its t-blo">
       {{range .Bloqueos}}
       <div class="it">
