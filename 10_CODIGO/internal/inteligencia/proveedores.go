@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -197,10 +198,21 @@ func (d *directorio) consultar(ctx context.Context, cliente *http.Client, ip net
 
 func consultarHistorial(ctx context.Context, cliente *http.Client, clave string, ip netip.Addr) (Resultado, error) {
 	// Las comillas evitan que los dos puntos de IPv6 se lean como operadores.
-	q := url.Values{"q": {"page.ip:\"" + ip.String() + "\""}, "size": {"1"}}
+	const topeInformes = 3
+	q := url.Values{"q": {"page.ip:\"" + ip.String() + "\""}, "size": {strconv.Itoa(topeInformes)}}
 	var r struct {
 		Total   *int
 		HasMore bool `json:"has_more"`
+		Results []struct {
+			Task struct {
+				UUID string
+				Time string
+			}
+			Page struct {
+				IP     string
+				Domain string
+			}
+		}
 	}
 	err := consultarJSON(ctx, cliente, scanURL+"?"+q.Encode(), http.Header{"Api-Key": {clave}}, &r)
 	if err != nil {
@@ -216,9 +228,25 @@ func consultarHistorial(ctx context.Context, cliente *http.Client, clave string,
 	if *r.Total >= 10000 && r.HasMore {
 		total += "+"
 	}
-	return Resultado{Estado: Disponible, Texto: total + " análisis archivados",
-		Detalle: "Coincidencias por IP del sitio analizado"}, nil
+	res := Resultado{Estado: Disponible, Texto: total + " análisis archivados",
+		Detalle: "Coincidencias por IP del sitio analizado"}
+	for _, analisis := range r.Results {
+		devuelta, err := netip.ParseAddr(analisis.Page.IP)
+		dominio := textoAcotado(analisis.Page.Domain)
+		if err != nil || devuelta.Unmap() != ip || dominio == "" || !idDeInforme.MatchString(analisis.Task.UUID) {
+			continue
+		}
+		fecha, _ := time.Parse(time.RFC3339Nano, analisis.Task.Time)
+		res.Informes = append(res.Informes, InformeWeb{dominio, fecha,
+			"https://urlscan.io/result/" + analisis.Task.UUID + "/"})
+		if len(res.Informes) == topeInformes {
+			break
+		}
+	}
+	return res, nil
 }
+
+var idDeInforme = regexp.MustCompile(`(?i)^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
 
 func textoAcotado(texto string) string {
 	r := []rune(strings.TrimSpace(texto))

@@ -46,6 +46,13 @@ type Resultado struct {
 	Consultado    time.Time
 	UltimoReporte time.Time
 	Hasta         time.Time
+	Informes      []InformeWeb `json:",omitempty"`
+}
+
+type InformeWeb struct {
+	Dominio string
+	Fecha   time.Time
+	Enlace  string
 }
 
 type Fuente struct {

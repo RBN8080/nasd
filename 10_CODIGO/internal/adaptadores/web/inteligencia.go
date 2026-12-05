@@ -77,8 +77,13 @@ func (s *Servidor) consultarInteligencia(w http.ResponseWriter, r *http.Request)
 	http.Redirect(w, r, enlaceDeSeguridad(q, map[string]string{"origen": ip.Unmap().String()}), http.StatusSeeOther)
 }
 
-// Solo se permite enviar IP que ya consten como origen en la telemetría local.
+// El botón puede consultar una IP registrada por la telemetría o por un
+// control exacto del panel. La comprobación de red pública precede a esta.
 func (s *Servidor) origenObservado(ip netip.Addr) bool {
+	ahora := time.Now()
+	if ipRegistrada(ip, s.cuarentena.Vigentes(ahora), s.lista.Vigentes(ahora), s.hallazgos.Todos()) {
+		return true
+	}
 	for _, evento := range s.seguridad.Desde(time.Time{}) {
 		if evento.Origen.Unmap() == ip && evento.Red == seguridad.RedInternet {
 			return true

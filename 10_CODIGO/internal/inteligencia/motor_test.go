@@ -132,13 +132,23 @@ func TestUrlscanSoloBajoDemandaYEscapaIPv6(t *testing.T) {
 	}
 	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {
 		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/search/" ||
-			r.URL.Query().Get("q") != "page.ip:\"2606:4700:4700::1111\"" || r.Header.Get("Api-Key") != "clave-urlscan" {
+			r.URL.Query().Get("q") != "page.ip:\"2606:4700:4700::1111\"" ||
+			r.URL.Query().Get("size") != "3" || r.Header.Get("Api-Key") != "clave-urlscan" {
 			t.Fatalf("búsqueda inesperada: %v", r.URL)
 		}
-		return respuesta(200, `{"total":2,"has_more":false}`), nil
+		return respuesta(200, `{"total":3,"has_more":false,"results":[
+			{"task":{"uuid":"508ba620-d723-4753-be65-4feeeed97f37","time":"2026-12-04T04:00:00.123Z"},
+			 "page":{"ip":"2606:4700:4700::1111","domain":"sitio.example"}},
+			{"task":{"uuid":"508ba620-d723-4753-be65-4feeeed97f38"},
+			 "page":{"ip":"2606:4700:4700::1001","domain":"otra-ip.example"}},
+			{"task":{"uuid":"https://otro.example/"},
+			 "page":{"ip":"2606:4700:4700::1111","domain":"enlace-ajeno.example"}}
+		]}`), nil
 	})
 	m.atender(context.Background(), tarea{ip, historial})
-	if f := m.Ver(ip).Fuentes[2]; f.Texto != "2 análisis archivados" {
+	if f := m.Ver(ip).Fuentes[2]; f.Texto != "3 análisis archivados" ||
+		len(f.Informes) != 1 || f.Informes[0].Dominio != "sitio.example" || f.Informes[0].Fecha.IsZero() ||
+		f.Informes[0].Enlace != "https://urlscan.io/result/508ba620-d723-4753-be65-4feeeed97f37/" {
 		t.Fatalf("historial de urlscan: %+v", f)
 	}
 }

@@ -349,11 +349,11 @@
   <div class="its t-apa">
     {{range .Apartados}}
     <div class="it">
-      <div class="it1"><a class="ip" data-abrir-ficha href="{{index $.EnlacesApartados .IP}}">{{.IP}}</a><span class="pls"><span class="p p-ok">Apartado</span></span>
+      <div class="it1"><a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.IP}}</a><span class="pls"><span class="p p-ok">Apartado</span></span>
         <details class="menu menu-fila">
           <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.IP}}">⋯</summary>
           <div class="menu-panel">
-            <a class="bt" data-abrir-ficha href="{{index $.EnlacesApartados .IP}}">Ver detalle</a>
+            <a class="bt" data-abrir-ficha href="{{$.EnlaceIP .IP}}">Ver detalle</a>
             <form method="post" action="/seguridad/soltar">
               <input type="hidden" name="csrf" value="{{$.Csrf}}">
               <input type="hidden" name="volver" value="{{$.Volver}}">
@@ -387,7 +387,7 @@
       <div class="it2">
         <span class="ct2">{{.Veces}} veces <small>· última {{fecha .Ultima}}{{if $.FechasAlta.Activa}} · primera {{fecha .Primera}}{{end}}</small></span>
         {{if and $.BuscarContencion.Texto .UltimoOrigen.IsValid}}
-        <span class="ct2">Último origen {{.UltimoOrigen}}</span>
+        <span class="ct2">Último origen <a class="ip" data-abrir-ficha href="{{$.EnlaceIP .UltimoOrigen}}">{{.UltimoOrigen}}</a></span>
         {{with index $.OperadoresBuscados .UltimoOrigen.Unmap}}{{template "operador-en-busqueda" .}}{{end}}
         {{end}}
       </div>
@@ -486,7 +486,7 @@
     <div class="fls">
       {{range .Origenes}}
       <div class="fl{{if .Seleccionada}} sel{{end}}">
-        <div class="cl"><span class="et">Dirección</span>{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{.Enlace}}">{{.IP}}</a>{{else}}<span class="ip">sin dirección</span>{{end}}</div>
+        <div class="cl"><span class="et">Dirección</span>{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.IP}}</a>{{else}}<span class="ip">sin dirección</span>{{end}}</div>
 
         <div class="cl"><span class="et">Operador</span><span class="op">
           {{- if $.SinFiltroDeRed}}{{.Red.Etiqueta}}{{if .TieneGeo}} · {{.Geo.Pais}} AS{{.Geo.ASN}} {{.Geo.Nombre}}{{end}}
@@ -536,7 +536,7 @@
           <details class="menu menu-fila">
             <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.IP}}">⋯</summary>
             <div class="menu-panel">
-              <a class="bt" data-abrir-ficha href="{{.Enlace}}">Ver detalle</a>
+              <a class="bt" data-abrir-ficha href="{{$.EnlaceIP .IP}}">Ver detalle</a>
               {{if .Bloqueo}}
               <form method="post" action="/seguridad/retirar">
                 <input type="hidden" name="csrf" value="{{$.Csrf}}">
@@ -601,7 +601,7 @@
         {{range .Eventos}}
         <div class="fl">
           <div class="cl"><span class="et">Momento</span><span class="ct2">{{fecha .Momento}}</span></div>
-          <div class="cl"><span class="et">Dirección</span><span class="ip">{{if .Origen.IsValid}}{{.Origen}}{{else}}—{{end}}{{if $.BuscarCronologia.Texto}}{{with index $.OperadoresBuscados .Origen.Unmap}}{{template "operador-en-busqueda" .}}{{end}}{{end}}</span></div>
+          <div class="cl"><span class="et">Dirección</span><span class="ip">{{if .Origen.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .Origen}}">{{.Origen}}</a>{{else}}—{{end}}{{if $.BuscarCronologia.Texto}}{{with index $.OperadoresBuscados .Origen.Unmap}}{{template "operador-en-busqueda" .}}{{end}}{{end}}</span></div>
           <div class="cl"><span class="et">Ruta</span><span class="ip">{{.Ruta}}</span></div>
           <div class="cl"><span class="et">Motivo</span><span class="pls"><span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Motivo.Etiqueta}}</span>{{if .Cuenta}}<span class="p p-na">{{.Cuenta}}</span>{{end}}</span></div>
           <!-- La ausencia de User-Agent es en sí misma un dato: un cliente
@@ -616,11 +616,11 @@
         <div class="vacio">
           <p>Sin rechazos HTTP registrados para el intervalo y los filtros seleccionados.</p>
           {{if .UltimoRechazo.Hay}}
-          <p class="nota">Último rechazo HTTP conservado · <b>{{fecha .UltimoRechazo.Cuando}}</b> · IP de origen {{.UltimoRechazo.Que}}.</p>
+          <p class="nota">Último rechazo HTTP conservado · <b>{{fecha .UltimoRechazo.Cuando}}</b> · IP de origen {{with .UltimoRechazo}}{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.Que}}</a>{{else}}{{.Que}}{{end}}{{end}}.</p>
           {{else}}
           <p class="nota">Sin rechazos HTTP en el historial conservado{{if not .SinFiltroDeRed}} para la red seleccionada{{end}}.</p>
           {{end}}
-          {{if .UltimoFrenado.Hay}}<p class="nota">Último cierre TCP por un control vigente · <b>{{fecha .UltimoFrenado.Cuando}}</b> · {{.UltimoFrenado.Que}}.</p>{{end}}
+          {{if .UltimoFrenado.Hay}}<p class="nota">Último cierre TCP por un control vigente · <b>{{fecha .UltimoFrenado.Cuando}}</b> · {{with .UltimoFrenado}}{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.Que}}</a>{{else}}{{.Que}}{{end}}{{end}}.</p>{{end}}
         </div>
         {{end}}{{end}}
       </div>
@@ -653,7 +653,13 @@
       <a class="x" data-cerrar-ficha href="{{.EnlaceCerrar}}" aria-label="Cerrar ficha" autofocus>✕</a>
     </div>
 
-    {{with .Inteligencia}}{{template "inteligencia-origen" .}}{{end}}
+    {{if .Inteligencia}}{{template "inteligencia-origen" .Inteligencia}}
+    {{else if and .Detalle (not .ConsultaExterior)}}
+    <div class="db">
+      <div class="h">Inteligencia externa</div>
+      <p class="nota">Las consultas externas se reservan para IP públicas. La actividad de esta dirección se consulta aquí.</p>
+    </div>
+    {{end}}
 
     {{if or .GeoFicha.ASN .GeoFicha.Pais .GeoFicha.Nombre}}
     <div class="db">
@@ -717,12 +723,19 @@
     <div class="db" id="actividad-del-origen" tabindex="-1">
       <div class="h">Actividad</div>
       <div class="dp"><span>Red</span><b>{{.Red.Etiqueta}}</b></div>
+      {{if not .Primera.IsZero}}
+      <p class="nota">Historial conservado para esta dirección.</p>
       <div class="dp"><span>Primera</span><b>{{fecha .Primera}}</b></div>
       <div class="dp"><span>Última</span><b>{{fecha .Ultima}}</b></div>
-      {{if $.HayToques}}<div class="dp"><span>Paquetes</span><b>{{.Toques}}</b></div>{{end}}
-      <div class="dp"><span>Conexiones</span><b>{{.Conexiones}}</b></div>
+      {{if .Red.DeFuera}}
+        {{if $.HayToques}}<div class="dp"><span>Paquetes</span><b>{{.Toques}}</b></div>{{end}}
+        <div class="dp"><span>Conexiones</span><b>{{.Conexiones}}</b></div>
+      {{end}}
       <div class="dp"><span>Rechazos</span><b>{{.Rechazos}}</b></div>
       {{if .RutasInexistentes}}<div class="dp"><span>Rutas nuevas</span><b>{{.RutasInexistentes}}</b></div>{{end}}
+      {{else}}
+      <p class="nota">La dirección figura en el panel sin actividad conservada en los anillos.</p>
+      {{end}}
     </div>
 
     {{if .Evidencia}}
@@ -749,11 +762,19 @@
       <div class="dp"><span>Cierres antes de HTTP</span><b>{{.Frenados}}</b></div>
       {{with .Apartado}}
       <div class="dp"><span>Contención automática</span><b>{{.Senal.Etiqueta}}</b></div>
+      <div class="dp"><span>Alcance automático</span><b>{{if .ASN}}Operador{{else}}Dirección IP{{end}}</b></div>
+      {{if not .Desde.IsZero}}<div class="dp"><span>Alta de la contención</span><b>{{fecha .Desde}}</b></div>{{end}}
       <div class="dp"><span>Vigencia de la contención</span><b>{{if .Hasta.IsZero}}Sin caducidad{{else}}{{fecha .Hasta}}{{end}}</b></div>
+      {{if not .UltimoFrenado.IsZero}}<div class="dp"><span>Último cierre por contención</span><b>{{fecha .UltimoFrenado}}</b></div>{{end}}
       {{end}}
       {{with .Bloqueo}}
       <div class="dp"><span>Bloqueo manual</span><b>{{.Etiqueta}}</b></div>
       <div class="dp"><span>Motivo del bloqueo</span><b>{{.Motivo}}</b></div>
+      <div class="dp"><span>Alcance del bloqueo</span><b>{{.Alcance.Etiqueta}}</b></div>
+      {{if .Autor}}<div class="dp"><span>Registrado por</span><b>{{.Autor}}</b></div>{{end}}
+      {{if not .Alta.IsZero}}<div class="dp"><span>Alta del bloqueo</span><b>{{fecha .Alta}}</b></div>{{end}}
+      <div class="dp"><span>Vigencia del bloqueo</span><b>{{if .Caduca.IsZero}}Sin caducidad{{else}}{{fecha .Caduca}}{{end}}</b></div>
+      {{if not .UltimoFrenado.IsZero}}<div class="dp"><span>Último cierre por bloqueo</span><b>{{fecha .UltimoFrenado}}</b></div>{{end}}
       {{end}}
       {{if and .Apartado .Bloqueo}}
       <p class="nota">Los cierres se atribuyen al bloqueo manual.</p>
@@ -769,7 +790,8 @@
         <input type="hidden" name="id" value="{{.Bloqueo.ID}}">
         <button type="submit" class="bt pel">Retirar el bloqueo</button>
       </form>
-      {{else if .Apartado}}
+      {{end}}
+      {{if .Apartado}}
       <form method="post" action="/seguridad/soltar">
         <input type="hidden" name="csrf" value="{{$.Csrf}}">
             <input type="hidden" name="volver" value="{{$.Volver}}">

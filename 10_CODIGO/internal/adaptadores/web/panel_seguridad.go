@@ -126,14 +126,6 @@ type filaOrigen struct {
 	Ultima  time.Time
 	// Seleccionada marca la fila cuyo detalle esta abierto.
 	Seleccionada bool
-	// Enlace abre el detalle de esta dirección SIN perder el filtro puesto.
-	//
-	// Se compone en Go y no en la plantilla —que antes escribía
-	// «?origen={{.IP}}» a mano— porque ese enlace tiene que conservar la
-	// consulta entera, y una plantilla que la recompusiera a mano tendría que
-	// escapar la consulta allí, que es justo donde se olvida (ver moverA en
-	// mover.go, que existe por lo mismo).
-	Enlace string
 }
 
 // Frenados son las conexiones EFECTIVAMENTE CERRADAS a esta dirección, vengan
@@ -376,17 +368,17 @@ type vistaSeguridad struct {
 	// grafica, que es el defecto que pordia.go ya evito separando el conteo
 	// por red.
 	ConPaquetes bool
-	// Detalle es el origen seleccionado por «?origen=», o nil si no vino el
-	// parámetro o la dirección no está en Origenes. Se busca en la MISMA
-	// lista que pinta la tabla, así que las dos no pueden discrepar.
-	Detalle         *filaOrigen
-	Inteligencia    *vistaInteligencia
-	DetalleApartado *seguridad.Apartado
-	DetalleBloqueo  *filaBloqueo
-	GeoFicha        geoip.Info
-	BaseFicha       time.Time
-	TituloFicha     string
-	SubtituloFicha  string
+	// Detalle agrupa lo conservado de la IP, independientemente del mosaico
+	// y los filtros desde los que se abrió su ficha.
+	Detalle          *filaOrigen
+	Inteligencia     *vistaInteligencia
+	ConsultaExterior bool
+	DetalleApartado  *seguridad.Apartado
+	DetalleBloqueo   *filaBloqueo
+	GeoFicha         geoip.Info
+	BaseFicha        time.Time
+	TituloFicha      string
+	SubtituloFicha   string
 	// EnlaceCerrar cierra el detalle CONSERVANDO el filtro. La ✕ apuntaba a
 	// «/seguridad» a secas, así que cerrar el detalle deshacía el filtro con
 	// el que se había llegado hasta él.
@@ -403,7 +395,7 @@ type vistaSeguridad struct {
 	RecuentoContencion, RecuentoBloqueos    recuentoSeguridad
 	RecuentoOrigenes, RecuentoCronologia    recuentoSeguridad
 	OperadoresApartados, OperadoresBuscados map[netip.Addr]geoip.Info
-	EnlacesApartados                        map[netip.Addr]string
+	prefijoFichaIP                          string
 	// Cinta es la banda en vivo de la fila de órdenes — ver cinta_seguridad.go.
 	//
 	// LA COMPONE LA MISMA FUNCIÓN QUE ALIMENTA AL FLUJO, y esa es la pieza que
@@ -645,6 +637,7 @@ func volverA(crudo string) string {
 func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f, horas, redElegida := filtroDeSeguridad(q)
+	ipFicha, _ := netip.ParseAddr(q.Get("origen"))
 
 	eventos := s.seguridad.Filtrados(f)
 	origenes := seguridad.PorOrigen(eventos)
@@ -672,6 +665,9 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	if f.Desde.IsZero() || f.Desde.Before(desdeToques) {
 		// El cero de «Todo lo guardado» no acota nada, y por eso gana.
 		desdeToques = f.Desde
+	}
+	if ipFicha.IsValid() {
+		desdeToques = time.Time{}
 	}
 	hist, err := seguridad.LeerToques(s.rutaToques, desdeToques)
 	if err != nil {
@@ -750,9 +746,10 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 		CamposFiltros:   camposDeSeguridad(q, "red", "horas", "motivo", "abierto"),
 	}
 
-	s.prepararDetalleSeguridad(q, &v)
-	if v.Detalle != nil {
-		v.Inteligencia = s.inteligenciaDe(v.Detalle.IP, v.Csrf, v.Volver)
+	if ipFicha.IsValid() {
+		s.prepararFichaIP(ipFicha.Unmap(), hist.Toques, bloqueos, &v)
+	} else {
+		s.prepararDetalleControl(q, &v)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -781,22 +778,18 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 		Ahora:     ahora,
 	})
 
-	// EL ENLACE DE CADA FILA SE COMPONE AQUÍ, con la consulta en la mano. La
-	// plantilla escribía «?origen={{.IP}}», que tiraba el filtro entero.
-	for i := range v.Origenes {
-		if !v.Origenes[i].IP.IsValid() {
-			continue
-		}
-		v.Origenes[i].Enlace = enlaceDeSeguridad(q, map[string]string{
-			"origen": v.Origenes[i].IP.String(),
-		})
+	separador := "?"
+	if v.Volver != "" {
+		separador = "&"
 	}
-	v.EnlacesApartados = make(map[netip.Addr]string, len(apartados))
-	for _, a := range apartados {
-		v.EnlacesApartados[a.IP] = enlaceDeSeguridad(q, map[string]string{"origen": "", "apartado": a.IP.String()})
-	}
+	v.prefijoFichaIP = enlaceCerrar + separador + "origen="
 	for i := range v.Bloqueos {
-		v.Bloqueos[i].Enlace = enlaceDeSeguridad(q, map[string]string{"origen": "", "bloqueo": v.Bloqueos[i].ID})
+		b := &v.Bloqueos[i]
+		if ip := direccionDeBloqueo(b.Entrada); ip.IsValid() {
+			b.Enlace = v.EnlaceIP(ip)
+		} else {
+			b.Enlace = enlaceDeSeguridad(q, map[string]string{"origen": "", "bloqueo": b.ID})
+		}
 	}
 
 	// LA SERIE NO PASA POR EL FILTRO DE VENTANA, y ese era el defecto: con
@@ -833,7 +826,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Servidor) prepararDetalleSeguridad(q url.Values, v *vistaSeguridad) {
+func (s *Servidor) prepararDetalleControl(q url.Values, v *vistaSeguridad) {
 	if id := q.Get("bloqueo"); id != "" {
 		for _, b := range v.Bloqueos {
 			if b.ID == id {
@@ -857,17 +850,6 @@ func (s *Servidor) prepararDetalleSeguridad(q url.Values, v *vistaSeguridad) {
 				if info.ASN == v.GeoFicha.ASN {
 					v.BaseFicha = v.FechaGeo
 				}
-				return
-			}
-		}
-	}
-	if ip, err := netip.ParseAddr(q.Get("origen")); err == nil {
-		for i := range v.Origenes {
-			if v.Origenes[i].IP == ip.Unmap() {
-				v.Origenes[i].Seleccionada = true
-				v.Detalle = &v.Origenes[i]
-				v.TituloFicha, v.SubtituloFicha = "Origen", v.Detalle.IP.String()
-				v.GeoFicha, v.BaseFicha = v.Detalle.Geo, v.FechaGeo
 				return
 			}
 		}
@@ -938,6 +920,7 @@ type ultimoHecho struct {
 	Hay    bool
 	Cuando time.Time
 	Que    string
+	IP     netip.Addr
 }
 
 // ultimoRechazoDe busca el rechazo más reciente de esta red en TODO lo
@@ -947,7 +930,7 @@ func ultimoRechazoDe(a *seguridad.Anillo, red *seguridad.Red) ultimoHecho {
 	if !hay {
 		return ultimoHecho{}
 	}
-	return ultimoHecho{Hay: true, Cuando: e.Momento, Que: e.Origen.String()}
+	return ultimoHecho{Hay: true, Cuando: e.Momento, Que: e.Origen.String(), IP: e.Origen}
 }
 
 // ultimoFrenadoDe busca el cierre de puerta más reciente entre los dos
@@ -959,17 +942,17 @@ func ultimoRechazoDe(a *seguridad.Anillo, red *seguridad.Red) ultimoHecho {
 // instante, y el instante es el mayor de los dos.
 func ultimoFrenadoDe(bloqueos []seguridad.Entrada, apartados []seguridad.Apartado) ultimoHecho {
 	var out ultimoHecho
-	considerar := func(cuando time.Time, que string) {
+	considerar := func(cuando time.Time, que string, ip netip.Addr) {
 		if cuando.IsZero() || (out.Hay && !cuando.After(out.Cuando)) {
 			return
 		}
-		out = ultimoHecho{Hay: true, Cuando: cuando, Que: que}
+		out = ultimoHecho{Hay: true, Cuando: cuando, Que: que, IP: ip}
 	}
 	for _, b := range bloqueos {
-		considerar(b.UltimoFrenado, b.Etiqueta)
+		considerar(b.UltimoFrenado, b.Etiqueta, direccionDeBloqueo(b))
 	}
 	for _, a := range apartados {
-		considerar(a.UltimoFrenado, a.IP.String())
+		considerar(a.UltimoFrenado, a.IP.String(), a.IP)
 	}
 	return out
 }

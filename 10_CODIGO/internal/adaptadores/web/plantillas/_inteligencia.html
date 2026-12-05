@@ -12,6 +12,16 @@
     {{if and (eq .Estado "Cuota temporal") (not .Vencido)}}Reintento desde {{fecha .Hasta}}.{{end}}
   </p>
   {{end}}
+  {{if .Informes}}
+  <details class="tramos-ficha">
+    <summary>Análisis históricos recientes</summary>
+    <ul>
+      {{range .Informes}}
+      <li><a class="ip" href="{{.Enlace}}" target="_blank" rel="noopener noreferrer">{{.Dominio}}</a>{{if not .Fecha.IsZero}} · {{fecha .Fecha}}{{end}}</li>
+      {{end}}
+    </ul>
+  </details>
+  {{end}}
   {{end}}
   <span class="nota" role="status" data-aviso-inteligencia>{{.Aviso}}</span>
   <div class="acciones-inteligencia">
