@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Preparar las credenciales de inteligencia o guardar una clave desde la TTY.
+# Preparar credenciales o recibir claves desde la TTY o el asistente de Windows.
 set -euo pipefail
 set +x
 umask 077
@@ -24,46 +24,68 @@ asegurar_archivo() {
     fi
 }
 
-guardar_clave() (
-    local campo=$1 proveedor=$2 clave linea escrito=0
+guardar_claves() (
+    local campo clave linea
     local temporal=
-    if [[ ! -t 0 ]]; then
-        printf '%s\n' 'Hace falta una terminal. En SSH usa ssh -t.' >&2
-        return 1
-    fi
-    asegurar_archivo
-    clave=$(systemd-ask-password --timeout=0 --echo=no "Pega la clave API de $proveedor y pulsa Enter:") || return 1
-    if [[ -z $clave || ${#clave} -gt 512 || $clave =~ [^!-~] ]]; then
-        printf '%s\n' 'La clave está vacía o contiene espacios o caracteres inválidos.' >&2
-        return 1
-    fi
-    clave=${clave//\\/\\\\}
-    clave=${clave//\"/\\\"}
+    local -a campos=()
+    local -A nuevas=() escritas=()
+    while (($#)); do
+        campo=$1 clave=$2
+        shift 2
+        if [[ -z $clave || ${#clave} -gt 512 || $clave =~ [^!-~] ]]; then
+            printf 'Clave inválida para %s.\n' "$campo" >&2
+            return 1
+        fi
+        clave=${clave//\\/\\\\}
+        clave=${clave//\"/\\\"}
+        campos+=("$campo")
+        nuevas[$campo]=$clave
+    done
     # Serializar rotaciones y conservar las demás claves.
     exec 9>/run/lock/nas-inteligencia.lock
     flock -x 9
+    asegurar_archivo
     temporal=$(mktemp /etc/nasd/.inteligencia.XXXXXX)
     trap 'rm -f -- "$temporal"' EXIT
     {
         while IFS= read -r linea || [[ -n $linea ]]; do
-            if [[ $linea =~ ^[[:space:]]*$campo[[:space:]]*= ]]; then
-                if [[ $escrito == 0 ]]; then
-                    printf '%s = "%s"\n' "$campo" "$clave"
-                    escrito=1
+            if [[ $linea =~ ^[[:space:]]*([a-z0-9_]+)[[:space:]]*= ]]; then
+                campo=${BASH_REMATCH[1]}
+                if [[ ${nuevas[$campo]+presente} ]]; then
+                    if [[ ! ${escritas[$campo]+presente} ]]; then
+                        printf '%s = "%s"\n' "$campo" "${nuevas[$campo]}"
+                        escritas[$campo]=1
+                    fi
+                    continue
                 fi
-            else
-                printf '%s\n' "$linea"
             fi
+            printf '%s\n' "$linea"
         done < "$credencial"
-        if [[ $escrito == 0 ]]; then
-            printf '%s = "%s"\n' "$campo" "$clave"
-        fi
+        for campo in "${campos[@]}"; do
+            if [[ ! ${escritas[$campo]+presente} ]]; then
+                printf '%s = "%s"\n' "$campo" "${nuevas[$campo]}"
+            fi
+        done
     } > "$temporal"
     unset clave
     mv -f -- "$temporal" "$credencial"
     trap - EXIT
-    printf 'Clave guardada en %s. El NAS la carga al iniciar nasd.\n' "$credencial"
+    printf 'Credenciales guardadas en %s. El NAS las carga al iniciar nasd.\n' "$credencial"
 )
+
+pedir_clave() {
+    if [[ ! -t 0 ]]; then
+        printf '%s\n' 'Hace falta una terminal. En SSH usa ssh -t.' >&2
+        return 1
+    fi
+    systemd-ask-password --timeout=0 --echo=no "Pega la clave API de $1 y pulsa Enter:"
+}
+
+guardar_clave() {
+    local clave
+    clave=$(pedir_clave "$2") || return 1
+    guardar_claves "$1" "$clave"
+}
 
 case ${1:-preparar} in
     preparar)
@@ -84,8 +106,16 @@ case ${1:-preparar} in
     shodan) guardar_clave shodan_key Shodan ;;
     ip2location) guardar_clave ip2location_key IP2Location.io ;;
     red)
-        guardar_clave shodan_key Shodan
-        guardar_clave ip2location_key IP2Location.io
+        shodan=$(pedir_clave Shodan)
+        ip2location=$(pedir_clave IP2Location.io)
+        guardar_claves shodan_key "$shodan" ip2location_key "$ip2location"
         ;;
-    *) printf '%s\n' 'Uso: nas-inteligencia [preparar|abuseipdb|urlscan|shodan|ip2location|red]' >&2; exit 2 ;;
+    red-stdin)
+        if [[ -t 0 ]] || ! IFS= read -r -n 513 shodan || ! IFS= read -r -n 513 ip2location; then
+            printf '%s\n' 'Entrada incompleta. Usa el asistente de Windows.' >&2
+            exit 1
+        fi
+        guardar_claves shodan_key "$shodan" ip2location_key "$ip2location"
+        ;;
+    *) printf '%s\n' 'Uso: nas-inteligencia [preparar|abuseipdb|urlscan|shodan|ip2location|red|red-stdin]' >&2; exit 2 ;;
 esac
