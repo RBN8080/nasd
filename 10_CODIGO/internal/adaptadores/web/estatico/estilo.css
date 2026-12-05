@@ -204,6 +204,10 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .recuento-seguridad{justify-self:end; font-variant-numeric:tabular-nums; white-space:nowrap;}
 .recuento-seguridad b{color:var(--tx); font-weight:600;}
 .lista-registros{display:flex; flex-direction:column; gap:var(--e2);}
+.controles-seguridad{container:controles-seguridad / inline-size; display:grid;
+  grid-template-columns:repeat(2, minmax(0,1fr)); gap:inherit;}
+.controles-seguridad > .sc{grid-column:1 / -1;}
+.control-cabecera, .control-registros{display:contents;}
 .lista-desplazable{max-block-size:var(--alto-lista, 29rem); overflow-y:auto; scrollbar-gutter:stable;
   scrollbar-color:var(--ctl) transparent; padding-inline-end:var(--e2); overflow-anchor:none;}
 .lista-desplazable[tabindex="-1"]{padding-inline-end:0; scrollbar-gutter:auto;}
@@ -976,6 +980,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .buscador-seguridad{min-height:30px;}
   .buscador-seguridad input{font-size:var(--f2);}
   .buscador-seguridad button, .buscador-seguridad a{flex-basis:32px;}
+  .controles-seguridad > .sc{padding:20px;}
   .fechas-seguridad > summary{min-height:32px; padding-block:4px;}
   .campos-fechas input{min-height:36px; font-size:var(--f2);}
   .capa-movil{display:none;}
@@ -991,6 +996,18 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   }
   #procedencia .mctl, #procedencia .sgg{min-width:0; max-width:100%; flex-wrap:wrap;}
   #procedencia .sgg a{white-space:normal;}
+}
+/* El ancho se mide dentro del tablero, descontando el rail y la barra. La
+   subrejilla alinea las listas incluso al abrir el selector de fechas. Los
+   contenedores de ancho pasan a los hijos para que la tarjeta use la subrejilla. */
+@container controles-seguridad (min-width:1080px){
+  .controles-seguridad > .sc{container-type:normal; grid-column:auto; grid-row:span 2; display:grid;
+    grid-template-rows:subgrid; align-items:start;}
+  .controles-seguridad :is(.control-cabecera,.control-registros){container-type:inline-size; display:flex;
+    flex-direction:column; gap:var(--e3); min-width:0;}
+  .controles-seguridad .cabecera-busqueda{grid-template-columns:minmax(0,1fr) auto;}
+  .controles-seguridad .buscador-seguridad{grid-row:2; grid-column:1 / -1;}
+  .controles-seguridad .recuento-seguridad{grid-column:2; white-space:normal; text-align:end;}
 }
 /* LOS MENÚS MIDEN LA VENTANA, NO EL PANEL (v1.136.0). Cada .sc es un
    contenedor, y un menú dentro de uno —las subidas a medias de Resumen—

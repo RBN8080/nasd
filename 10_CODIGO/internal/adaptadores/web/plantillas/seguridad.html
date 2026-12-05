@@ -322,8 +322,9 @@
   </div>
 </section>
 
-<!-- Contención activa y bloqueos manuales ocupan filas propias. -->
-<section class="sc s12" tabindex="-1" id="contencion">
+<div class="controles-seguridad s12">
+<section class="sc" tabindex="-1" id="contencion">
+  <div class="control-cabecera">
   <div class="sch cabecera-busqueda">
     <h2>Contención activa</h2>
     {{template "buscador-de-seguridad" .BuscarContencion}}
@@ -335,6 +336,8 @@
     {{template "fechas-de-seguridad" .FechasAlta}}
   </details>
   {{end}}
+  </div>
+  <div class="control-registros">
   {{if or .Apartados .Hallazgos}}
   {{$desplaza := gt .RecuentoContencion.Coincidencias 3}}
   <div class="lista-limitada{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de contención activa"{{end}}>
@@ -402,14 +405,18 @@
   {{if .CierresFallidos}}
   <p class="nota"><b>Atención:</b> {{.CierresFallidos}} cierres no se pudieron completar desde que arrancó el servicio; esas conexiones siguieron vivas y no están contadas aquí.</p>
   {{end}}
+  </div>
 </section>
 
-<section class="sc s12" tabindex="-1" id="bloqueos">
+<section class="sc" tabindex="-1" id="bloqueos">
+  <div class="control-cabecera">
   <div class="sch cabecera-busqueda">
     <h2>Bloqueos manuales</h2>
     {{template "buscador-de-seguridad" .BuscarBloqueos}}
     {{template "recuento-de-seguridad" .RecuentoBloqueos}}
   </div>
+  </div>
+  <div class="control-registros">
   {{if .Bloqueos}}
   {{$desplaza := gt .RecuentoBloqueos.Coincidencias 3}}
   <div class="lista-limitada{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de bloqueos manuales"{{end}}>
@@ -445,7 +452,9 @@
   {{else}}
   <p class="nota">No hay bloqueos manuales activos.</p>
   {{end}}
+  </div>
 </section>
+</div>
 
 <!-- LA TABLA DE LA PÁGINA: una fila por dirección con las TRES CAPAS en la
      misma celda (ADR-0066). Con tres tablas había que cruzar tres filas a ojo
