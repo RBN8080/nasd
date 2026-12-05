@@ -1,0 +1,144 @@
+package inteligencia
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+type transporte func(*http.Request) (*http.Response, error)
+
+func (f transporte) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func respuesta(codigo int, cuerpo string) *http.Response {
+	return &http.Response{StatusCode: codigo, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(cuerpo))}
+}
+
+func TestSoloDireccionesPublicas(t *testing.T) {
+	for _, texto := range []string{"192.168.1.38", "10.77.0.3", "100.64.10.2", "192.0.2.7", "198.51.100.7",
+		"::ffff:203.0.113.7", "127.0.0.1", "240.0.0.1", "fe80::1%eth0", "2001:db8::1", "3fff::1", "fd00::1"} {
+		if Publica(netip.MustParseAddr(texto)) {
+			t.Errorf("se habría enviado la dirección especial %s", texto)
+		}
+	}
+	for _, texto := range []string{"8.8.8.8", "::ffff:8.8.8.8", "2606:4700:4700::1111"} {
+		if !Publica(netip.MustParseAddr(texto)) {
+			t.Errorf("se rechazó una dirección pública: %s", texto)
+		}
+	}
+}
+
+func TestConsultaDeduplicadaConRegistroAutoritativoYCacheDurable(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "inteligencia.json")
+	m, err := Abrir(ruta, "clave-ficticia", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("8.8.8.8")
+	var consultas []string
+	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {
+		consultas = append(consultas, r.URL.Hostname())
+		switch r.URL.Hostname() {
+		case "api.abuseipdb.com":
+			if r.Method != http.MethodGet || r.Header.Get("Key") != "clave-ficticia" ||
+				r.URL.Query().Get("ipAddress") != ip.String() || r.URL.Query().Get("maxAgeInDays") != "30" {
+				t.Fatalf("consulta de AbuseIPDB inesperada: %v", r.URL)
+			}
+			return respuesta(200, `{"data":{"ipAddress":"8.8.8.8","abuseConfidenceScore":82,"totalReports":18,"lastReportedAt":"2026-12-04T04:00:00Z"}}`), nil
+		case "data.iana.org":
+			if r.Header.Get("Key") != "" || r.URL.Path != "/rdap/ipv4.json" {
+				t.Fatal("el bootstrap recibió una credencial o ruta incorrecta")
+			}
+			return respuesta(200, `{"services":[[["8.0.0.0/8"],["https://rdap-otro.example/"]],[["8.8.8.0/24"],["https://rdap.example/registry/"]]]}`), nil
+		case "rdap.example":
+			if r.URL.Path != "/registry/ip/8.8.8.8" || r.Header.Get("Key") != "" {
+				t.Fatal("el registro RDAP recibió la ruta incorrecta o una credencial ajena")
+			}
+			return respuesta(200, `{"startAddress":"8.8.8.0","endAddress":"8.8.8.255","name":"RED-DE-PRUEBA"}`), nil
+		default:
+			t.Fatalf("proveedor inesperado: %v", r.URL)
+			return nil, nil
+		}
+	})
+	if !m.Solicitar(ip, false) || m.Solicitar(ip, true) || !m.Ver(ip).Pendiente {
+		t.Fatal("se perdió la consulta o se encoló dos veces")
+	}
+	for len(m.cola) > 0 {
+		m.atender(context.Background(), <-m.cola)
+	}
+	if len(consultas) != 3 {
+		t.Fatalf("consultas: %v", consultas)
+	}
+	recargado, err := Abrir(ruta, "clave-ficticia", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := recargado.Ver(ip)
+	if f.Pendiente || f.PuedeConsultar || f.Fuentes[0].Texto != "82/100 · 18 reportes" ||
+		f.Fuentes[0].UltimoReporte.IsZero() || f.Fuentes[1].Detalle != "RED-DE-PRUEBA" || f.Fuentes[2].Estado != sinClave {
+		t.Fatalf("ficha conservada: %+v", f)
+	}
+	datos, err := os.ReadFile(ruta)
+	if err != nil || strings.Contains(string(datos), "clave-ficticia") {
+		t.Fatal("la caché no debe guardar la clave")
+	}
+}
+
+func TestCuotaDelProveedorDetieneOtrasIPDespuesDeReinicio(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "inteligencia.json")
+	m, err := Abrir(ruta, "clave-ficticia", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Hostname() != "api.abuseipdb.com" {
+			t.Fatalf("proveedor inesperado: %s", r.URL.Hostname())
+		}
+		res := respuesta(http.StatusTooManyRequests, "{}")
+		res.Header.Set("Retry-After", "90")
+		return res, nil
+	})
+	m.atender(context.Background(), tarea{netip.MustParseAddr("8.8.8.8"), abuso})
+	recargado, err := Abrir(ruta, "clave-ficticia", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otra := netip.MustParseAddr("1.1.1.1")
+	if f := recargado.Ver(otra).Fuentes[0]; f.Estado != cuota || f.Hasta.Before(time.Now().Add(time.Minute)) {
+		t.Fatalf("pausa no conservada: %+v", f)
+	}
+	if !recargado.Solicitar(otra, false) || len(recargado.cola) != 1 || (<-recargado.cola).fuente != rdap {
+		t.Fatal("la cuota de abuso no debe consumir otra solicitud ni frenar RDAP")
+	}
+}
+
+func TestUrlscanSoloBajoDemandaYEscapaIPv6(t *testing.T) {
+	m, err := Abrir(filepath.Join(t.TempDir(), "inteligencia.json"), "", "clave-urlscan", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("2606:4700:4700::1111")
+	if !m.Solicitar(ip, false) || len(m.cola) != 1 || (<-m.cola).fuente != rdap {
+		t.Fatal("se debe omitir urlscan en la selección automática")
+	}
+	if !m.Solicitar(ip, true) || len(m.cola) != 1 || (<-m.cola).fuente != historial {
+		t.Fatal("la ficha debe poder encolar urlscan sin repetir RDAP")
+	}
+	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/search/" ||
+			r.URL.Query().Get("q") != "page.ip:\"2606:4700:4700::1111\"" || r.Header.Get("Api-Key") != "clave-urlscan" {
+			t.Fatalf("búsqueda inesperada: %v", r.URL)
+		}
+		return respuesta(200, `{"total":2,"has_more":false}`), nil
+	})
+	m.atender(context.Background(), tarea{ip, historial})
+	if f := m.Ver(ip).Fuentes[2]; f.Texto != "2 análisis archivados" {
+		t.Fatalf("historial de urlscan: %+v", f)
+	}
+}

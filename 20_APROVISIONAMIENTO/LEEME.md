@@ -1,5 +1,7 @@
 # 20_APROVISIONAMIENTO — aprovisionamiento del nodo
 
+**Último cambio** · 2026-12-05 00:18 CST · agente **Codex**
+
 Producción desde el 2026-11-22. HTTPS en `nas.example.org` y WireGuard en
 `vpn-nas.example.org:61820`, ambos con Njalla. El túnel del iPhone está
 confirmado. [Migración](../MIGRACION_DOMINIO.md) · [ADR-0109](../ADR/0109_wireguard_udp_61820.md)
@@ -180,6 +182,18 @@ ser el «paso 8» de su fase.
 | `19_sensor.sh` | Sensor de paquetes | su binario se compila en el PC |
 | `20` y `21` | Avisos a Telegram y testigo externo | un bot y un chat |
 | `22_privilegio_minimo_respaldo.sh` | Recurso SMB aparte para el cliente de respaldo | crear el usuario `respaldo` a mano |
+| `25_inteligencia.sh preparar` | Inteligencia por IP en la ficha de Seguridad | binario con ADR-0111 y clave para los proveedores que la exigen |
+
+`sudo bash 25_inteligencia.sh preparar` crea el archivo
+`/etc/nasd/inteligencia` (`root:root 0600`) y el complemento de systemd.
+El operador guarda la clave una vez desde su terminal con
+`ssh -t rpi 'sudo -n /usr/local/sbin/nas-inteligencia abuseipdb'`.
+El comando oculta la entrada y confirma el guardado sin mostrar la clave.
+La misma operación con `urlscan` queda disponible para cuando exista esa clave.
+`nasd` carga el archivo durante su inicio. Si ya está en marcha, un reinicio
+de `nasd` activa las claves recién guardadas. La prueba en interfaz está en
+**Seguridad → Orígenes → seleccionar una IP pública → Consultar fuentes**.
+Ver [ADR-0111](../ADR/0111_inteligencia_en_la_ficha_del_origen.md).
 
 `18_geoip.sh` renueva la base AS cada 15 días desde la última carga verificada.
 El temporizador comprueba cada hora y recupera comprobaciones tras un apagado;

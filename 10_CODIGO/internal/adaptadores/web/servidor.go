@@ -25,6 +25,7 @@ import (
 	"nasd/internal/autenticacion"
 	"nasd/internal/aviso"
 	"nasd/internal/geoip"
+	"nasd/internal/inteligencia"
 	"nasd/internal/metricas"
 	"nasd/internal/respaldo"
 	"nasd/internal/seguridad"
@@ -131,7 +132,8 @@ type Servidor struct {
 	// RUTA y no una estructura porque nasd no es quien escribe: lee el archivo
 	// al pintar la página y no guarda nada entre cargas. PUEDE ir vacía —nodo
 	// sin sensor—, y entonces el panel esconde esas columnas.
-	rutaToques string
+	rutaToques   string
+	inteligencia *inteligencia.Motor
 	// muestreador alimenta el flujo en vivo de /estado (ADR-0051). Solo mide
 	// mientras haya alguien mirando: sin espectadores no cuesta nada.
 	muestreador *muestreador[marcoVivo]
@@ -317,7 +319,8 @@ type Opciones struct {
 	// origen. Nula es un valor válido —geoip.BaseDatos admite receptor nulo—
 	// y por eso Nuevo NO la exige, al revés que Usuarios, Metricas o
 	// Seguridad, cuya ausencia sí rompería algo en silencio.
-	GeoIP *geoip.BaseDatos
+	GeoIP        *geoip.BaseDatos
+	Inteligencia *inteligencia.Motor
 	// Operadores anota de qué operador entró alguien CON CONTRASEÑA, que es la
 	// barandilla que impide que la cuarentena aparte sola a la familia.
 	//
@@ -459,6 +462,7 @@ func Nuevo(o Opciones) (*Servidor, error) {
 		hallazgos:         o.Hallazgos,
 		rutaToques:        o.RutaToques,
 		geo:               o.GeoIP,
+		inteligencia:      o.Inteligencia,
 		operadores:        o.Operadores,
 		dirMiniaturas:     o.DirMiniaturas,
 		miniaturaSem:      make(chan struct{}, 1),
@@ -651,6 +655,8 @@ func (s *Servidor) Rutas() http.Handler {
 	// mirando desde el túnel.
 	protegido.HandleFunc("GET /seguridad", s.soloSuperusuario(s.verSeguridad))
 	protegido.HandleFunc("GET /seguridad/flujo", s.soloSuperusuario(s.flujoDeSeguridad))
+	protegido.HandleFunc("GET /seguridad/inteligencia", s.soloSuperusuario(s.verInteligencia))
+	protegido.HandleFunc("POST /seguridad/inteligencia", s.soloSuperusuario(s.consultarInteligencia))
 	// La primera ACCIÓN de este panel: soltar a quien el nodo apartó solo.
 	// No lleva soloDesdeDentro a propósito —ver soltarApartado—: es reversible
 	// y su caso de uso es justo el de alguien que está fuera de casa.

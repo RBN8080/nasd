@@ -653,6 +653,8 @@
       <a class="x" data-cerrar-ficha href="{{.EnlaceCerrar}}" aria-label="Cerrar ficha" autofocus>✕</a>
     </div>
 
+    {{with .Inteligencia}}{{template "inteligencia-origen" .}}{{end}}
+
     {{if or .GeoFicha.ASN .GeoFicha.Pais .GeoFicha.Nombre}}
     <div class="db">
       <div class="h">Atribución</div>
@@ -712,7 +714,7 @@
     {{end}}
 
     {{with .Detalle}}
-    <div class="db">
+    <div class="db" id="actividad-del-origen" tabindex="-1">
       <div class="h">Actividad</div>
       <div class="dp"><span>Red</span><b>{{.Red.Etiqueta}}</b></div>
       <div class="dp"><span>Primera</span><b>{{fecha .Primera}}</b></div>

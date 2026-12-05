@@ -84,6 +84,37 @@
 
   let solicitud;
   let retorno;
+  let esperaInteligencia;
+
+  async function actualizarInteligencia(bloque, destino, opciones) {
+    const respuesta = await fetch(destino, opciones);
+    if (!respuesta.ok || respuesta.redirected) throw new Error('Inteligencia no disponible');
+    const contenido = document.createElement('template');
+    contenido.innerHTML = await respuesta.text();
+    const nueva = contenido.content.querySelector('[data-inteligencia]');
+    if (!ficha.open || !ficha.contains(bloque)) return;
+    if (!nueva) throw new Error('Respuesta de inteligencia inválida');
+    const posicion = ficha.scrollTop;
+    const enfocado = bloque.contains(document.activeElement);
+    bloque.replaceWith(nueva);
+    ficha.scrollTop = posicion;
+    if (enfocado) nueva.querySelector('button:not(:disabled), [data-ver-actividad-local]')?.focus({ preventScroll: true });
+    observarInteligencia();
+  }
+
+  function observarInteligencia() {
+    clearTimeout(esperaInteligencia);
+    const bloque = ficha.querySelector('[data-inteligencia-pendiente]');
+    if (!ficha.open || !bloque) return;
+    esperaInteligencia = setTimeout(async () => {
+      try {
+        await actualizarInteligencia(bloque, bloque.dataset.inteligencia);
+      } catch {
+        const aviso = bloque.querySelector('[data-aviso-inteligencia]');
+        if (aviso) aviso.textContent = 'No se pudo actualizar el resultado. Vuelve a abrir la ficha.';
+      }
+    }, 2500);
+  }
 
   function cerrar() {
     const enlace = ficha.querySelector('[data-cerrar-ficha]');
@@ -98,6 +129,7 @@
 
   function ocultar() {
     solicitud?.abort();
+    clearTimeout(esperaInteligencia);
     if (!ficha.open) return;
     ficha.close();
     retorno?.focus({ preventScroll: true });
@@ -128,6 +160,7 @@
       ficha.replaceChildren(contenido.content);
       ficha.showModal();
       ficha.scrollTop = 0;
+      observarInteligencia();
     } catch (error) {
       if (error.name !== 'AbortError') location.assign(destino);
     }
@@ -136,6 +169,7 @@
   if (ficha.open) {
     ficha.removeAttribute('open');
     ficha.showModal();
+    observarInteligencia();
   }
 
   document.addEventListener('click', (e) => {
@@ -147,6 +181,12 @@
     } else if (enlace?.hasAttribute('data-cerrar-ficha')) {
       e.preventDefault();
       cerrar();
+    } else if (enlace?.hasAttribute('data-ver-actividad-local')) {
+      const actividad = ficha.querySelector('#actividad-del-origen');
+      if (!actividad) return;
+      e.preventDefault();
+      actividad.scrollIntoView({ block: 'start' });
+      actividad.focus({ preventScroll: true });
     }
   }, true);
   ficha.addEventListener('click', (e) => {
@@ -158,6 +198,25 @@
   ficha.addEventListener('cancel', (e) => {
     e.preventDefault();
     cerrar();
+  });
+  ficha.addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-consultar-inteligencia]');
+    const bloque = form?.closest('[data-inteligencia]');
+    if (!bloque) return;
+    e.preventDefault();
+    const boton = form.querySelector('button');
+    boton.disabled = true;
+    try {
+      await actualizarInteligencia(bloque, form.action, {
+        method: 'POST',
+        headers: { 'X-NAS-Inteligencia': '1' },
+        body: new URLSearchParams(new FormData(form))
+      });
+    } catch {
+      boton.disabled = false;
+      const aviso = bloque.querySelector('[data-aviso-inteligencia]');
+      if (aviso) aviso.textContent = 'No se pudo solicitar la consulta. Intentar de nuevo.';
+    }
   });
   window.addEventListener('popstate', (e) => {
     if (e.state?.fichaSeguridad) abrir(location.href);

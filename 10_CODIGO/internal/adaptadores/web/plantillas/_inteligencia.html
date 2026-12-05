@@ -1,0 +1,30 @@
+{{define "inteligencia-origen"}}
+<section class="db inteligencia-origen" aria-labelledby="titulo-inteligencia" data-inteligencia="{{.Enlace}}"{{if .Pendiente}} data-inteligencia-pendiente{{end}}>
+  <h4 class="h" id="titulo-inteligencia">Inteligencia externa</h4>
+  {{range .Fuentes}}
+  <div class="dp"><span>{{.Nombre}}</span><b>{{if .Texto}}{{.Texto}}{{else}}{{.Estado}}{{end}}</b></div>
+  {{if or .Vencido .Detalle (not .UltimoReporte.IsZero) (not .Consultado.IsZero) (eq .Estado "Cuota temporal")}}
+  <p class="nota">
+    {{if .Vencido}}Resultado vencido. {{end}}
+    {{if .Detalle}}{{.Detalle}}. {{end}}
+    {{if not .UltimoReporte.IsZero}}Último reporte {{fecha .UltimoReporte}}. {{end}}
+    {{if not .Consultado.IsZero}}Consultado {{fecha .Consultado}}. {{end}}
+    {{if and (eq .Estado "Cuota temporal") (not .Vencido)}}Reintento desde {{fecha .Hasta}}.{{end}}
+  </p>
+  {{end}}
+  {{end}}
+  <span class="nota" role="status" data-aviso-inteligencia>{{.Aviso}}</span>
+  <div class="acciones-inteligencia">
+    {{if and .PuedeConsultar (not .Pendiente)}}
+    <form method="post" action="/seguridad/inteligencia" data-consultar-inteligencia>
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="ip" value="{{.IP}}">
+      <input type="hidden" name="volver" value="{{.Volver}}">
+      <button type="submit" class="bt">Consultar fuentes</button>
+    </form>
+    {{end}}
+    {{if .Pendiente}}<span class="nota" role="status">Consulta pendiente</span>{{end}}
+    <a href="#actividad-del-origen" class="bt" data-ver-actividad-local>Ver actividad local</a>
+  </div>
+</section>
+{{end}}

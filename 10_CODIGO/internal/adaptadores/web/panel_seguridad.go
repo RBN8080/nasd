@@ -380,6 +380,7 @@ type vistaSeguridad struct {
 	// parámetro o la dirección no está en Origenes. Se busca en la MISMA
 	// lista que pinta la tabla, así que las dos no pueden discrepar.
 	Detalle         *filaOrigen
+	Inteligencia    *vistaInteligencia
 	DetalleApartado *seguridad.Apartado
 	DetalleBloqueo  *filaBloqueo
 	GeoFicha        geoip.Info
@@ -750,6 +751,9 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.prepararDetalleSeguridad(q, &v)
+	if v.Detalle != nil {
+		v.Inteligencia = s.inteligenciaDe(v.Detalle.IP, v.Csrf, v.Volver)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("X-NAS-Ficha") == "1" {

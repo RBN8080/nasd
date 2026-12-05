@@ -520,11 +520,18 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 }
 #ficha-seguridad:not([open]), #ficha-seguridad:modal + .ficha-velo{display:none;}
 #ficha-seguridad{top:auto; width:auto; max-width:none; margin:0; border:0; color:var(--tx);
-  max-height:calc(100svh - var(--e6) - var(--inset-inf)); overscroll-behavior:contain;}
+  max-height:calc(100svh - var(--e6) - var(--inset-inf)); overscroll-behavior:contain;
+  scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:var(--tx3) transparent; touch-action:pan-y;}
 #ficha-seguridad::backdrop{background:rgb(0 0 0 / .45); overflow:hidden; overscroll-behavior:contain;}
+#ficha-seguridad .dc{position:sticky; top:0; z-index:1; background:var(--s2);}
 #ficha-seguridad .dc > div{min-width:0;}
 #ficha-seguridad .dp{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);}
 #ficha-seguridad .dp span{overflow-wrap:anywhere;}
+#actividad-del-origen{scroll-margin-block-start:4.5rem;}
+.inteligencia-origen{padding:var(--e3); border:1px solid var(--ln); border-radius:var(--r-hoja);}
+.inteligencia-origen > .h,.inteligencia-origen > .nota{margin:0;}
+.inteligencia-origen [data-aviso-inteligencia]:empty{display:none;}
+.acciones-inteligencia{display:flex; flex-wrap:wrap; align-items:center; gap:var(--e2); margin-top:var(--e2);}
 .tramos-ficha{font-size:var(--f2); color:var(--tx2);}
 .tramos-ficha summary{padding-block:var(--e2); cursor:pointer;}
 .tramos-ficha ul{margin:0; padding-inline-start:var(--e4); overflow-wrap:anywhere;}
@@ -968,7 +975,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .velo{background:rgb(0 0 0 / .3);}
   .detalle{left:auto; top:var(--e2); right:var(--e2); bottom:var(--e2); width:var(--det); max-height:none; border-radius:var(--r-hoja); padding:var(--e5);
     animation:cajon-in var(--d4) var(--c-ent) both;}
-  #ficha-seguridad{top:var(--e2); width:var(--det); max-height:none;}
+  #ficha-seguridad{top:var(--e2); width:var(--det); max-height:calc(100dvh - 2 * var(--e2) - var(--inset-inf));}
   #ficha-seguridad::backdrop{background:rgb(0 0 0 / .3);}
 }
 /* Los rótulos dependen de la aplicación, no del contenedor del panel: el

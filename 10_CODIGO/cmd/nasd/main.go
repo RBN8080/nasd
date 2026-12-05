@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -329,6 +330,7 @@ func ejecutar() error {
 	// Salud() admite receptor nulo a propósito para que esto sea seguro antes
 	// de asignarlo.
 	var latido *canal.Latido
+	intel := abrirInteligencia(cfg.DirectorioEstado, reg)
 
 	s, err := web.Nuevo(web.Opciones{
 		Almacen: alm,
@@ -360,6 +362,7 @@ func ejecutar() error {
 		Hallazgos:         hallazgos,
 		RutaToques:        cfg.RutaToques(),
 		GeoIP:             baseGeo,
+		Inteligencia:      intel,
 		Operadores:        operadores,
 		// Miniaturas EXIF — rector §7.nonies.bis. Siempre se pasa la ruta
 		// derivada, igual que RutaGeoIP: si nas-miniatura no está instalado
@@ -459,6 +462,20 @@ func ejecutar() error {
 					"hasta", a.Hasta.Format(time.RFC3339))
 			}
 			s.EvaluarAvisos(origenes, nuevos, ahora)
+			// Las señales locales ya calculadas priorizan la cola. Un SYN
+			// aislado no gasta cuota, pero admite consulta desde su ficha.
+			encolados := 0
+			for _, origen := range origenes {
+				if slices.Contains(origen.Senales, seguridad.SenalExploracion) ||
+					slices.Contains(origen.Senales, seguridad.SenalFuerzaBruta) {
+					if intel.Solicitar(origen.IP, false) {
+						encolados++
+					}
+				}
+				if encolados == 4 {
+					break
+				}
+			}
 		})
 
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -467,6 +484,7 @@ func ejecutar() error {
 	// LA ENTREGA DE AVISOS, en su propia goroutine. Encolar no bloquea nunca;
 	// esperar al proveedor es trabajo de aquí y de nadie más (ADR-0073).
 	go cola.Atender(ctx)
+	go intel.Atender(ctx)
 
 	// LA HISTORIA DE LA MINIGRÁFICA DE CPU: una lectura de /proc/stat cada
 	// 250 ms, la única medición que corre sin nadie mirando, para que la
