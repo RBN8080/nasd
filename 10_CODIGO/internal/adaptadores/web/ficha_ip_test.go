@@ -16,7 +16,7 @@ import (
 
 func TestLosMosaicosAbrenLaMismaFichaDeIP(t *testing.T) {
 	s := servidorConAuth(t)
-	motor, err := inteligencia.Abrir(filepath.Join(t.TempDir(), "intel.json"), "prueba", "prueba", nil)
+	motor, err := inteligencia.Abrir(filepath.Join(t.TempDir(), "intel.json"), inteligencia.Claves{AbuseIPDB: "prueba", URLscan: "prueba"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestLosMosaicosAbrenLaMismaFichaDeIP(t *testing.T) {
 
 func TestUnaIPRegistradaPorBloqueoPuedeConsultarseSinActividad(t *testing.T) {
 	s := servidorConAuth(t)
-	m, err := inteligencia.Abrir(filepath.Join(t.TempDir(), "intel.json"), "prueba", "", nil)
+	m, err := inteligencia.Abrir(filepath.Join(t.TempDir(), "intel.json"), inteligencia.Claves{AbuseIPDB: "prueba"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

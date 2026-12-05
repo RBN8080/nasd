@@ -36,7 +36,7 @@ func TestSoloDireccionesPublicas(t *testing.T) {
 
 func TestConsultaDeduplicadaConRegistroAutoritativoYCacheDurable(t *testing.T) {
 	ruta := filepath.Join(t.TempDir(), "inteligencia.json")
-	m, err := Abrir(ruta, "clave-ficticia", "", nil)
+	m, err := Abrir(ruta, Claves{AbuseIPDB: "clave-ficticia"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestConsultaDeduplicadaConRegistroAutoritativoYCacheDurable(t *testing.T) {
 			return nil, nil
 		}
 	})
-	if !m.Solicitar(ip, false) || m.Solicitar(ip, true) || !m.Ver(ip).Pendiente {
+	if !m.Solicitar(ip, false) || m.Solicitar(ip, false) || !m.Ver(ip).Pendiente {
 		t.Fatal("se perdió la consulta o se encoló dos veces")
 	}
 	for len(m.cola) > 0 {
@@ -75,12 +75,12 @@ func TestConsultaDeduplicadaConRegistroAutoritativoYCacheDurable(t *testing.T) {
 	if len(consultas) != 3 {
 		t.Fatalf("consultas: %v", consultas)
 	}
-	recargado, err := Abrir(ruta, "clave-ficticia", "", nil)
+	recargado, err := Abrir(ruta, Claves{AbuseIPDB: "clave-ficticia"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := recargado.Ver(ip)
-	if f.Pendiente || f.PuedeConsultar || f.Fuentes[0].Texto != "82/100 · 18 reportes" ||
+	if f.Pendiente || !f.PuedeConsultar || f.Fuentes[ripe].Estado != "Sin consultar" || f.Fuentes[0].Texto != "82/100 · 18 reportes" ||
 		f.Fuentes[0].UltimoReporte.IsZero() || f.Fuentes[1].Detalle != "RED-DE-PRUEBA" || f.Fuentes[2].Estado != sinClave {
 		t.Fatalf("ficha conservada: %+v", f)
 	}
@@ -92,7 +92,7 @@ func TestConsultaDeduplicadaConRegistroAutoritativoYCacheDurable(t *testing.T) {
 
 func TestCuotaDelProveedorDetieneOtrasIPDespuesDeReinicio(t *testing.T) {
 	ruta := filepath.Join(t.TempDir(), "inteligencia.json")
-	m, err := Abrir(ruta, "clave-ficticia", "", nil)
+	m, err := Abrir(ruta, Claves{AbuseIPDB: "clave-ficticia"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestCuotaDelProveedorDetieneOtrasIPDespuesDeReinicio(t *testing.T) {
 		return res, nil
 	})
 	m.atender(context.Background(), tarea{netip.MustParseAddr("8.8.8.8"), abuso})
-	recargado, err := Abrir(ruta, "clave-ficticia", "", nil)
+	recargado, err := Abrir(ruta, Claves{AbuseIPDB: "clave-ficticia"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestCuotaDelProveedorDetieneOtrasIPDespuesDeReinicio(t *testing.T) {
 }
 
 func TestUrlscanSoloBajoDemandaYEscapaIPv6(t *testing.T) {
-	m, err := Abrir(filepath.Join(t.TempDir(), "inteligencia.json"), "", "clave-urlscan", nil)
+	m, err := Abrir(filepath.Join(t.TempDir(), "inteligencia.json"), Claves{URLscan: "clave-urlscan"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestUrlscanSoloBajoDemandaYEscapaIPv6(t *testing.T) {
 	if !m.Solicitar(ip, false) || len(m.cola) != 1 || (<-m.cola).fuente != rdap {
 		t.Fatal("se debe omitir urlscan en la selección automática")
 	}
-	if !m.Solicitar(ip, true) || len(m.cola) != 1 || (<-m.cola).fuente != historial {
+	if !m.Solicitar(ip, true) || len(m.cola) != 2 || (<-m.cola).fuente != historial || (<-m.cola).fuente != ripe {
 		t.Fatal("la ficha debe poder encolar urlscan sin repetir RDAP")
 	}
 	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {

@@ -39,19 +39,27 @@ func abrirInteligencia(estado string, reg *slog.Logger) *inteligencia.Motor {
 		reg.Warn("formato inválido de la credencial de inteligencia")
 		return nil
 	}
+	var claves inteligencia.Claves
+	campos := map[string]*string{
+		"abuseipdb_key": &claves.AbuseIPDB, "urlscan_key": &claves.URLscan,
+		"shodan_key": &claves.Shodan, "ip2location_key": &claves.IP2Location,
+	}
 	for nombre, valor := range p {
-		if (nombre != "abuseipdb_key" && nombre != "urlscan_key") || len(valor) > 512 ||
+		campo := campos[nombre]
+		if campo == nil || len(valor) > 512 ||
 			strings.IndexFunc(valor, func(r rune) bool { return r < '!' || r > '~' }) >= 0 {
 			reg.Warn("campo inválido en la credencial de inteligencia")
 			return nil
 		}
+		*campo = valor
 	}
-	m, err := inteligencia.Abrir(filepath.Join(estado, "inteligencia.json"), p["abuseipdb_key"], p["urlscan_key"],
+	m, err := inteligencia.Abrir(filepath.Join(estado, "inteligencia.json"), claves,
 		func(err error) { reg.Warn("no se pudo guardar la caché de inteligencia", "error", err) })
 	if err != nil {
 		reg.Warn("no se pudo leer la caché de inteligencia", "error", err)
 		return nil
 	}
-	reg.Info("inteligencia de orígenes habilitada", "abuseipdb", p["abuseipdb_key"] != "", "urlscan", p["urlscan_key"] != "")
+	reg.Info("inteligencia de orígenes habilitada", "abuseipdb", claves.AbuseIPDB != "", "urlscan", claves.URLscan != "",
+		"ripestat", true, "shodan", claves.Shodan != "", "ip2location", claves.IP2Location != "")
 	return m
 }

@@ -531,6 +531,10 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 .inteligencia-origen{padding:var(--e3); border:1px solid var(--ln); border-radius:var(--r-hoja);}
 .inteligencia-origen > .h,.inteligencia-origen > .nota{margin:0;}
 .inteligencia-origen [data-aviso-inteligencia]:empty{display:none;}
+.inteligencia-fuente{min-width:0; overflow-wrap:anywhere;}
+.inteligencia-fuente > .nota{margin-block:var(--e1) 0;}
+.inteligencia-datos{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:var(--e1) var(--e3); margin:0 0 var(--e2);}
+.inteligencia-datos dd{margin:0; color:var(--tx);}
 .acciones-inteligencia{display:flex; flex-wrap:wrap; align-items:center; gap:var(--e2); margin-top:var(--e2);}
 .tramos-ficha{font-size:var(--f2); color:var(--tx2);}
 .tramos-ficha summary{padding-block:var(--e2); cursor:pointer;}

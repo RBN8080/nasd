@@ -2,26 +2,44 @@
 <section class="db inteligencia-origen" aria-labelledby="titulo-inteligencia" data-inteligencia="{{.Enlace}}"{{if .Pendiente}} data-inteligencia-pendiente{{end}}>
   <h4 class="h" id="titulo-inteligencia">Inteligencia externa</h4>
   {{range .Fuentes}}
-  <div class="dp"><span>{{.Nombre}}</span><b>{{if .Texto}}{{.Texto}}{{else}}{{.Estado}}{{end}}</b></div>
-  {{if or .Vencido .Detalle (not .UltimoReporte.IsZero) (not .Consultado.IsZero) (eq .Estado "Cuota temporal")}}
-  <p class="nota">
-    {{if .Vencido}}Resultado vencido. {{end}}
-    {{if .Detalle}}{{.Detalle}}. {{end}}
-    {{if not .UltimoReporte.IsZero}}Último reporte {{fecha .UltimoReporte}}. {{end}}
-    {{if not .Consultado.IsZero}}Consultado {{fecha .Consultado}}. {{end}}
-    {{if and (eq .Estado "Cuota temporal") (not .Vencido)}}Reintento desde {{fecha .Hasta}}.{{end}}
-  </p>
-  {{end}}
-  {{if .Informes}}
-  <details class="tramos-ficha">
-    <summary>Análisis históricos recientes</summary>
-    <ul>
-      {{range .Informes}}
-      <li><a class="ip" href="{{.Enlace}}" target="_blank" rel="noopener noreferrer">{{.Dominio}}</a>{{if not .Fecha.IsZero}} · {{fecha .Fecha}}{{end}}</li>
-      {{end}}
-    </ul>
-  </details>
-  {{end}}
+  <div class="inteligencia-fuente">
+    <div class="dp"><span>{{.Nombre}}</span><b>{{if .Texto}}{{.Texto}}{{else}}{{.Estado}}{{end}}</b></div>
+    {{if or .Vencido .Detalle .Observado (not .UltimoReporte.IsZero) (not .Consultado.IsZero) (eq .Estado "Cuota temporal")}}
+    <p class="nota">
+      {{if .Vencido}}Resultado vencido. {{end}}
+      {{if .Detalle}}{{.Detalle}}. {{end}}
+      {{if not .UltimoReporte.IsZero}}Último reporte {{fecha .UltimoReporte}}. {{end}}
+      {{with .Observado}}Última observación {{fecha .}}. {{end}}
+      {{if not .Consultado.IsZero}}Consultado {{fecha .Consultado}}. {{end}}
+      {{if and (eq .Estado "Cuota temporal") (not .Vencido)}}Reintento desde {{fecha .Hasta}}.{{end}}
+    </p>
+    {{end}}
+    {{if and .Prefijo (not .Vencido)}}
+    <p class="nota">Otras IP del prefijo en la captura conservada · <b>{{$.OtrasEnPrefijo}}</b></p>
+    {{end}}
+    {{if or .Datos .Enlace}}
+    <details class="tramos-ficha" data-detalle-fuente="{{.Nombre}}">
+      <summary>Detalle de {{.Nombre}}</summary>
+      <dl class="inteligencia-datos">
+        {{range .Datos}}<dt>{{.Nombre}}</dt><dd>{{.Valor}}</dd>{{end}}
+        {{if .Enlace}}<dt>Fuente</dt><dd><a class="ip" href="{{.Enlace}}" target="_blank" rel="noopener noreferrer">Ver en {{.Nombre}}</a></dd>{{end}}
+      </dl>
+    </details>
+    {{end}}
+    {{if .Informes}}
+    <details class="tramos-ficha" data-detalle-fuente="{{.Nombre}}">
+      <summary>Análisis históricos recientes</summary>
+      <ul>
+        {{range .Informes}}
+        <li><a class="ip" href="{{.Enlace}}" target="_blank" rel="noopener noreferrer">{{.Dominio}}</a>{{if not .Fecha.IsZero}} · {{fecha .Fecha}}{{end}}</li>
+        {{end}}
+      </ul>
+    </details>
+    {{end}}
+    {{if and (eq .Nombre "IP2Location.io") (not .Consultado.IsZero)}}
+    <p class="nota">NAS utiliza el servicio de geolocalización de IP de <a class="ip" href="https://www.ip2location.io/" target="_blank" rel="noopener noreferrer">IP2Location.io</a>.</p>
+    {{end}}
+  </div>
   {{end}}
   <span class="nota" role="status" data-aviso-inteligencia>{{.Aviso}}</span>
   <div class="acciones-inteligencia">

@@ -96,6 +96,8 @@
     if (!nueva) throw new Error('Respuesta de inteligencia inválida');
     const posicion = ficha.scrollTop;
     const enfocado = bloque.contains(document.activeElement);
+    const abiertos = new Set(Array.from(bloque.querySelectorAll('[data-detalle-fuente][open]'), detalle => detalle.dataset.detalleFuente));
+    for (const detalle of nueva.querySelectorAll('[data-detalle-fuente]')) detalle.open = abiertos.has(detalle.dataset.detalleFuente);
     bloque.replaceWith(nueva);
     ficha.scrollTop = posicion;
     if (enfocado) nueva.querySelector('button:not(:disabled), [data-ver-actividad-local]')?.focus({ preventScroll: true });

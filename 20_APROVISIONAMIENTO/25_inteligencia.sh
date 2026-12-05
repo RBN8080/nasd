@@ -24,22 +24,22 @@ asegurar_archivo() {
     fi
 }
 
-guardar_clave() {
-    local campo=$1 clave linea escrito=0
+guardar_clave() (
+    local campo=$1 proveedor=$2 clave linea escrito=0
     local temporal=
     if [[ ! -t 0 ]]; then
         printf '%s\n' 'Hace falta una terminal. En SSH usa ssh -t.' >&2
         return 1
     fi
     asegurar_archivo
-    clave=$(systemd-ask-password --timeout=0 --echo=no 'Pega la clave API y pulsa Enter:') || return 1
+    clave=$(systemd-ask-password --timeout=0 --echo=no "Pega la clave API de $proveedor y pulsa Enter:") || return 1
     if [[ -z $clave || ${#clave} -gt 512 || $clave =~ [^!-~] ]]; then
         printf '%s\n' 'La clave está vacía o contiene espacios o caracteres inválidos.' >&2
         return 1
     fi
     clave=${clave//\\/\\\\}
     clave=${clave//\"/\\\"}
-    # Serializar rotaciones y conservar el otro proveedor.
+    # Serializar rotaciones y conservar las demás claves.
     exec 9>/run/lock/nas-inteligencia.lock
     flock -x 9
     temporal=$(mktemp /etc/nasd/.inteligencia.XXXXXX)
@@ -63,7 +63,7 @@ guardar_clave() {
     mv -f -- "$temporal" "$credencial"
     trap - EXIT
     printf 'Clave guardada en %s. El NAS la carga al iniciar nasd.\n' "$credencial"
-}
+)
 
 case ${1:-preparar} in
     preparar)
@@ -79,7 +79,13 @@ case ${1:-preparar} in
         systemctl daemon-reload
         printf '%s\n' 'Credencial preparada para el siguiente inicio de nasd.'
         ;;
-    abuseipdb) guardar_clave abuseipdb_key ;;
-    urlscan) guardar_clave urlscan_key ;;
-    *) printf '%s\n' 'Uso: nas-inteligencia [preparar|abuseipdb|urlscan]' >&2; exit 2 ;;
+    abuseipdb) guardar_clave abuseipdb_key AbuseIPDB ;;
+    urlscan) guardar_clave urlscan_key urlscan.io ;;
+    shodan) guardar_clave shodan_key Shodan ;;
+    ip2location) guardar_clave ip2location_key IP2Location.io ;;
+    red)
+        guardar_clave shodan_key Shodan
+        guardar_clave ip2location_key IP2Location.io
+        ;;
+    *) printf '%s\n' 'Uso: nas-inteligencia [preparar|abuseipdb|urlscan|shodan|ip2location|red]' >&2; exit 2 ;;
 esac

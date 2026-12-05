@@ -13,11 +13,12 @@ import (
 
 type vistaInteligencia struct {
 	inteligencia.Ficha
-	IP     netip.Addr
-	CSRF   string
-	Volver string
-	Enlace string
-	Aviso  string
+	IP             netip.Addr
+	CSRF           string
+	Volver         string
+	Enlace         string
+	Aviso          string
+	OtrasEnPrefijo int
 }
 
 func (s *Servidor) inteligenciaDe(ip netip.Addr, csrf, volver string) *vistaInteligencia {
@@ -27,7 +28,36 @@ func (s *Servidor) inteligenciaDe(ip netip.Addr, csrf, volver string) *vistaInte
 	}
 	volver = strings.TrimPrefix(strings.TrimPrefix(volverA(volver), "/seguridad"), "?")
 	enlace := "/seguridad/inteligencia?" + url.Values{"ip": {ip.String()}, "volver": {volver}}.Encode()
-	return &vistaInteligencia{Ficha: ficha, IP: ip, CSRF: csrf, Volver: volver, Enlace: enlace}
+	v := &vistaInteligencia{Ficha: ficha, IP: ip, CSRF: csrf, Volver: volver, Enlace: enlace}
+	for _, fuente := range ficha.Fuentes {
+		if fuente.Prefijo != nil && !fuente.Vencido {
+			v.OtrasEnPrefijo = s.otrasIPEnPrefijo(ip.Unmap(), *fuente.Prefijo)
+			break
+		}
+	}
+	return v
+}
+
+func (s *Servidor) otrasIPEnPrefijo(ip netip.Addr, prefijo netip.Prefix) int {
+	var desde time.Time
+	vistas := make(map[netip.Addr]struct{})
+	registrar := func(otra netip.Addr) {
+		otra = otra.Unmap()
+		if otra != ip && prefijo.Contains(otra) && inteligencia.Publica(otra) {
+			vistas[otra] = struct{}{}
+		}
+	}
+	for _, evento := range s.seguridad.Desde(desde) {
+		registrar(evento.Origen)
+	}
+	for _, conexion := range s.conexiones.Desde(desde) {
+		registrar(conexion.Origen)
+	}
+	historial, _ := seguridad.LeerToques(s.rutaToques, desde)
+	for _, toque := range historial.Toques {
+		registrar(toque.Origen)
+	}
+	return len(vistas)
 }
 
 func (s *Servidor) verInteligencia(w http.ResponseWriter, r *http.Request) {

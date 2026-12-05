@@ -33,11 +33,18 @@ const (
 	abuso fuente = iota
 	rdap
 	historial
+	ripe
+	shodan
+	ip2location
 	totalFuentes
 )
 
-var nombres = [totalFuentes]string{"AbuseIPDB", "RDAP", "urlscan.io"}
-var cuotas = [totalFuentes]int{200, 200, 50}
+var nombres = [totalFuentes]string{"AbuseIPDB", "RDAP", "urlscan.io", "RIPEstat", "Shodan", "IP2Location.io"}
+var cuotas = [totalFuentes]int{200, 200, 50, 100, 50, 100}
+
+type Claves struct {
+	AbuseIPDB, URLscan, Shodan, IP2Location string
+}
 
 type Resultado struct {
 	Estado        string
@@ -46,8 +53,14 @@ type Resultado struct {
 	Consultado    time.Time
 	UltimoReporte time.Time
 	Hasta         time.Time
-	Informes      []InformeWeb `json:",omitempty"`
+	Informes      []InformeWeb  `json:",omitempty"`
+	Prefijo       *netip.Prefix `json:",omitempty"`
+	Observado     *time.Time    `json:",omitempty"`
+	Enlace        string        `json:",omitempty"`
+	Datos         []Dato        `json:",omitempty"`
 }
+
+type Dato struct{ Nombre, Valor string }
 
 type InformeWeb struct {
 	Dominio string
@@ -70,6 +83,14 @@ type Ficha struct {
 type entrada struct {
 	Datos  [totalFuentes]Resultado
 	Ultima time.Time
+}
+
+// La caché de IP2Location solo vive en RAM. Los intentos y pausas sí se
+// conservan para que reiniciar el servicio no reactive una cuota agotada.
+func (e entrada) MarshalJSON() ([]byte, error) {
+	type persistida entrada
+	e.Datos[ip2location] = Resultado{}
+	return json.Marshal(persistida(e))
 }
 
 type memoria struct {
@@ -98,11 +119,12 @@ type Motor struct {
 	alFallar   func(error)
 }
 
-func Abrir(ruta, abuseKey, urlscanKey string, alFallar func(error)) (*Motor, error) {
+func Abrir(ruta string, claves Claves, alFallar func(error)) (*Motor, error) {
 	m := &Motor{
 		memoria: memoria{IPs: make(map[netip.Addr]entrada)}, pendientes: make(map[tarea]bool),
-		cola: make(chan tarea, 64), cliente: clienteHTTP(), claves: [totalFuentes]string{abuso: abuseKey, historial: urlscanKey},
-		ruta: ruta, reloj: time.Now, alFallar: alFallar,
+		cola: make(chan tarea, 64), cliente: clienteHTTP(),
+		claves: [totalFuentes]string{abuso: claves.AbuseIPDB, historial: claves.URLscan, shodan: claves.Shodan, ip2location: claves.IP2Location},
+		ruta:   ruta, reloj: time.Now, alFallar: alFallar,
 	}
 	if err := m.cargar(); err != nil {
 		return nil, err
@@ -140,7 +162,7 @@ func Publica(ip netip.Addr) bool {
 	return true
 }
 
-func (m *Motor) habilitada(f fuente) bool { return f == rdap || m.claves[f] != "" }
+func (m *Motor) habilitada(f fuente) bool { return f == rdap || f == ripe || m.claves[f] != "" }
 
 func (m *Motor) Ver(ip netip.Addr) Ficha {
 	if m == nil || !Publica(ip) {
@@ -151,6 +173,9 @@ func (m *Motor) Ver(ip netip.Addr) Ficha {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	datos := m.memoria.IPs[ip].Datos
+	if !ahora.Before(datos[ip2location].Hasta) {
+		datos[ip2location] = Resultado{}
+	}
 	var ficha Ficha
 	for f, nombre := range nombres {
 		f := fuente(f)
@@ -194,8 +219,8 @@ func (m *Motor) pausa(f fuente, ahora time.Time) Resultado {
 	return Resultado{}
 }
 
-// Solicitar deduplica por dirección y fuente. La búsqueda de páginas históricas
-// se reserva para la ficha, aunque se haya configurado su clave.
+// Solicitar deduplica por dirección y fuente. El observador solo usa
+// AbuseIPDB y RDAP. Las demás fuentes se consultan al abrir la ficha y pedirlas.
 func (m *Motor) Solicitar(ip netip.Addr, manual bool) bool {
 	if m == nil || !Publica(ip) {
 		return false
@@ -208,7 +233,7 @@ func (m *Motor) Solicitar(ip netip.Addr, manual bool) bool {
 	encolada := false
 	for f := abuso; f < totalFuentes; f++ {
 		t := tarea{ip, f}
-		if !m.habilitada(f) || (!manual && f == historial) || m.pendientes[t] ||
+		if !m.habilitada(f) || (!manual && f != abuso && f != rdap) || m.pendientes[t] ||
 			ahora.Before(datos[f].Hasta) || m.pausa(f, ahora).Estado != "" {
 			continue
 		}
@@ -227,15 +252,32 @@ func (m *Motor) Atender(ctx context.Context) {
 	if m == nil {
 		return
 	}
+	vencimientos := time.NewTicker(time.Hour)
+	defer vencimientos.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-vencimientos.C:
+			m.purgarIP2Location()
 		case t := <-m.cola:
 			if ctx.Err() != nil {
 				return
 			}
 			m.atender(ctx, t)
+		}
+	}
+}
+
+func (m *Motor) purgarIP2Location() {
+	ahora := m.reloj()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for ip, e := range m.memoria.IPs {
+		hasta := e.Datos[ip2location].Hasta
+		if !hasta.IsZero() && !ahora.Before(hasta) {
+			e.Datos[ip2location] = Resultado{}
+			m.memoria.IPs[ip] = e
 		}
 	}
 }
@@ -298,6 +340,12 @@ func (m *Motor) consultar(ctx context.Context, t tarea, ahora time.Time) (r Resu
 		r, err = m.directorio[familia].consultar(ctx, m.cliente, t.ip, ahora)
 	case historial:
 		r, err = consultarHistorial(ctx, m.cliente, m.claves[historial], t.ip)
+	case ripe:
+		r, err = consultarRIPEstat(ctx, m.cliente, t.ip)
+	case shodan:
+		r, err = consultarShodan(ctx, m.cliente, m.claves[shodan], t.ip)
+	case ip2location:
+		r, err = consultarIP2Location(ctx, m.cliente, m.claves[ip2location], t.ip)
 	}
 	if err == nil {
 		r.Hasta = ahora.Add(24 * time.Hour)
@@ -310,12 +358,12 @@ func (m *Motor) consultar(ctx context.Context, t tarea, ahora time.Time) (r Resu
 	if errors.As(err, &api) {
 		switch api.codigo {
 		case http.StatusNotFound:
-			if t.fuente == rdap {
+			if t.fuente == rdap || t.fuente == shodan {
 				return Resultado{Estado: SinDatos, Texto: "Sin registro para la dirección", Hasta: ahora.Add(6 * time.Hour)}, pausa
 			}
 		case http.StatusUnauthorized, http.StatusForbidden:
-			if t.fuente != rdap {
-				r = Resultado{Estado: "Clave rechazada por el proveedor", Hasta: ahora.Add(time.Hour)}
+			if m.claves[t.fuente] != "" {
+				r = Resultado{Estado: "Acceso rechazado por el proveedor", Hasta: ahora.Add(time.Hour)}
 				return r, r
 			}
 		case http.StatusTooManyRequests:
