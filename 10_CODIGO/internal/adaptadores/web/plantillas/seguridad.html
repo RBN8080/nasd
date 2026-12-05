@@ -650,7 +650,7 @@
         <h3 id="titulo-ficha">{{.TituloFicha}}</h3>
         <div class="dip">{{.SubtituloFicha}}</div>
       </div>
-      <a class="x" data-cerrar-ficha href="{{.EnlaceCerrar}}" aria-label="Cerrar ficha" autofocus>✕</a>
+      <a class="x" data-cerrar-ficha href="{{.EnlaceCerrar}}" aria-label="Cerrar ficha" autofocus><span aria-hidden="true">×</span></a>
     </div>
 
     {{if .Inteligencia}}{{template "inteligencia-origen" .Inteligencia}}

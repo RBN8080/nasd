@@ -86,7 +86,7 @@
   let retorno;
   let esperaInteligencia;
 
-  async function actualizarInteligencia(bloque, destino, opciones) {
+  async function actualizarInteligencia(bloque, destino, opciones, focoAlEnviar) {
     const respuesta = await fetch(destino, opciones);
     if (!respuesta.ok || respuesta.redirected) throw new Error('Inteligencia no disponible');
     const contenido = document.createElement('template');
@@ -95,12 +95,17 @@
     if (!ficha.open || !ficha.contains(bloque)) return;
     if (!nueva) throw new Error('Respuesta de inteligencia inválida');
     const posicion = ficha.scrollTop;
-    const enfocado = bloque.contains(document.activeElement);
+    const activo = document.activeElement;
+    const enfocado = bloque.contains(activo) || (activo === document.body && focoAlEnviar);
+    const claveFoco = enfocado ? (activo.dataset.focoInteligencia || focoAlEnviar) : null;
     const abiertos = new Set(Array.from(bloque.querySelectorAll('[data-detalle-fuente][open]'), detalle => detalle.dataset.detalleFuente));
     for (const detalle of nueva.querySelectorAll('[data-detalle-fuente]')) detalle.open = abiertos.has(detalle.dataset.detalleFuente);
     bloque.replaceWith(nueva);
     ficha.scrollTop = posicion;
-    if (enfocado) nueva.querySelector('button:not(:disabled), [data-ver-actividad-local]')?.focus({ preventScroll: true });
+    if (enfocado) {
+      const destinoFoco = claveFoco && nueva.querySelector(`[data-foco-inteligencia="${CSS.escape(claveFoco)}"]:not(:disabled)`);
+      (destinoFoco || nueva.querySelector('[data-foco-inteligencia="consulta"]') || nueva.querySelector('[data-ver-actividad-local]'))?.focus({ preventScroll: true });
+    }
     observarInteligencia();
   }
 
@@ -210,13 +215,14 @@
     const importar = form.hasAttribute('data-importar-anyrun');
     const datos = new FormData(form);
     const boton = form.querySelector('button');
+    const foco = boton === document.activeElement ? boton.dataset.focoInteligencia : null;
     boton.disabled = true;
     try {
       await actualizarInteligencia(bloque, form.action, {
         method: 'POST',
         headers: { 'X-NAS-Inteligencia': '1' },
         body: importar ? datos : new URLSearchParams(datos)
-      });
+      }, foco);
     } catch {
       boton.disabled = false;
       const aviso = bloque.querySelector(importar ? '[data-aviso-anyrun]' : '[data-aviso-inteligencia]');

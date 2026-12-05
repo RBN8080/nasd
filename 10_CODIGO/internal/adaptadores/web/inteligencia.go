@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,51 @@ type capturaIP struct {
 type cruceANYRUN struct {
 	inteligencia.CoincidenciaANYRUN
 	Captura capturaIP
+}
+
+type vistaFuenteInteligencia struct {
+	inteligencia.Fuente
+	RangoRegistrado  seguridad.Tramo
+	BloqueRegistrado netip.Prefix
+	OtrasEnPrefijo   int
+}
+
+func (v vistaInteligencia) FuentesDe(nombres ...string) []vistaFuenteInteligencia {
+	var fuentes []vistaFuenteInteligencia
+	for _, f := range v.Fuentes {
+		if !slices.Contains(nombres, f.Nombre) {
+			continue
+		}
+		fuente := vistaFuenteInteligencia{Fuente: f, OtrasEnPrefijo: v.OtrasEnPrefijo}
+		if f.Nombre == "RDAP" && f.Estado == inteligencia.Disponible {
+			fuente.RangoRegistrado, fuente.BloqueRegistrado = rangoPublicadoRDAP(f.Texto)
+		}
+		fuentes = append(fuentes, fuente)
+	}
+	return fuentes
+}
+
+// El resultado persistido de RDAP ya conserva los dos extremos. Un prefijo
+// abrevia su presentación solo cuando representa exactamente el mismo rango.
+func rangoPublicadoRDAP(texto string) (seguridad.Tramo, netip.Prefix) {
+	primera, ultima, _ := strings.Cut(texto, " – ")
+	desde, errDesde := netip.ParseAddr(primera)
+	hasta, errHasta := netip.ParseAddr(ultima)
+	if errDesde != nil || errHasta != nil || desde.Zone() != "" || hasta.Zone() != "" ||
+		desde.BitLen() != hasta.BitLen() || desde.Compare(hasta) > 0 {
+		return seguridad.Tramo{}, netip.Prefix{}
+	}
+	rango := seguridad.Tramo{Desde: desde, Hasta: hasta}
+	for bits := desde.BitLen(); bits >= 0; bits-- {
+		p := netip.PrefixFrom(desde, bits).Masked()
+		if p.Contains(hasta) {
+			if seguridad.TramoDe(p) == rango {
+				return rango, p
+			}
+			break
+		}
+	}
+	return rango, netip.Prefix{}
 }
 
 func (o observacionesIP) enVentana(desde, hasta time.Time) capturaIP {

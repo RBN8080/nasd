@@ -72,6 +72,7 @@ func TestInteligenciaDeRedRenderizaDatosYCuentaIPDistintas(t *testing.T) {
 	}
 	v := vistaInteligencia{OtrasEnPrefijo: s.otrasIPEnPrefijo(ip, prefijo, nil), Ficha: inteligencia.Ficha{
 		Fuentes: []inteligencia.Fuente{
+			{Nombre: "RDAP", Resultado: inteligencia.Resultado{Estado: inteligencia.Disponible, Texto: "2a01:4020:1:1:: – 2a01:4020:1:1:ffff:ffff:ffff:ffff"}},
 			{Nombre: "RIPEstat", Resultado: inteligencia.Resultado{Prefijo: &prefijo, Texto: prefijo.String()}},
 			{Nombre: "Shodan", Resultado: inteligencia.Resultado{Observado: &ahora, Enlace: "https://www.shodan.io/host/8.8.8.8",
 				Datos: []inteligencia.Dato{{Nombre: "Puertos observados por Shodan", Valor: "80, 443"}}}},
@@ -85,10 +86,20 @@ func TestInteligenciaDeRedRenderizaDatosYCuentaIPDistintas(t *testing.T) {
 	if err := s.plantillas.ExecuteTemplate(w, "inteligencia-origen", v); err != nil {
 		t.Fatal(err)
 	}
-	for _, valor := range []string{"Otras IP del prefijo", "<b>1</b>", "Última observación", "80, 443", "Ver en Shodan", `href="https://www.ip2location.io/"`} {
+	for _, valor := range []string{"Contexto de red", "Cobertura de las consultas", "Bloque registrado · <code>2a01:4020:1:1::/64</code>",
+		"2a01:4020:1:1:ffff:ffff:ffff:ffff", "Otras IP del prefijo", "<b>1</b>", "Última observación", "80, 443", "Ver en Shodan", `href="https://www.ip2location.io/"`} {
 		if !strings.Contains(w.Body.String(), valor) {
 			t.Errorf("falta en el HTML %q", valor)
 		}
+	}
+}
+
+func TestRangoRDAPNoSeAbreviaConUnPrefijoMayor(t *testing.T) {
+	desde := netip.MustParseAddr("8.8.8.1")
+	hasta := netip.MustParseAddr("8.8.8.200")
+	rango, prefijo := rangoPublicadoRDAP(desde.String() + " – " + hasta.String())
+	if rango.Desde != desde || rango.Hasta != hasta || prefijo.IsValid() {
+		t.Fatalf("un rango irregular debe conservar sus extremos: %v, %s", rango, prefijo)
 	}
 }
 
@@ -191,7 +202,7 @@ func TestCruceConLaCapturaRespetaLaVigenciaEnAmbasVistas(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: HTTP %d", destino, w.Code)
 		}
-		for _, valor := range []string{"Cruce con la captura del NAS", "<dt>Paquetes</dt><dd>2</dd>",
+		for _, valor := range []string{"Actividad local del NAS", "<dt>Paquetes</dt><dd>2</dd>",
 			"<dt>Conexiones TCP</dt><dd>4</dd>", "<dt>Rechazos HTTP</dt><dd>1</dd>",
 			"Captura del NAS durante la vigencia · Paquetes 1 · Conexiones TCP 2 · Rechazos HTTP 1", "(terminada)"} {
 			if !strings.Contains(w.Body.String(), valor) {
