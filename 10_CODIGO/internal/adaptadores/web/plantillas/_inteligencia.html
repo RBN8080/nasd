@@ -1,6 +1,29 @@
 {{define "inteligencia-origen"}}
 <section class="db inteligencia-origen" aria-labelledby="titulo-inteligencia" data-inteligencia="{{.Enlace}}"{{if .Pendiente}} data-inteligencia-pendiente{{end}}>
   <h4 class="h" id="titulo-inteligencia">Inteligencia externa</h4>
+  <details class="tramos-ficha" data-detalle-fuente="cruce-captura">
+    <summary>Cruce con la captura del NAS</summary>
+    {{if .Captura.Ultima.IsZero}}
+    <p class="nota">Sin actividad conservada para esta IP.</p>
+    {{else}}
+    <dl class="inteligencia-datos">
+      <dt>Último registro del NAS</dt><dd>{{fecha .Captura.Ultima}}</dd>
+      <dt>Paquetes</dt><dd>{{if .HayPaquetes}}{{.Captura.Paquetes}}{{else}}Historial no disponible{{end}}</dd>
+      <dt>Conexiones TCP</dt><dd>{{.Captura.Conexiones}}</dd>
+      <dt>Rechazos HTTP</dt><dd>{{.Captura.Rechazos}}</dd>
+      {{range .Fuentes}}
+        {{if and (eq .Nombre "AbuseIPDB") (not .UltimoReporte.IsZero)}}
+        <dt>Último reporte en AbuseIPDB</dt><dd>{{fecha .UltimoReporte}}{{if .Vencido}} · Consulta vencida{{end}}</dd>
+        {{end}}
+        {{if and (eq .Nombre "Shodan") .Observado}}
+        <dt>Último servicio observado por Shodan</dt><dd>{{fecha .Observado}}{{if .Vencido}} · Consulta vencida{{end}}</dd>
+        {{end}}
+      {{end}}
+    </dl>
+    {{if not .PaquetesDesde.IsZero}}<p class="nota">Primer paquete de Internet conservado · {{fecha .PaquetesDesde}}.</p>{{end}}
+    <p class="nota">Los conteos reflejan el historial conservado. Una misma comunicación puede aparecer en varias capas.</p>
+    {{end}}
+  </details>
   {{range .Fuentes}}
   <div class="inteligencia-fuente">
     <div class="dp"><span>{{.Nombre}}</span><b>{{if .Texto}}{{.Texto}}{{else}}{{.Estado}}{{end}}</b></div>
@@ -48,8 +71,15 @@
     <details class="tramos-ficha" data-detalle-fuente="informes-anyrun">
       <summary>Informes que coinciden por IP</summary>
       <ul>
-        {{range .Coincidencias}}
-        <li><a class="ip" href="{{.Informe}}" target="_blank" rel="noopener noreferrer">{{if .Etiqueta}}{{.Etiqueta}}{{else}}Informe de ANY.RUN{{end}}</a> · Fecha de referencia {{fecha .Desde}}{{if .Vencida}} · Vigencia terminada{{else if not .Hasta.IsZero}} · Vigente hasta {{fecha .Hasta}}{{else}} · Vigencia sin publicar{{end}}</li>
+        {{range $.CrucesANYRUN}}
+        <li>
+          <a class="ip" href="{{.Informe}}" target="_blank" rel="noopener noreferrer">{{if .Etiqueta}}{{.Etiqueta}}{{else}}Informe de ANY.RUN{{end}}</a> · Fecha de referencia {{fecha .Desde}}{{if not .Hasta.IsZero}} · Fin de vigencia {{fecha .Hasta}}{{if .Vencida}} (terminada){{end}}{{else}} · Sin fin de vigencia publicado{{end}}
+          {{if .Captura.Ultima.IsZero}}
+          <p class="nota">Sin registros conservados {{if .Hasta.IsZero}}desde la fecha de referencia{{else}}durante la vigencia{{end}}.{{if not $.HayPaquetes}} Historial de paquetes no disponible.{{end}}</p>
+          {{else}}
+          <p class="nota">Captura del NAS {{if .Hasta.IsZero}}desde la fecha de referencia{{else}}durante la vigencia{{end}} · Paquetes {{if $.HayPaquetes}}{{.Captura.Paquetes}}{{else}}sin historial{{end}} · Conexiones TCP {{.Captura.Conexiones}} · Rechazos HTTP {{.Captura.Rechazos}}. Último registro {{fecha .Captura.Ultima}}.</p>
+          {{end}}
+        </li>
         {{end}}
       </ul>
     </details>

@@ -747,7 +747,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if ipFicha.IsValid() {
-		s.prepararFichaIP(ipFicha.Unmap(), hist.Toques, bloqueos, &v)
+		s.prepararFichaIP(ipFicha.Unmap(), hist, bloqueos, &v)
 	} else {
 		s.prepararDetalleControl(q, &v)
 	}

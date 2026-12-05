@@ -21,9 +21,46 @@ type vistaInteligencia struct {
 	OtrasEnPrefijo int
 	ANYRUN         *inteligencia.VistaANYRUN
 	AvisoANYRUN    string
+	Captura        capturaIP
+	HayPaquetes    bool
+	PaquetesDesde  time.Time
+	CrucesANYRUN   []cruceANYRUN
 }
 
-func (s *Servidor) inteligenciaDe(ip netip.Addr, csrf, volver string) *vistaInteligencia {
+type capturaIP struct {
+	Paquetes, Conexiones, Rechazos int
+	Ultima                         time.Time
+}
+
+type cruceANYRUN struct {
+	inteligencia.CoincidenciaANYRUN
+	Captura capturaIP
+}
+
+func (o observacionesIP) enVentana(desde, hasta time.Time) capturaIP {
+	var c capturaIP
+	registrar := func(momento time.Time, cuenta *int) {
+		if momento.Before(desde) || (!hasta.IsZero() && !momento.Before(hasta)) {
+			return
+		}
+		(*cuenta)++
+		if momento.After(c.Ultima) {
+			c.Ultima = momento
+		}
+	}
+	for _, toque := range o.Toques {
+		registrar(toque.Momento, &c.Paquetes)
+	}
+	for _, conexion := range o.Conexiones {
+		registrar(conexion.Momento, &c.Conexiones)
+	}
+	for _, evento := range o.Eventos {
+		registrar(evento.Momento, &c.Rechazos)
+	}
+	return c
+}
+
+func (s *Servidor) inteligenciaDe(ip netip.Addr, csrf, volver string, o observacionesIP, hist seguridad.Historial) *vistaInteligencia {
 	ficha := s.inteligencia.Ver(ip)
 	anyrun := s.anyrun.Ver(ip, time.Now())
 	if len(ficha.Fuentes) == 0 && anyrun == nil {
@@ -31,17 +68,35 @@ func (s *Servidor) inteligenciaDe(ip netip.Addr, csrf, volver string) *vistaInte
 	}
 	volver = strings.TrimPrefix(strings.TrimPrefix(volverA(volver), "/seguridad"), "?")
 	enlace := "/seguridad/inteligencia?" + url.Values{"ip": {ip.String()}, "volver": {volver}}.Encode()
-	v := &vistaInteligencia{Ficha: ficha, IP: ip, CSRF: csrf, Volver: volver, Enlace: enlace, ANYRUN: anyrun}
+	v := &vistaInteligencia{Ficha: ficha, IP: ip, CSRF: csrf, Volver: volver, Enlace: enlace, ANYRUN: anyrun,
+		Captura: o.enVentana(time.Time{}, time.Time{}), HayPaquetes: hist.Hay, PaquetesDesde: hist.Desde}
+	if anyrun != nil {
+		for _, c := range anyrun.Coincidencias {
+			v.CrucesANYRUN = append(v.CrucesANYRUN, cruceANYRUN{CoincidenciaANYRUN: c, Captura: o.enVentana(c.Desde, c.Hasta)})
+		}
+	}
 	for _, fuente := range ficha.Fuentes {
 		if fuente.Prefijo != nil && !fuente.Vencido {
-			v.OtrasEnPrefijo = s.otrasIPEnPrefijo(ip.Unmap(), *fuente.Prefijo)
+			v.OtrasEnPrefijo = s.otrasIPEnPrefijo(ip.Unmap(), *fuente.Prefijo, hist.Toques)
 			break
 		}
 	}
 	return v
 }
 
-func (s *Servidor) otrasIPEnPrefijo(ip netip.Addr, prefijo netip.Prefix) int {
+func (s *Servidor) inteligenciaActual(ip netip.Addr, csrf, volver string) *vistaInteligencia {
+	if !inteligencia.Publica(ip) {
+		return nil
+	}
+	ip = ip.Unmap()
+	hist, err := seguridad.LeerToques(s.rutaToques, time.Time{})
+	if err != nil {
+		s.reg.Warn("no se pudo leer el historial de toques para la ficha IP", "error", err)
+	}
+	return s.inteligenciaDe(ip, csrf, volver, s.observacionesDeIP(ip, hist.Toques), hist)
+}
+
+func (s *Servidor) otrasIPEnPrefijo(ip netip.Addr, prefijo netip.Prefix, toques []seguridad.Toque) int {
 	var desde time.Time
 	vistas := make(map[netip.Addr]struct{})
 	registrar := func(otra netip.Addr) {
@@ -56,8 +111,7 @@ func (s *Servidor) otrasIPEnPrefijo(ip netip.Addr, prefijo netip.Prefix) int {
 	for _, conexion := range s.conexiones.Desde(desde) {
 		registrar(conexion.Origen)
 	}
-	historial, _ := seguridad.LeerToques(s.rutaToques, desde)
-	for _, toque := range historial.Toques {
+	for _, toque := range toques {
 		registrar(toque.Origen)
 	}
 	return len(vistas)
@@ -69,7 +123,7 @@ func (s *Servidor) verInteligencia(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.pintarInteligencia(w, r, s.inteligenciaDe(ip, s.csrfDe(r), r.URL.Query().Get("volver")))
+	s.pintarInteligencia(w, r, s.inteligenciaActual(ip, s.csrfDe(r), r.URL.Query().Get("volver")))
 }
 
 func (s *Servidor) pintarInteligencia(w http.ResponseWriter, r *http.Request, v *vistaInteligencia) {
@@ -98,7 +152,7 @@ func (s *Servidor) consultarInteligencia(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	enviada := s.inteligencia.Solicitar(ip, true)
-	v := s.inteligenciaDe(ip, s.csrfDe(r), r.PostForm.Get("volver"))
+	v := s.inteligenciaActual(ip, s.csrfDe(r), r.PostForm.Get("volver"))
 	if r.Header.Get("X-NAS-Inteligencia") == "1" {
 		if !enviada && !v.Pendiente && v.PuedeConsultar {
 			v.Aviso = "Cola ocupada. Puedes volver a consultar cuando termine el trabajo en curso."

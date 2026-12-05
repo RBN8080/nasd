@@ -7,12 +7,14 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"nasd/internal/inteligencia"
+	"nasd/internal/seguridad"
 )
 
 func TestInteligenciaSoloEnFichaYDeUnOrigenObservado(t *testing.T) {
@@ -68,7 +70,7 @@ func TestInteligenciaDeRedRenderizaDatosYCuentaIPDistintas(t *testing.T) {
 	for _, valor := range []string{"8.8.8.8", "8.8.8.4", "::ffff:8.8.8.4", "8.8.4.4"} {
 		s.conexiones.Anotar(netip.MustParseAddr(valor), ahora)
 	}
-	v := vistaInteligencia{OtrasEnPrefijo: s.otrasIPEnPrefijo(ip, prefijo), Ficha: inteligencia.Ficha{
+	v := vistaInteligencia{OtrasEnPrefijo: s.otrasIPEnPrefijo(ip, prefijo, nil), Ficha: inteligencia.Ficha{
 		Fuentes: []inteligencia.Fuente{
 			{Nombre: "RIPEstat", Resultado: inteligencia.Resultado{Prefijo: &prefijo, Texto: prefijo.String()}},
 			{Nombre: "Shodan", Resultado: inteligencia.Resultado{Observado: &ahora, Enlace: "https://www.shodan.io/host/8.8.8.8",
@@ -140,11 +142,61 @@ func TestANYRUNImportaDesdeLaFichaSinProveedorExterno(t *testing.T) {
 	}
 	if w := importar(csrf, "8.8.8.8", stix); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), informe) ||
 		!strings.Contains(w.Body.String(), "Coincidencia en informe") || !strings.Contains(w.Body.String(), "Indicador ficticio") ||
+		!strings.Contains(w.Body.String(), "Captura del NAS desde la fecha de referencia · Paquetes sin historial · Conexiones TCP 1") ||
 		strings.Contains(w.Body.String(), "Consultar fuentes") {
 		t.Fatalf("el fragmento de ANY.RUN no refleja la importación local: HTTP %d", w.Code)
 	}
 	if w := importar(csrf, "8.8.8.8", "archivo inválido"); w.Code != http.StatusOK ||
 		!strings.Contains(w.Body.String(), "Archivo no importado") || !strings.Contains(w.Body.String(), "Coincidencia en informe") {
 		t.Fatalf("un STIX inválido debe conservar el catálogo: HTTP %d", w.Code)
+	}
+}
+
+func TestCruceConLaCapturaRespetaLaVigenciaEnAmbasVistas(t *testing.T) {
+	s := servidorConAuth(t)
+	var err error
+	s.anyrun, err = inteligencia.AbrirCatalogoANYRUN(filepath.Join(t.TempDir(), "anyrun.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const stix = `{"type":"bundle","objects":[{"type":"indicator","spec_version":"2.1",
+	"id":"indicator--01234567-0123-4321-8765-012345678901","modified":"2025-01-01T00:00:00Z",
+	"valid_from":"2025-01-01T00:00:00Z","valid_until":"2025-01-02T00:00:00Z",
+	"pattern_type":"stix","pattern":"[ipv4-addr:value = '8.8.8.8']"}]}`
+	if n, err := s.anyrun.Importar(strings.NewReader(stix), "https://intelligence.any.run/reports/informe-de-prueba/"); err != nil || n != 1 {
+		t.Fatalf("importar prueba: %d, %v", n, err)
+	}
+	ip := netip.MustParseAddr("8.8.8.8")
+	desde := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	hasta := desde.Add(24 * time.Hour)
+	s.conexiones.Anotar(ip, desde.Add(-time.Second))
+	s.conexiones.Anotar(ip, desde)
+	s.conexiones.Anotar(netip.MustParseAddr("::ffff:8.8.8.8"), hasta.Add(-time.Second))
+	s.conexiones.Anotar(ip, hasta)
+	rechazoViejo(s, "8.8.8.8", desde.Add(time.Hour), "/", seguridad.SinSesion)
+	s.rutaToques = filepath.Join(t.TempDir(), "toques")
+	cuerpo := "2025-01-01T00:00:00Z 8.8.8.8 443 syn\n" +
+		"2025-01-01T00:00:01Z 8.8.8.4 443 syn\n" +
+		"2025-01-02T00:00:00Z 8.8.8.8 443 syn\n"
+	if err := os.WriteFile(s.rutaToques, []byte(cuerpo), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cookie, _ := sesionAbierta(t, s)
+	for _, destino := range []string{"/seguridad?origen=8.8.8.8&horas=8", "/seguridad/inteligencia?ip=8.8.8.8"} {
+		r := httptest.NewRequest(http.MethodGet, destino, nil)
+		r.Header.Set("X-NAS-Ficha", "1")
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		s.Rutas().ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: HTTP %d", destino, w.Code)
+		}
+		for _, valor := range []string{"Cruce con la captura del NAS", "<dt>Paquetes</dt><dd>2</dd>",
+			"<dt>Conexiones TCP</dt><dd>4</dd>", "<dt>Rechazos HTTP</dt><dd>1</dd>",
+			"Captura del NAS durante la vigencia · Paquetes 1 · Conexiones TCP 2 · Rechazos HTTP 1", "(terminada)"} {
+			if !strings.Contains(w.Body.String(), valor) {
+				t.Errorf("%s: falta %q", destino, valor)
+			}
+		}
 	}
 }

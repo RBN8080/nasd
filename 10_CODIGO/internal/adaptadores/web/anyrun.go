@@ -54,7 +54,7 @@ func (s *Servidor) importarANYRUN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cambios, err := s.anyrun.Importar(parte, strings.TrimSpace(string(informe)))
-	v := s.inteligenciaDe(ip.Unmap(), s.csrfDe(r), r.URL.Query().Get("volver"))
+	v := s.inteligenciaActual(ip, s.csrfDe(r), r.URL.Query().Get("volver"))
 	switch {
 	case errors.Is(err, inteligencia.ErrLoteANYRUN):
 		v.AvisoANYRUN = "Archivo no importado. Se requiere un STIX 2.1 de hasta 512 KiB con IP exactas y referencia a ANY.RUN."

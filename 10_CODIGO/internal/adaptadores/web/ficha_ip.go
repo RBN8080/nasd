@@ -75,8 +75,8 @@ func ipRegistrada(ip netip.Addr, apartados []seguridad.Apartado, bloqueos []segu
 	return false
 }
 
-func (s *Servidor) prepararFichaIP(ip netip.Addr, toques []seguridad.Toque, bloqueos []seguridad.Entrada, v *vistaSeguridad) {
-	o := s.observacionesDeIP(ip, toques)
+func (s *Servidor) prepararFichaIP(ip netip.Addr, hist seguridad.Historial, bloqueos []seguridad.Entrada, v *vistaSeguridad) {
+	o := s.observacionesDeIP(ip, hist.Toques)
 	detalle := filaOrigen{IP: ip, Red: seguridad.ClasificarRed(ip)}
 	if o.Hay() {
 		filas := s.unirOrigenes(seguridad.PorOrigenTocado(o.Toques),
@@ -110,5 +110,5 @@ func (s *Servidor) prepararFichaIP(ip netip.Addr, toques []seguridad.Toque, bloq
 	v.Detalle = &detalle
 	v.GeoFicha, v.BaseFicha = detalle.Geo, v.FechaGeo
 	v.ConsultaExterior = inteligencia.Publica(ip)
-	v.Inteligencia = s.inteligenciaDe(ip, v.Csrf, v.Volver)
+	v.Inteligencia = s.inteligenciaDe(ip, v.Csrf, v.Volver, o, hist)
 }
