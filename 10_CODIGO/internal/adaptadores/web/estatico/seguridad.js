@@ -3,18 +3,58 @@
   'use strict';
 
   const movil = window.matchMedia('(max-width: 879px)');
+  const pareja = [];
+  let cuadro = 0;
+
+  function altoHasta(contenido, fila) {
+    return fila.getBoundingClientRect().bottom - contenido.getBoundingClientRect().top;
+  }
+
+  function alinear() {
+    cuadro = 0;
+    const propiedad = '--espacio-entre-registros';
+    if (getComputedStyle(pareja[0].lista).getPropertyValue('--listas-en-paralelo').trim() !== '1') {
+      for (const { lista } of pareja) lista.style.removeProperty(propiedad);
+      return;
+    }
+
+    // Se descuenta el espacio ya aplicado para medir el alto natural. Se
+    // reparte la diferencia entre registros reales y se conserva el tope.
+    const medidas = pareja.map(({ lista, contenido, visibles, uniones }) => {
+      const espacio = parseFloat(getComputedStyle(uniones[0].parentElement).rowGap) || 0;
+      const alto = altoHasta(contenido, visibles.at(-1)) - espacio * uniones.length;
+      return { lista, alto, huecos: uniones.length };
+    });
+    const mayor = Math.max(...medidas.map(medida => medida.alto));
+    for (const { lista, alto, huecos } of medidas) {
+      const espacio = `${Math.round((mayor - alto) / huecos * 4) / 4}px`;
+      if (lista.style.getPropertyValue(propiedad) !== espacio) lista.style.setProperty(propiedad, espacio);
+    }
+  }
+
+  function programarAlineacion() {
+    if (pareja.length === 2 && !cuadro) cuadro = requestAnimationFrame(alinear);
+  }
+
   for (const lista of document.querySelectorAll('[data-limite-lista]')) {
     const contenido = lista.firstElementChild;
     const maximo = Number(lista.dataset.limiteLista);
     const filas = Array.from(contenido.querySelectorAll('.it, .fl')).slice(0, maximo + 1);
+    const esControl = lista.parentElement.classList.contains('control-registros');
+    if (esControl) {
+      const visibles = filas.slice(0, maximo);
+      const uniones = visibles.filter(fila => fila.previousElementSibling?.classList.contains('it'));
+      if (uniones.length) pareja.push({ lista, contenido, visibles, uniones });
+    }
     const ajustar = () => {
+      if (esControl) programarAlineacion();
       const limite = movil.matches ? 3 : maximo;
       lista.tabIndex = filas.length > limite ? 0 : -1;
       if (filas.length <= limite) {
         lista.style.setProperty('--alto-lista', 'none');
         return;
       }
-      const alto = filas[limite - 1].getBoundingClientRect().bottom - contenido.getBoundingClientRect().top;
+      const alto = altoHasta(contenido, filas[limite - 1]);
       lista.style.setProperty('--alto-lista', `${alto}px`);
     };
     ajustar();

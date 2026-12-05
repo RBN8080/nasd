@@ -1008,6 +1008,8 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .controles-seguridad .cabecera-busqueda{grid-template-columns:minmax(0,1fr) auto;}
   .controles-seguridad .buscador-seguridad{grid-row:2; grid-column:1 / -1;}
   .controles-seguridad .recuento-seguridad{grid-column:2; white-space:normal; text-align:end;}
+  .controles-seguridad .lista-limitada{--listas-en-paralelo:1;}
+  .controles-seguridad .lista-limitada .its{row-gap:var(--espacio-entre-registros, 0px);}
 }
 /* LOS MENÚS MIDEN LA VENTANA, NO EL PANEL (v1.136.0). Cada .sc es un
    contenedor, y un menú dentro de uno —las subidas a medias de Resumen—
