@@ -134,6 +134,7 @@ type Servidor struct {
 	// sin sensor—, y entonces el panel esconde esas columnas.
 	rutaToques   string
 	inteligencia *inteligencia.Motor
+	anyrun       *inteligencia.CatalogoANYRUN
 	// muestreador alimenta el flujo en vivo de /estado (ADR-0051). Solo mide
 	// mientras haya alguien mirando: sin espectadores no cuesta nada.
 	muestreador *muestreador[marcoVivo]
@@ -321,6 +322,7 @@ type Opciones struct {
 	// Seguridad, cuya ausencia sí rompería algo en silencio.
 	GeoIP        *geoip.BaseDatos
 	Inteligencia *inteligencia.Motor
+	ANYRUN       *inteligencia.CatalogoANYRUN
 	// Operadores anota de qué operador entró alguien CON CONTRASEÑA, que es la
 	// barandilla que impide que la cuarentena aparte sola a la familia.
 	//
@@ -463,6 +465,7 @@ func Nuevo(o Opciones) (*Servidor, error) {
 		rutaToques:        o.RutaToques,
 		geo:               o.GeoIP,
 		inteligencia:      o.Inteligencia,
+		anyrun:            o.ANYRUN,
 		operadores:        o.Operadores,
 		dirMiniaturas:     o.DirMiniaturas,
 		miniaturaSem:      make(chan struct{}, 1),
@@ -657,6 +660,7 @@ func (s *Servidor) Rutas() http.Handler {
 	protegido.HandleFunc("GET /seguridad/flujo", s.soloSuperusuario(s.flujoDeSeguridad))
 	protegido.HandleFunc("GET /seguridad/inteligencia", s.soloSuperusuario(s.verInteligencia))
 	protegido.HandleFunc("POST /seguridad/inteligencia", s.soloSuperusuario(s.consultarInteligencia))
+	protegido.HandleFunc("POST /seguridad/inteligencia/anyrun", s.soloSuperusuario(s.importarANYRUN))
 	// La primera ACCIÓN de este panel: soltar a quien el nodo apartó solo.
 	// No lleva soloDesdeDentro a propósito —ver soltarApartado—: es reversible
 	// y su caso de uso es justo el de alguien que está fuera de casa.

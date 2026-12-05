@@ -19,16 +19,19 @@ type vistaInteligencia struct {
 	Enlace         string
 	Aviso          string
 	OtrasEnPrefijo int
+	ANYRUN         *inteligencia.VistaANYRUN
+	AvisoANYRUN    string
 }
 
 func (s *Servidor) inteligenciaDe(ip netip.Addr, csrf, volver string) *vistaInteligencia {
 	ficha := s.inteligencia.Ver(ip)
-	if len(ficha.Fuentes) == 0 {
+	anyrun := s.anyrun.Ver(ip, time.Now())
+	if len(ficha.Fuentes) == 0 && anyrun == nil {
 		return nil
 	}
 	volver = strings.TrimPrefix(strings.TrimPrefix(volverA(volver), "/seguridad"), "?")
 	enlace := "/seguridad/inteligencia?" + url.Values{"ip": {ip.String()}, "volver": {volver}}.Encode()
-	v := &vistaInteligencia{Ficha: ficha, IP: ip, CSRF: csrf, Volver: volver, Enlace: enlace}
+	v := &vistaInteligencia{Ficha: ficha, IP: ip, CSRF: csrf, Volver: volver, Enlace: enlace, ANYRUN: anyrun}
 	for _, fuente := range ficha.Fuentes {
 		if fuente.Prefijo != nil && !fuente.Vencido {
 			v.OtrasEnPrefijo = s.otrasIPEnPrefijo(ip.Unmap(), *fuente.Prefijo)

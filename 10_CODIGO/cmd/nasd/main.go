@@ -30,6 +30,7 @@ import (
 	"nasd/internal/aviso"
 	"nasd/internal/config"
 	"nasd/internal/geoip"
+	"nasd/internal/inteligencia"
 	"nasd/internal/metricas"
 	"nasd/internal/seguridad"
 )
@@ -331,6 +332,10 @@ func ejecutar() error {
 	// de asignarlo.
 	var latido *canal.Latido
 	intel := abrirInteligencia(cfg.DirectorioEstado, reg)
+	anyrun, err := inteligencia.AbrirCatalogoANYRUN(filepath.Join(cfg.DirectorioEstado, "anyrun.json"))
+	if err != nil {
+		reg.Warn("catálogo de ANY.RUN no disponible", "error", err)
+	}
 
 	s, err := web.Nuevo(web.Opciones{
 		Almacen: alm,
@@ -363,6 +368,7 @@ func ejecutar() error {
 		RutaToques:        cfg.RutaToques(),
 		GeoIP:             baseGeo,
 		Inteligencia:      intel,
+		ANYRUN:            anyrun,
 		Operadores:        operadores,
 		// Miniaturas EXIF — rector §7.nonies.bis. Siempre se pasa la ruta
 		// derivada, igual que RutaGeoIP: si nas-miniatura no está instalado

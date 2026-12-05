@@ -202,22 +202,26 @@
     cerrar();
   });
   ficha.addEventListener('submit', async (e) => {
-    const form = e.target.closest('[data-consultar-inteligencia]');
+    const form = e.target.closest('[data-consultar-inteligencia], [data-importar-anyrun]');
     const bloque = form?.closest('[data-inteligencia]');
     if (!bloque) return;
     e.preventDefault();
+    clearTimeout(esperaInteligencia);
+    const importar = form.hasAttribute('data-importar-anyrun');
+    const datos = new FormData(form);
     const boton = form.querySelector('button');
     boton.disabled = true;
     try {
       await actualizarInteligencia(bloque, form.action, {
         method: 'POST',
         headers: { 'X-NAS-Inteligencia': '1' },
-        body: new URLSearchParams(new FormData(form))
+        body: importar ? datos : new URLSearchParams(datos)
       });
     } catch {
       boton.disabled = false;
-      const aviso = bloque.querySelector('[data-aviso-inteligencia]');
-      if (aviso) aviso.textContent = 'No se pudo solicitar la consulta. Intentar de nuevo.';
+      const aviso = bloque.querySelector(importar ? '[data-aviso-anyrun]' : '[data-aviso-inteligencia]');
+      if (aviso) aviso.textContent = importar ? 'No se pudo importar el archivo. Inténtalo de nuevo.' : 'No se pudo solicitar la consulta. Inténtalo de nuevo.';
+      observarInteligencia();
     }
   });
   window.addEventListener('popstate', (e) => {

@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -85,5 +87,64 @@ func TestInteligenciaDeRedRenderizaDatosYCuentaIPDistintas(t *testing.T) {
 		if !strings.Contains(w.Body.String(), valor) {
 			t.Errorf("falta en el HTML %q", valor)
 		}
+	}
+}
+
+func TestANYRUNImportaDesdeLaFichaSinProveedorExterno(t *testing.T) {
+	s := servidorConAuth(t)
+	var err error
+	s.anyrun, err = inteligencia.AbrirCatalogoANYRUN(filepath.Join(t.TempDir(), "anyrun.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.conexiones.Anotar(netip.MustParseAddr("8.8.8.8"), time.Now())
+	cookie, csrf := sesionAbierta(t, s)
+	const informe = "https://intelligence.any.run/reports/informe-de-prueba/"
+	const stix = `{"type":"bundle","objects":[{"type":"indicator","spec_version":"2.1",
+	"id":"indicator--01234567-0123-4321-8765-012345678901","modified":"2025-01-01T00:00:00Z",
+	"valid_from":"2025-01-01T00:00:00Z","pattern_type":"stix","pattern":"[ipv4-addr:value = '8.8.8.8']",
+	"name":"Indicador ficticio"}]}`
+	importar := func(token, ip, archivo string) *httptest.ResponseRecorder {
+		t.Helper()
+		var b bytes.Buffer
+		m := multipart.NewWriter(&b)
+		if err := m.WriteField("csrf", token); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.WriteField("informe", informe); err != nil {
+			t.Fatal(err)
+		}
+		parte, err := m.CreateFormFile("archivo", "informe.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parte.Write([]byte(archivo)); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/seguridad/inteligencia/anyrun?ip="+ip, &b)
+		r.Header.Set("Content-Type", m.FormDataContentType())
+		r.Header.Set("X-NAS-Inteligencia", "1")
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		s.Rutas().ServeHTTP(w, r)
+		return w
+	}
+	if w := importar("", "8.8.8.8", stix); w.Code != http.StatusForbidden {
+		t.Fatalf("importación sin CSRF: HTTP %d", w.Code)
+	}
+	if w := importar(csrf, "8.8.4.4", stix); w.Code != http.StatusNotFound {
+		t.Fatalf("importación desde una IP ausente: HTTP %d", w.Code)
+	}
+	if w := importar(csrf, "8.8.8.8", stix); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), informe) ||
+		!strings.Contains(w.Body.String(), "Coincidencia en informe") || !strings.Contains(w.Body.String(), "Indicador ficticio") ||
+		strings.Contains(w.Body.String(), "Consultar fuentes") {
+		t.Fatalf("el fragmento de ANY.RUN no refleja la importación local: HTTP %d", w.Code)
+	}
+	if w := importar(csrf, "8.8.8.8", "archivo inválido"); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), "Archivo no importado") || !strings.Contains(w.Body.String(), "Coincidencia en informe") {
+		t.Fatalf("un STIX inválido debe conservar el catálogo: HTTP %d", w.Code)
 	}
 }

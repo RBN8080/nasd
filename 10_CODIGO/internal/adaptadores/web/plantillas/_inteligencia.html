@@ -41,6 +41,33 @@
     {{end}}
   </div>
   {{end}}
+  {{with .ANYRUN}}
+  <div class="inteligencia-fuente">
+    <div class="dp"><span>ANY.RUN</span><b>{{if .Coincidencias}}Coincidencia en informe{{else if .Total}}Sin coincidencias en el catálogo local{{else}}Sin informes importados{{end}}</b></div>
+    {{if .Coincidencias}}
+    <details class="tramos-ficha" data-detalle-fuente="informes-anyrun">
+      <summary>Informes que coinciden por IP</summary>
+      <ul>
+        {{range .Coincidencias}}
+        <li><a class="ip" href="{{.Informe}}" target="_blank" rel="noopener noreferrer">{{if .Etiqueta}}{{.Etiqueta}}{{else}}Informe de ANY.RUN{{end}}</a> · Fecha de referencia {{fecha .Desde}}{{if .Vencida}} · Vigencia terminada{{else if not .Hasta.IsZero}} · Vigente hasta {{fecha .Hasta}}{{else}} · Vigencia sin publicar{{end}}</li>
+        {{end}}
+      </ul>
+    </details>
+    {{end}}
+    <details class="tramos-ficha" data-detalle-fuente="importar-anyrun">
+      <summary>Importar informe de ANY.RUN{{if .Total}} · {{.Total}} indicadores{{end}}</summary>
+      <form class="db anyrun-importar" method="post" enctype="multipart/form-data" action="/seguridad/inteligencia/anyrun?ip={{$.IP}}&amp;volver={{$.Volver}}" data-importar-anyrun>
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <fieldset class="db"{{if $.Pendiente}} disabled{{end}}>
+          <label>Enlace al informe si falta en el archivo <input type="url" name="informe" maxlength="224"></label>
+          <label>Archivo STIX 2.1 <input type="file" name="archivo" accept=".json,application/json" required></label>
+          <button type="submit" class="bt">Importar archivo</button>
+        </fieldset>
+      </form>
+      <p class="nota" role="status" data-aviso-anyrun>{{$.AvisoANYRUN}}</p>
+    </details>
+  </div>
+  {{end}}
   <span class="nota" role="status" data-aviso-inteligencia>{{.Aviso}}</span>
   <div class="acciones-inteligencia">
     {{if and .PuedeConsultar (not .Pendiente)}}
