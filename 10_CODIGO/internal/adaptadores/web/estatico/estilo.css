@@ -838,6 +838,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .enlace{margin:0; text-align:center; font-size:var(--f2); color:var(--tx3);}
 .enlace a{color:var(--ac);}
 .enlace a.bt{color:var(--tx);}
+.enlace a.salir{color:var(--tx2);}
 .carpetas{list-style:none; margin:0; padding:var(--e1); max-height:45vh; overflow-y:auto; display:flex; flex-direction:column; gap:2px;
   background:var(--s1); border-radius:var(--r-pieza);}
 .carpetas a{display:flex; align-items:center; gap:var(--e3); min-height:48px; padding:0 var(--e3); border-radius:var(--r-pozo); color:var(--tx2); font-size:var(--f3);}

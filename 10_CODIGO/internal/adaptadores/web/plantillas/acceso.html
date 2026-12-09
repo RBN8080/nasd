@@ -63,6 +63,12 @@
       <a href="/acceso?cambiar=1">{{.T.NoEres}}{{.Inicial}}{{.T.CambiarUsuario}}</a>
     </p>
     {{end}}
+
+    {{/* Salida a la portada: texto sin marco, al pie y en gris, para que no
+         compita con «Entrar», que es la acción de esta pantalla. Un enlace y
+         no history.back(): quien llega directo no tiene «página anterior», y
+         la CSP no deja guion en línea. */}}
+    <p class="enlace"><a class="salir" href="{{.T.RegresarHref}}">{{.T.Regresar}}</a></p>
   </div>
 </main>
 </body>

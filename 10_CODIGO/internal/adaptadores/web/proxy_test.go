@@ -518,3 +518,25 @@ func TestElCambioDeUsuarioEnLosDosIdiomas(t *testing.T) {
 		}
 	}
 }
+
+// «Regresar» lleva a la portada de 08 en el mismo idioma de la pantalla.
+func TestRegresarALaPortadaEnLosDosIdiomas(t *testing.T) {
+	s := servidorConAuth(t)
+	for _, caso := range []struct {
+		proxy  bool
+		enlace string
+	}{
+		{false, `<a class="salir" href="https://example.org/?lang=es">Regresar</a>`},
+		{true, `<a class="salir" href="https://example.org/">Back</a>`},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/acceso", nil)
+		if caso.proxy {
+			r = r.WithContext(context.WithValue(r.Context(), claveVia, true))
+		}
+		w := httptest.NewRecorder()
+		s.Rutas().ServeHTTP(w, r)
+		if !strings.Contains(w.Body.String(), caso.enlace) {
+			t.Errorf("falta %q:\n%s", caso.enlace, w.Body.String())
+		}
+	}
+}

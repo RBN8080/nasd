@@ -396,6 +396,11 @@ type textosAcceso struct {
 	// usuario: el orden de las palabras no es el mismo en los dos idiomas.
 	NoEres         string
 	CambiarUsuario string
+	// Regresar lleva a la portada de example.org en el MISMO idioma de
+	// esta pantalla: 08 sirve el inglés en «/» y el español en «/?lang=es».
+	// Por indicación del responsable sobre maqueta (2026-12-09).
+	Regresar     string
+	RegresarHref string
 }
 
 var (
@@ -408,6 +413,8 @@ var (
 		Fallido:        avisoAccesoFallido,
 		NoEres:         "¿No eres ",
 		CambiarUsuario: "?, cambiar de usuario",
+		Regresar:       "Regresar",
+		RegresarHref:   "https://example.org/?lang=es",
 	}
 	accesoIngles = textosAcceso{
 		Idioma:         "en",
@@ -418,6 +425,8 @@ var (
 		Fallido:        "Could not sign in. Check your password and try again.",
 		NoEres:         "Not ",
 		CambiarUsuario: "? Switch user",
+		Regresar:       "Back",
+		RegresarHref:   "https://example.org/",
 	}
 )
 
