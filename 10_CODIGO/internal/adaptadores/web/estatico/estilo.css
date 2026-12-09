@@ -830,8 +830,6 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .tarjeta > p{margin:0; font-size:var(--f2); color:var(--tx2); line-height:1.55;}
 .tarjeta > p b{color:var(--tx);}
 .tarjeta .sch h2{font-size:var(--f3);}
-.marca-sola{display:flex; flex-direction:column; align-items:center; gap:var(--e1); padding:var(--e2) 0 var(--e3);}
-.marca-sola b{font-size:var(--f6); font-weight:760; letter-spacing:-.01em;}
 .acc{display:flex; flex-direction:column; gap:var(--e3);}
 .acc .bt{margin-top:var(--e2); background:var(--ac); color:var(--s0);}
 .ruta-grande{margin:0; padding:var(--e4); font-family:var(--f-dat); font-size:var(--f4); text-align:center; line-height:1.45; overflow-wrap:anywhere;

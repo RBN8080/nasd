@@ -79,6 +79,20 @@ type Config struct {
 	DireccionTLS string
 	PuertoTLS    int
 
+	// ProxyConfiable son las direcciones cuyas conexiones al 443 DEBEN empezar
+	// por la línea PROXY v1 con el origen real — ADR-0115. Hoy, una: la IPv6
+	// del VPS de 06, que da al 443 la IPv4 que el CGNAT le niega. A ningún
+	// otro origen se le interpreta esa línea (web/proxy.go).
+	//
+	// TLS sigue terminando AQUÍ: el VPS reparte por SNI sin descifrar, y lo
+	// que este nodo pierde por tener un intermediario —que el limitador vea a
+	// todos desde una dirección— lo devuelve la línea PROXY.
+	//
+	// VACÍA POR OMISIÓN, y vacía es exactamente el comportamiento anterior.
+	// En el TOML es «red.proxy_confiable», una cadena con las direcciones
+	// separadas por comas: el lector mínimo no admite arrays (toml.go).
+	ProxyConfiable []netip.Addr
+
 	// Rutas del certificado. Si CUALQUIERA de las dos está vacía, TLS queda
 	// apagado y nasd sirve solo HTTP — que es el estado válido antes de que
 	// Certbot haya emitido nada.
@@ -406,6 +420,13 @@ func Cargar(ruta string) (Config, error) {
 			}
 			c.PuertoTLS = n
 		}
+		if s, ok := v["red.proxy_confiable"]; ok {
+			lista, err := proxiesConfiables(s)
+			if err != nil {
+				return c, fmt.Errorf("red.proxy_confiable: %w", err)
+			}
+			c.ProxyConfiable = lista
+		}
 		if s, ok := v["tls.certificado"]; ok {
 			c.Certificado = s
 		}
@@ -531,6 +552,32 @@ func lanDe(direccion string) netip.Prefix {
 		return netip.Prefix{}
 	}
 	return p
+}
+
+// proxiesConfiables lee «red.proxy_confiable»: direcciones separadas por
+// comas. Una cadena vacía es una lista vacía.
+//
+// SOLO IPv6 GLOBAL, SIN ZONA Y SIN FORMA ::ffff:, y el motivo es el socket:
+// el 443 se abre con la red "tcp6" (web.EscucharTLS), así que una IPv4 aquí no
+// casaría nunca y el proxy quedaría desconfiado en silencio. Mejor no arrancar
+// (P5) que descubrirlo con todo IPv4 cerrado.
+func proxiesConfiables(s string) ([]netip.Addr, error) {
+	var lista []netip.Addr
+	for parte := range strings.SplitSeq(s, ",") {
+		parte = strings.TrimSpace(parte)
+		if parte == "" {
+			continue
+		}
+		ip, err := netip.ParseAddr(parte)
+		if err != nil {
+			return nil, err
+		}
+		if !ip.Is6() || ip.Is4In6() || ip.Zone() != "" || !ip.IsGlobalUnicast() {
+			return nil, fmt.Errorf("%s: debe ser una IPv6 global sin zona; el 443 solo escucha IPv6", parte)
+		}
+		lista = append(lista, ip)
+	}
+	return lista, nil
 }
 
 // validar falla ruidosamente y temprano (P5). Un servicio mal configurado no

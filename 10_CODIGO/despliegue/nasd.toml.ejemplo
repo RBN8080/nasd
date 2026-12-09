@@ -51,6 +51,15 @@ puerto = 80
 direccion_tls = "::"
 puerto_tls = 443
 
+# --- Acceso por IPv4 a través del VPS de 06 (ADR-0115) ----------------------
+#
+# Direcciones cuyas conexiones al 443 DEBEN empezar por la línea PROXY v1 con
+# la IP real del cliente. A ninguna otra se le interpreta esa línea. Ausente o
+# vacía: sin proxy, el comportamiento de siempre. Solo IPv6 global, porque el
+# 443 escucha tcp6; varias, separadas por comas. En el nodo que tiene VPS la
+# escribe 05_instalar_servicio.sh; aquí queda comentada a propósito.
+# proxy_confiable = "3fff:9d0:2000:239::498:b811"
+
 [tls]
 # Rutas del par que emite Certbot por DNS-01. Si se dejan VACÍAS o se borra
 # esta sección, nasd sirve solo HTTP — que es el estado correcto antes de

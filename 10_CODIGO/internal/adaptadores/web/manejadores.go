@@ -226,7 +226,7 @@ func (s *Servidor) subirMultipart(w http.ResponseWriter, r *http.Request, alm al
 	csrfOK := false
 	cookie, errC := r.Cookie(nombreCookie)
 	if errC != nil {
-		s.pedirAcceso(w, r, "")
+		s.pedirAcceso(w, r)
 		return
 	}
 

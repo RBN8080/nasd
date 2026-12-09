@@ -781,6 +781,11 @@ func (s *Servidor) HTTPServer(direccion string, puerto int) *http.Server {
 		// acepta y muere en el saludo TLS nunca produce una petición HTTP, así
 		// que nunca llega al middleware. Ver anotarConexion.
 		ConnState: s.anotarConexion,
+		// ConnContext marca las conexiones que llegaron por el proxy de
+		// confianza (ADR-0115, proxy.go). Va aquí por el mismo motivo que
+		// ConnState: lo llevan los dos servidores, y en el del 80 nunca hay
+		// nada que marcar.
+		ConnContext: marcarVia,
 	}
 }
 
@@ -838,14 +843,21 @@ func (s *Servidor) conRegistro(siguiente http.Handler) http.Handler {
 		// anotaban—. Sin eso, ninguna clasificación posterior es
 		// reconstruible a partir del diario, que por ADR-0037 es la fuente
 		// persistente de la verdad.
-		s.reg.Info("peticion",
+		campos := []any{
 			"metodo", r.Method,
 			"ruta", r.URL.Path,
 			"estado", cap.estado,
 			"bytes", cap.bytes,
 			"ms", duracion.Milliseconds(),
 			"origen", origenDe(r),
-		)
+		}
+		// Un origen que llegó por el VPS lo afirma el VPS, no el socket
+		// (ADR-0115). El diario lo dice, para que esa diferencia de
+		// garantía se pueda reconstruir después.
+		if porProxy(r) {
+			campos = append(campos, "via", "proxy")
+		}
+		s.reg.Info("peticion", campos...)
 	})
 }
 

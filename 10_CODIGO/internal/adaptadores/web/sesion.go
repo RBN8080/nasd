@@ -358,8 +358,8 @@ func (s *Servidor) tocadorDe(r *http.Request) func() {
 	return func() { s.sesiones.Tocar(c.Value) }
 }
 
-func (s *Servidor) pedirAcceso(w http.ResponseWriter, r *http.Request, aviso string) {
-	s.pedirAccesoComo(w, r, usuarioRecordado(r), aviso)
+func (s *Servidor) pedirAcceso(w http.ResponseWriter, r *http.Request) {
+	s.pedirAccesoComo(w, r, usuarioRecordado(r), false)
 }
 
 // vistaAcceso es lo que ve el formulario.
@@ -367,7 +367,9 @@ func (s *Servidor) pedirAcceso(w http.ResponseWriter, r *http.Request, aviso str
 // Usuario vacío significa «este aparato no sabe quién eres»: se pide el
 // nombre. Con nombre, solo se pide la contraseña.
 type vistaAcceso struct {
-	Aviso   string
+	T textosAcceso
+	// Fallido pinta el aviso único de acceso fallido (avisoAccesoFallido).
+	Fallido bool
 	Usuario string
 	// Inicial es lo ÚNICO que se enseña de quien usa este aparato. Basta para
 	// que uno se reconozca y no delata el nombre completo a quien lo coja
@@ -375,7 +377,51 @@ type vistaAcceso struct {
 	Inicial string
 }
 
-func (s *Servidor) pedirAccesoComo(w http.ResponseWriter, r *http.Request, usuario, aviso string) {
+// textosAcceso son las palabras de la pantalla de acceso, en dos idiomas.
+//
+// EL IDIOMA LO DECIDE LA VÍA, NO LA DIRECCIÓN, por decisión del responsable
+// sobre maqueta (2026-12-09): en inglés si la conexión llegó por el proxy de
+// confianza —un cliente IPv4 a través del VPS, marcado por proxy.go—, en
+// español en todo lo demás. No vale ip.Is4(): la LAN (192.168.1.38:80) y el
+// túnel (10.77.0.x) también son IPv4 y siguen en español. Solo cambia esta
+// pantalla; el panel, detrás de la contraseña, sigue en español.
+type textosAcceso struct {
+	Idioma     string
+	Titulo     string
+	Usuario    string
+	Contrasena string
+	Entrar     string
+	Fallido    string
+	// NoEres y CambiarUsuario rodean la inicial en el enlace de cambio de
+	// usuario: el orden de las palabras no es el mismo en los dos idiomas.
+	NoEres         string
+	CambiarUsuario string
+}
+
+var (
+	accesoEspanol = textosAcceso{
+		Idioma:         "es",
+		Titulo:         "Acceso",
+		Usuario:        "Usuario",
+		Contrasena:     "Contraseña",
+		Entrar:         "Entrar",
+		Fallido:        avisoAccesoFallido,
+		NoEres:         "¿No eres ",
+		CambiarUsuario: "?, cambiar de usuario",
+	}
+	accesoIngles = textosAcceso{
+		Idioma:         "en",
+		Titulo:         "Sign in",
+		Usuario:        "Username",
+		Contrasena:     "Password",
+		Entrar:         "Sign in",
+		Fallido:        "Could not sign in. Check your password and try again.",
+		NoEres:         "Not ",
+		CambiarUsuario: "? Switch user",
+	}
+)
+
+func (s *Servidor) pedirAccesoComo(w http.ResponseWriter, r *http.Request, usuario string, fallido bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !aceptaHTML(r) {
 		http.Error(w, "no autenticado", http.StatusUnauthorized)
@@ -383,11 +429,15 @@ func (s *Servidor) pedirAccesoComo(w http.ResponseWriter, r *http.Request, usuar
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusUnauthorized)
-	s.renderAcceso(w, usuario, aviso)
+	s.renderAcceso(w, r, usuario, fallido)
 }
 
-func (s *Servidor) renderAcceso(w http.ResponseWriter, usuario, aviso string) {
-	v := vistaAcceso{Aviso: aviso, Usuario: usuario, Inicial: inicialDe(usuario)}
+func (s *Servidor) renderAcceso(w http.ResponseWriter, r *http.Request, usuario string, fallido bool) {
+	textos := accesoEspanol
+	if porProxy(r) {
+		textos = accesoIngles
+	}
+	v := vistaAcceso{T: textos, Fallido: fallido, Usuario: usuario, Inicial: inicialDe(usuario)}
 	if err := s.plantillas.ExecuteTemplate(w, "acceso.html", v); err != nil {
 		s.reg.Error("render del formulario de acceso", "error", err)
 	}
@@ -452,7 +502,7 @@ func (s *Servidor) mostrarAcceso(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	s.renderAcceso(w, usuario, "")
+	s.renderAcceso(w, r, usuario, false)
 }
 
 // procesarAcceso atiende el POST del formulario — RF-15, ADR-0072 §10.
@@ -705,7 +755,7 @@ func (s *Servidor) procesarAcceso(w http.ResponseWriter, r *http.Request) {
 // dice a quien prueba contraseñas cuándo merece la pena volver.
 func (s *Servidor) accesoFallido(w http.ResponseWriter, r *http.Request, motivo seguridad.Motivo) {
 	marcarRechazo(r, motivo)
-	s.pedirAccesoComo(w, r, usuarioRecordado(r), avisoAccesoFallido)
+	s.pedirAccesoComo(w, r, usuarioRecordado(r), true)
 }
 
 // anotarAccesoLimitado y anotarSinCapacidad escriben UNA línea por arranque.

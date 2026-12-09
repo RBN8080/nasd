@@ -39,7 +39,7 @@ func (s *Servidor) csrfDe(r *http.Request) string {
 func (s *Servidor) exigirCSRF(w http.ResponseWriter, r *http.Request) bool {
 	c, err := r.Cookie(nombreCookie)
 	if err != nil {
-		s.pedirAcceso(w, r, "")
+		s.pedirAcceso(w, r)
 		return false
 	}
 	if !s.sesiones.CsrfValido(c.Value, csrfRecibido(r)) {

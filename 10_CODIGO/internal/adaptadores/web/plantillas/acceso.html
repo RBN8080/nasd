@@ -1,31 +1,30 @@
 {{define "acceso.html"}}<!doctype html>
-<html lang="es">
+<html lang="{{.T.Idioma}}">
 <head>
-{{template "cabeza" "NAS — Acceso"}}
+{{template "cabeza" .T.Titulo}}
 </head>
 <body>
 {{/* LA PANTALLA DE ACCESO NO LLEVA RAIL, y es deliberado: no hay sesión, así
      que no hay nada entre lo que navegar. Es una tarjeta centrada con el
-     MISMO vocabulario que la consola —los tokens, la tipografía, el cuadrado
-     de la marca, el botón «.bt»— para que no se lea como de otro producto.
+     MISMO vocabulario que la consola —los tokens, la tipografía, el botón
+     «.bt»— para que no se lea como de otro producto.
 
      De aquí solo salen dos recursos, la hoja de estilos y el icono, y de esa
      lista se deriva `assetsPublicos` (estatico.go): lo que este formulario
      referencie es lo ÚNICO que un desconocido puede descargar. Añadir algo
-     aquí amplía esa superficie, así que se piensa antes. */}}
+     aquí amplía esa superficie, así que se piensa antes.
+
+     SIN NOMBRE, por indicación del responsable sobre maqueta (2026-12-09).
+     Quedaba «NAS» en lo alto, solo, tras retirar el 2026-08-26 el cuadrado
+     con «rb» y el rótulo «Servidor de archivos». Se retira también: le decía
+     a cualquiera que llegara qué hay detrás, y quien teclea su contraseña ya
+     lo sabe. Por lo mismo el título de la pestaña ya no lo dice.
+
+     LOS TEXTOS VIENEN DE textosAcceso (sesion.go): en inglés si la conexión
+     llegó por el proxy de confianza, en español en todo lo demás. */}}
 <main class="sola">
   <div class="tarjeta">
-    {{/* SOLO EL NOMBRE. Aquí había un cuadrado con «rb» y un rótulo
-         «Servidor de archivos»; los dos se retiran por indicación sobre
-         captura el 2026-08-26. El cuadrado era un logotipo inventado —el
-         proyecto no tiene marca— y el rótulo explicaba lo que ya sabe quien
-         está tecleando su contraseña para entrar. Lo que queda es lo único
-         que esta pantalla tiene que decir: a qué se está entrando. */}}
-    <div class="marca-sola">
-      <b>NAS</b>
-    </div>
-
-    {{if .Aviso}}<p class="aviso mal">{{.Aviso}}</p>{{end}}
+    {{if .Fallido}}<p class="aviso mal">{{.T.Fallido}}</p>{{end}}
 
     <form class="acc" method="post" action="/acceso">
       {{if .Usuario}}
@@ -36,7 +35,7 @@
            SIN PASTILLA CON LA INICIAL ARRIBA, por indicación del responsable
            sobre captura: competía con la casilla de la contraseña, que es lo
            único que hay que hacer en esta pantalla. */}}
-      <label class="cmp" for="clave">Contraseña
+      <label class="cmp" for="clave">{{.T.Contrasena}}
         <input type="password" id="clave" name="clave"
            autocomplete="current-password" autofocus required>
       </label>
@@ -45,23 +44,23 @@
            etiqueta propia, no con dos textos grises iguales dentro de la
            casilla, que es lo que hacía que parecieran la misma cosa dos
            veces. */}}
-      <label class="cmp" for="usuario">Usuario
+      <label class="cmp" for="usuario">{{.T.Usuario}}
         <input type="text" id="usuario" name="usuario"
            autocomplete="username"
            autocapitalize="off" autocorrect="off" spellcheck="false"
            autofocus required>
       </label>
-      <label class="cmp" for="clave">Contraseña
+      <label class="cmp" for="clave">{{.T.Contrasena}}
         <input type="password" id="clave" name="clave"
            autocomplete="current-password" required>
       </label>
       {{end}}
-      <button type="submit" class="bt">Entrar</button>
+      <button type="submit" class="bt">{{.T.Entrar}}</button>
     </form>
 
     {{if .Usuario}}
     <p class="enlace">
-      <a href="/acceso?cambiar=1">¿No eres {{.Inicial}}?, cambiar de usuario</a>
+      <a href="/acceso?cambiar=1">{{.T.NoEres}}{{.Inicial}}{{.T.CambiarUsuario}}</a>
     </p>
     {{end}}
   </div>

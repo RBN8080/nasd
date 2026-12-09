@@ -534,8 +534,9 @@ func ejecutar() error {
 	}()
 
 	// TLS — ADR-0046. Termina aquí y no en un proxy: el limitador de intentos
-	// usa r.RemoteAddr, y tras un proxy todas las peticiones llegarían desde
-	// 127.0.0.1 (07_AUDITORIAS §7.2).
+	// usa r.RemoteAddr, y tras un proxy que terminara TLS todas las peticiones
+	// llegarían desde el proxy (07_AUDITORIAS §7.2). El VPS de ADR-0115 no
+	// lo termina, y su línea PROXY v1 conserva el origen.
 	var srvTLS *http.Server
 	if cfg.TLSActivo() {
 		cargador, err := web.NuevoCargadorCert(cfg.Certificado, cfg.ClaveTLS)
@@ -552,6 +553,16 @@ func ejecutar() error {
 		ln, err := web.EscucharTLS(cfg.DireccionTLS, cfg.PuertoTLS)
 		if err != nil {
 			return fmt.Errorf("abrir el puerto TLS: %w", err)
+		}
+		// El acceso por IPv4 a través del VPS de 06 — ADR-0115. El VPS
+		// tampoco termina TLS: reparte por SNI y antepone la línea PROXY v1,
+		// y esto devuelve a r.RemoteAddr el origen real antes de que Serve
+		// vea la conexión. Va por debajo de TLS, así que ln sigue siendo
+		// el listener que ServeTLS envuelve.
+		if len(cfg.ProxyConfiable) > 0 {
+			ln = web.ConProxyConfiable(ln, cfg.ProxyConfiable, reg)
+			reg.Info("proxy de confianza activo: sus conexiones al 443 exigen la línea PROXY v1 (ADR-0115)",
+				"origenes", fmt.Sprint(cfg.ProxyConfiable))
 		}
 		srvTLS = s.HTTPServer(cfg.DireccionTLS, cfg.PuertoTLS)
 		srvTLS.TLSConfig = cargador.Config()

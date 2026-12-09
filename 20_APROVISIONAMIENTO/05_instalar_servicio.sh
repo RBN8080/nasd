@@ -212,6 +212,32 @@ else
   aviso "Sin certificado en $CERT_TLS: nasd servirá solo HTTP. Instale el certificado (23_dominio_njalla.sh)"
 fi
 
+# --- Proxy de confianza: el acceso por IPv4 a través del VPS de 06 (ADR-0115) -
+#
+# El VPS reparte por SNI el 443 de su IPv4 sin descifrar y antepone a cada
+# conexión la línea PROXY v1 con la IP real del cliente. nasd la exige a esta
+# dirección y no la interpreta de ninguna otra. Va en [red], junto a
+# direccion_tls: sin el 443 no tiene a qué aplicarse.
+#
+# Si la línea ya está, se deja con este valor; si no, se añade tras
+# puerto_tls. Sin copia .bak: el archivo lo genera este script, y deshacerlo es
+# borrar la línea (ADR-0115, vuelta atrás).
+PROXY_CONFIABLE="3fff:9d0:2000:239::498:b811"   # IPv6 del VPS de 06
+if grep -q '^direccion_tls = ' "$CONFIG"; then
+  if grep -q '^proxy_confiable = ' "$CONFIG"; then
+    sed -i "s|^proxy_confiable = .*|proxy_confiable = \"$PROXY_CONFIABLE\"|" "$CONFIG"
+    echo "proxy_confiable fijado a $PROXY_CONFIABLE en $CONFIG."
+  else
+    sed -i "/^puerto_tls = /a\\
+\\
+# Proxy de confianza (ADR-0115): sus conexiones al 443 exigen la linea PROXY v1.\\
+proxy_confiable = \"$PROXY_CONFIABLE\"" "$CONFIG"
+    verde "proxy_confiable añadido a $CONFIG (ADR-0115)."
+  fi
+else
+  aviso "Sin direccion_tls en $CONFIG: no hay 443 al que aplicar el proxy de confianza."
+fi
+
 echo
 echo "== Unidad systemd =="
 cat > "$UNIDAD" <<'EOF'

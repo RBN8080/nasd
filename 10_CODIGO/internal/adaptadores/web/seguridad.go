@@ -81,21 +81,31 @@ func marcarCuentaIntentada(r *http.Request, cuenta string) {
 //
 // # POR QUÉ NO SE MIRA X-Forwarded-For NI CF-Connecting-IP
 //
-// Porque NO HAY PROXY. nasd escucha directo en 192.168.1.38:80 (ADR-0018) y
-// en [::]:443 (ADR-0046); lo que llega viene de la LAN, del túnel WireGuard o
-// de Internet a pelo. No existe ningún intermediario legítimo cuya cabecera
-// pudiera creerse.
+// REABIERTO EL 2026-12-09 POR ADR-0115, como este mismo comentario pedía, y la
+// respuesta sigue siendo no: no se mira NINGUNA cabecera HTTP.
 //
-// Implementarlo con una lista de proxies autorizados VACÍA sería código «por
-// si acaso» —prohibido por el estilo declarado del proyecto— y además una
-// superficie de suplantación que hoy no existe: cualquiera podría enviar
-// «X-Forwarded-For: 192.168.1.18» y aparecer en el panel como si fuera de
-// casa, envenenando el propio registro que sirve para detectarlo.
+// Hasta ese día no había proxy: nasd escucha directo en 192.168.1.38:80
+// (ADR-0018) y en [::]:443 (ADR-0046), y lo que llegaba venía de la LAN, del
+// túnel WireGuard o de Internet a pelo. Desde ADR-0115 hay UN intermediario
+// legítimo, el VPS de 06, que da al 443 la IPv4 que el CGNAT le niega
+// (ADR-0044). Reparte por SNI sin terminar TLS, así que no puede leer ni
+// escribir una cabecera HTTP: cualquier X-Forwarded-For seguiría siendo de
+// quien la manda, y bastaría «X-Forwarded-For: 192.168.1.18» para aparecer en
+// el panel como de casa, envenenando el propio registro que sirve para
+// detectarlo.
 //
-// El día que se ponga un proxy delante, esto se reabre CON su ADR y con la
-// lista de orígenes de confianza escrita. Mientras tanto, la pregunta que ese
-// mecanismo respondería —«¿esto viene de fuera?»— la responde
-// seguridad.ClasificarRed, que no se puede falsificar porque sale del socket.
+// El origen real viaja por DEBAJO de HTTP, en la línea PROXY v1 que el VPS
+// antepone a la conexión TCP. proxy.go la exige y la lee solo a las
+// direcciones de red.proxy_confiable —la lista de orígenes de confianza
+// escrita—, nunca a otra, y entrega a Serve la conexión ya resuelta: cuando
+// llega aquí, r.RemoteAddr es el cliente. Lo que cambia de la garantía, y
+// ADR-0115 lo acepta: el VPS puede mentir sobre qué IP de Internet ve el
+// panel, pero no presentar a nadie como de casa o del túnel, porque proxy.go
+// cierra la línea cuyo origen no clasifique como Internet.
+//
+// Con la lista vacía, que es el valor por omisión, no hay intermediario y todo
+// sale del socket como antes. La pregunta «¿esto viene de fuera?» la sigue
+// respondiendo seguridad.ClasificarRed.
 func ipDe(r *http.Request) netip.Addr {
 	ip, err := netip.ParseAddr(origenDe(r))
 	if err != nil {
@@ -176,9 +186,12 @@ func (s *Servidor) anotarConexion(c net.Conn, estado http.ConnState) {
 	if estado != http.StateNew {
 		return
 	}
-	// RemoteAddr viene del socket y no de una cabecera, así que no se puede
-	// falsificar — la misma propiedad que hace fiable a ipDe, y por eso aquí
-	// tampoco se mira X-Forwarded-For.
+	// RemoteAddr viene del socket o, si la conexión entró por el VPS, de la
+	// línea PROXY v1 que proxy.go ya validó ANTES de entregarla a Serve
+	// (ADR-0115). Ninguna cabecera HTTP interviene: la misma propiedad que
+	// hace fiable a ipDe. Que la línea se lea antes y no aquí no es un
+	// detalle: esto corre en el bucle de aceptación, y una lectura en
+	// RemoteAddr pararía el Accept de todo el 443.
 	dir, err := netip.ParseAddrPort(c.RemoteAddr().String())
 	if err != nil {
 		// Sin dirección legible no hay nada que anotar. No se registra en el
