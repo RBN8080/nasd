@@ -67,7 +67,7 @@ func TestUnSondeoNoSeConfundeConLaPrimeraVisita(t *testing.T) {
 
 	// Lo que hace el responsable al abrir el NAS sin cookie. MISMA respuesta,
 	// motivo distinto.
-	if w := pedir(t, s, "GET", "/"); w.Code != http.StatusNotFound {
+	if w := pedir(t, s, "GET", "/ver/fotos"); w.Code != http.StatusNotFound {
 		t.Fatalf("/ -> %d; se esperaba el 404 opaco", w.Code)
 	}
 	if got := ultimoEvento(t, s).Motivo; got != seguridad.SinSesion {
@@ -112,7 +112,7 @@ func TestUnaSesionCaducadaNoSeConfundeConUnDesconocido(t *testing.T) {
 
 	// 1 — Una cookie que el servidor NO ha emitido. Cualquiera puede fabricarla.
 	inventada := &http.Cookie{Name: nombreCookie, Value: "testigo-que-ya-no-vale"}
-	if w := pedir(t, s, "GET", "/", inventada); w.Code != http.StatusNotFound {
+	if w := pedir(t, s, "GET", "/ver/fotos", inventada); w.Code != http.StatusNotFound {
 		t.Fatalf("con cookie inventada -> %d; se esperaba el 404 opaco", w.Code)
 	}
 	if got := ultimoEvento(t, s).Motivo; got != seguridad.SesionInvalida {
@@ -131,7 +131,7 @@ func TestUnaSesionCaducadaNoSeConfundeConUnDesconocido(t *testing.T) {
 		t.Fatal(err)
 	}
 	vencida := &http.Cookie{Name: nombreCookie, Value: testigo}
-	if w := pedir(t, s, "GET", "/", vencida); w.Code != http.StatusNotFound {
+	if w := pedir(t, s, "GET", "/ver/fotos", vencida); w.Code != http.StatusNotFound {
 		t.Fatalf("con sesión vencida -> %d; se esperaba el 404 opaco", w.Code)
 	}
 	if got := ultimoEvento(t, s).Motivo; got != seguridad.SesionCaducada {
@@ -225,7 +225,7 @@ func TestSiLaCuentaExisteSuNombreSiSeAnota(t *testing.T) {
 func TestElHistorialNoGuardaCookiesNiAutorizacion(t *testing.T) {
 	s := servidorConAuth(t)
 
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest("GET", "/estado", nil)
 	r.Header.Set("Authorization", "Bearer un-testigo-secretisimo")
 	r.Header.Set("Cookie", nombreCookie+"=galleta-secreta")
 	r.Header.Set("User-Agent", "Mozilla/5.0 (prueba)")

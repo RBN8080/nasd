@@ -382,7 +382,7 @@ func TestLosContadoresSeAlimentanSolos(t *testing.T) {
 	antes := s.contadores.instantanea().Peticiones
 
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil)) // 401, pero cuenta
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/ver/fotos", nil)) // 404 opaco, pero cuenta
 
 	i := s.contadores.instantanea()
 	if i.Peticiones != antes+1 {
@@ -392,7 +392,7 @@ func TestLosContadoresSeAlimentanSolos(t *testing.T) {
 		t.Fatalf("un 401 debe contar como error de cliente, no de servidor: %+v", i)
 	}
 	if i.Listados != 1 {
-		t.Fatalf("GET / es un listado a efectos del SLI-3: %+v", i)
+		t.Fatalf("GET /ver/ es un listado a efectos del SLI-3: %+v", i)
 	}
 }
 

@@ -163,7 +163,7 @@ func (s *Servidor) negarOpaco(w http.ResponseWriter, r *http.Request, protegido 
 	}
 	// Antes de marcar: llevar al formulario a quien está en casa no es un
 	// rechazo, y el panel solo anota respuestas 4xx.
-	if portadaDesdeCasa(r) {
+	if esPortada(r) {
 		llevarAlAcceso(w, r)
 		return
 	}
@@ -171,8 +171,20 @@ func (s *Servidor) negarOpaco(w http.ResponseWriter, r *http.Request, protegido 
 	s.responderOpaco(w)
 }
 
-// portadaDesdeCasa dice si la petición es la portada pedida desde la red de
-// casa o por el túnel. Es la ÚNICA excepción a la respuesta opaca (ADR-0110).
+// esPortada dice si la petición es la portada, «/», con GET o HEAD. Es la
+// ÚNICA excepción a la respuesta opaca, y vale desde CUALQUIER red.
+//
+// # DESDE INTERNET TAMBIÉN — 2026-12-09 (ADR-0116)
+//
+// Por decisión del responsable: nas.example.org a secas lleva al
+// formulario, también para quien llega desde Internet (por IPv6 directo o
+// por IPv4 a través del VPS). El precio, aceptado, es el que señaló ADR-0088:
+// desde fuera la raíz ya se distingue de una ruta inventada. No delata nada
+// más, porque /acceso ya era público y la portada de 08 lo enlaza. Todas las
+// demás rutas siguen con el 404 opaco.
+//
+// Lo que sigue es la historia de ADR-0110, que abrió la excepción solo para
+// casa y el túnel.
 //
 // # EL FALLO QUE LA ORIGINÓ — 2026-11-23
 //
@@ -189,15 +201,8 @@ func (s *Servidor) negarOpaco(w http.ResponseWriter, r *http.Request, protegido 
 // 404 opaco también desde casa, así que la redirección no distingue rutas
 // protegidas de inexistentes. La dirección desconocida o sin clasificar cae
 // en Internet (ClasificarRed falla cerrado).
-func portadaDesdeCasa(r *http.Request) bool {
-	if r.URL.Path != "/" || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
-		return false
-	}
-	switch seguridad.ClasificarRed(ipDe(r)) {
-	case seguridad.RedLocal, seguridad.RedTunel, seguridad.RedNodo:
-		return true
-	}
-	return false
+func esPortada(r *http.Request) bool {
+	return r.URL.Path == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 }
 
 // llevarAlAcceso manda al formulario. 303 y no 302: tras él siempre va un GET.

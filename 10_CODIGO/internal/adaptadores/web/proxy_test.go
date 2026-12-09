@@ -462,7 +462,7 @@ func TestElAccesoPorElProxySaleEnIngles(t *testing.T) {
 	if estado != http.StatusOK {
 		t.Fatalf("GET /acceso por el proxy -> %d", estado)
 	}
-	for _, debe := range []string{`<html lang="en">`, "<title>Sign in</title>", ">Username", ">Password", ">Sign in</button>"} {
+	for _, debe := range []string{`<html lang="en">`, "<title>Sign in</title>", ">Username", ">Password", ">Enter</button>"} {
 		if !strings.Contains(cuerpo, debe) {
 			t.Errorf("falta %q en el acceso por el proxy:\n%s", debe, cuerpo)
 		}

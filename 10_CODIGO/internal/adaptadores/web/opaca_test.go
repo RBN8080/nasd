@@ -66,11 +66,11 @@ func TestParaUnDesconocidoTodasLasRutasSonLaMismaRespuesta(t *testing.T) {
 	s := servidorConAuth(t)
 
 	rutas := []string{
-		"/estado",            // existe, es del superusuario
-		"/administracion",    // existe, es del superusuario
-		"/seguridad",         // existe, es del superusuario
-		"/ver/fotos",         // existe, es de cualquiera
-		"/",                  // existe, es la raíz
+		"/estado",         // existe, es del superusuario
+		"/administracion", // existe, es del superusuario
+		"/seguridad",      // existe, es del superusuario
+		"/ver/fotos",      // existe, es de cualquiera
+		// «/» ya no va aquí: lleva al acceso desde cualquier red (ADR-0116).
 		"/.git/config",       // no existe; software ajeno
 		"/.env",              // no existe; software ajeno
 		"/wp-login.php",      // no existe; software ajeno

@@ -421,7 +421,7 @@ var (
 		Titulo:         "Sign in",
 		Usuario:        "Username",
 		Contrasena:     "Password",
-		Entrar:         "Sign in",
+		Entrar:         "Enter",
 		Fallido:        "Could not sign in. Check your password and try again.",
 		NoEres:         "Not ",
 		CambiarUsuario: "? Switch user",

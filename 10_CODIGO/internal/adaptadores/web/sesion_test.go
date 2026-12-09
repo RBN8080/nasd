@@ -200,7 +200,7 @@ func TestSinSesionTodoResponde401(t *testing.T) {
 	h := s.Rutas()
 
 	rutas := []struct{ metodo, ruta string }{
-		{"GET", "/"},
+		// «/» ya no: lleva a /acceso desde cualquier red (ADR-0116).
 		{"GET", "/ver/fotos"},
 		{"GET", "/descargar/x.bin"},
 		{"POST", "/subir"},
@@ -431,7 +431,7 @@ func TestSesionCaducaPorInactividadEnElMiddleware(t *testing.T) {
 	time.Sleep(60 * time.Millisecond)
 
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest("GET", "/estado", nil)
 	r.AddCookie(cookie)
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound {
@@ -460,14 +460,14 @@ func TestCadaPeticionRenuevaLaInactividad(t *testing.T) {
 	// el plazo (40 ms), pero cada una lo desliza antes de que se cumpla.
 	for i := range 3 {
 		time.Sleep(20 * time.Millisecond)
-		if c := pedir(); c == http.StatusNotFound {
-			t.Fatalf("petición %d dio 401; el deslizamiento no renovó a tiempo", i+1)
+		if c := pedir(); c != http.StatusOK {
+			t.Fatalf("petición %d dio %d; el deslizamiento no renovó a tiempo", i+1, c)
 		}
 	}
 
 	// Sin más peticiones, el plazo sí se cumple.
 	time.Sleep(60 * time.Millisecond)
-	if c := pedir(); c != http.StatusNotFound {
+	if c := pedir(); c != http.StatusSeeOther {
 		t.Errorf("tras dejar de pedir, la sesión debía haber caducado; dio %d", c)
 	}
 }
