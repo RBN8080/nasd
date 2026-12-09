@@ -397,3 +397,22 @@ func TestTodoMenuDesplegableSigueSiendoUsable(t *testing.T) {
 		t.Error("no se encontro ni un solo menu desplegable; el barrido no esta mirando nada")
 	}
 }
+
+// «NAS», arriba a la izquierda, lleva a la pantalla de inicio de cada cuenta:
+// la misma a la que se aterriza al entrar (2026-12-09).
+func TestElNombreDelRailLlevaAlInicio(t *testing.T) {
+	s, _ := servidorMultiusuario(t)
+	for _, c := range []struct {
+		nombre, desde string
+		cookie        *http.Cookie
+		quiere        string
+	}{
+		{"superusuario", "/estado", superusuarioEn(t, s), `<a href="/resumen"><b>NAS</b></a>`},
+		{"cuenta normal", "/", sesionAbiertaPara(t, s, "juan"), `<a href="/"><b>NAS</b></a>`},
+	} {
+		w := pedirDesde(t, s.Rutas(), http.MethodGet, c.desde, "192.168.1.18:5000", c.cookie)
+		if !strings.Contains(extraerRail(t, w.Body.String()), c.quiere) {
+			t.Errorf("%s: falta %q en el rail", c.nombre, c.quiere)
+		}
+	}
+}

@@ -30,7 +30,11 @@
 
     <aside class="rail">
       <div class="marca">
-        <div class="nm"><b>NAS</b>{{with .Marco.TiempoNodo}}<span data-uptime-ms="{{.Milisegundos}}" title="Tiempo desde el último arranque">{{.Texto}}</span>{{end}}</div>
+        {{/* «NAS» lleva a la pantalla de inicio, la MISMA a la que se aterriza
+             al entrar (sesion.go): Resumen para el superusuario y «/» para una
+             cuenta normal, que no tiene Resumen. Decisión del responsable,
+             2026-12-09. */}}
+        <div class="nm"><a href="{{if .Marco.EsSuperusuario}}/resumen{{else}}/{{end}}"><b>NAS</b></a>{{with .Marco.TiempoNodo}}<span data-uptime-ms="{{.Milisegundos}}" title="Tiempo desde el último arranque">{{.Texto}}</span>{{end}}</div>
       </div>
 
       {{range .Marco.Grupos}}
