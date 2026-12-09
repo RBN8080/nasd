@@ -474,69 +474,28 @@ func TestElAccesoPorElProxySaleEnIngles(t *testing.T) {
 	}
 }
 
-// Y TODO LO DEMÁS, EN ESPAÑOL, IPv4 incluida: la LAN y el túnel no son la vía
-// del VPS aunque sean IPv4.
-func TestElAccesoDirectoSigueEnEspanol(t *testing.T) {
+// Y POR CUALQUIER OTRA VÍA, TAMBIÉN EN INGLÉS (decisión del 2026-12-09):
+// LAN, túnel, IPv4 e IPv6 directos.
+func TestElAccesoSaleEnInglesPorCualquierVia(t *testing.T) {
 	s := servidorConAuth(t)
 	for _, remoto := range []string{"192.168.1.18:51000", "10.77.0.2:51000", "203.0.113.9:51000", "[2001:db8::9]:51000"} {
 		r := httptest.NewRequest(http.MethodGet, "/acceso", nil)
 		r.RemoteAddr = remoto
 		r.Header.Set("Accept", "text/html")
+		r.AddCookie(&http.Cookie{Name: cookieUsuario, Value: "juan"})
 		w := httptest.NewRecorder()
 		s.Rutas().ServeHTTP(w, r)
 		cuerpo := w.Body.String()
-		for _, debe := range []string{`<html lang="es">`, "<title>Acceso</title>", ">Usuario", ">Contraseña", ">Entrar</button>"} {
+		for _, debe := range []string{`<html lang="en">`, "<title>Sign in</title>", ">Password", ">Enter</button>",
+			"Not J? Switch user", `<a class="salir" href="https://example.org/">Back</a>`} {
 			if !strings.Contains(cuerpo, debe) {
 				t.Errorf("desde %s falta %q:\n%s", remoto, debe, cuerpo)
 			}
 		}
-		if strings.Contains(cuerpo, "NAS") {
-			t.Errorf("desde %s la pantalla de acceso sigue diciendo NAS", remoto)
-		}
-	}
-}
-
-// El enlace de cambio de usuario en los dos idiomas, con la inicial en su sitio.
-func TestElCambioDeUsuarioEnLosDosIdiomas(t *testing.T) {
-	s := servidorConAuth(t)
-	for _, caso := range []struct {
-		proxy bool
-		texto string
-	}{
-		{false, "¿No eres J?, cambiar de usuario"},
-		{true, "Not J? Switch user"},
-	} {
-		r := httptest.NewRequest(http.MethodGet, "/acceso", nil)
-		r.AddCookie(&http.Cookie{Name: cookieUsuario, Value: "juan"})
-		if caso.proxy {
-			r = r.WithContext(context.WithValue(r.Context(), claveVia, true))
-		}
-		w := httptest.NewRecorder()
-		s.Rutas().ServeHTTP(w, r)
-		if !strings.Contains(w.Body.String(), caso.texto) {
-			t.Errorf("falta %q:\n%s", caso.texto, w.Body.String())
-		}
-	}
-}
-
-// «Regresar» lleva a la portada de 08 en el mismo idioma de la pantalla.
-func TestRegresarALaPortadaEnLosDosIdiomas(t *testing.T) {
-	s := servidorConAuth(t)
-	for _, caso := range []struct {
-		proxy  bool
-		enlace string
-	}{
-		{false, `<a class="salir" href="https://example.org/?lang=es">Regresar</a>`},
-		{true, `<a class="salir" href="https://example.org/">Back</a>`},
-	} {
-		r := httptest.NewRequest(http.MethodGet, "/acceso", nil)
-		if caso.proxy {
-			r = r.WithContext(context.WithValue(r.Context(), claveVia, true))
-		}
-		w := httptest.NewRecorder()
-		s.Rutas().ServeHTTP(w, r)
-		if !strings.Contains(w.Body.String(), caso.enlace) {
-			t.Errorf("falta %q:\n%s", caso.enlace, w.Body.String())
+		for _, sobra := range []string{"Contraseña", "Entrar", "NAS"} {
+			if strings.Contains(cuerpo, sobra) {
+				t.Errorf("desde %s sobra %q en el acceso", remoto, sobra)
+			}
 		}
 	}
 }

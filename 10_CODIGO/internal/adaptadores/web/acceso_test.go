@@ -309,7 +309,7 @@ func TestQueLaCuentaExistaNoCambiaLaRespuesta(t *testing.T) {
 	if cuerpoConCuenta != cuerpoSinCuenta {
 		t.Error("la respuesta delata si la cuenta existe: los cuerpos difieren")
 	}
-	if !strings.Contains(cuerpoConCuenta, avisoAccesoFallido) {
+	if !strings.Contains(cuerpoConCuenta, accesoIngles.Fallido) {
 		t.Errorf("no se mostró el aviso único; cuerpo: %q", cuerpoConCuenta)
 	}
 }
@@ -337,7 +337,7 @@ func TestTrasEntrarSoloSePideLaContrasenaYSeEnsenaLaInicial(t *testing.T) {
 	if strings.Contains(cuerpo, `name="usuario"`) {
 		t.Error("se volvió a pedir el nombre en un aparato que ya lo sabía")
 	}
-	if !strings.Contains(cuerpo, "¿No eres J?, cambiar de usuario") {
+	if !strings.Contains(cuerpo, "Not J? Switch user") {
 		t.Errorf("falta el aviso con la inicial; cuerpo: %q", cuerpo)
 	}
 

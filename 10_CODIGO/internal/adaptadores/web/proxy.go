@@ -311,9 +311,9 @@ func (c *conexionProxy) Read(p []byte) (int, error) { return c.lector.Read(p) }
 func (c *conexionProxy) RemoteAddr() net.Addr { return c.origen }
 
 // LA VÍA, para lo que depende de por dónde entró la conexión y no de la
-// dirección: la pantalla de acceso sale en inglés si llegó por el VPS. Se
-// decide por la vía y no por ip.Is4(), porque la LAN (192.168.1.38:80) y el
-// túnel (10.77.0.x) también son IPv4 y siguen en español.
+// dirección: el diario marca «via: proxy» en lo que llegó por el VPS
+// (ADR-0115). Se decide por la vía y no por ip.Is4(), porque la LAN
+// (192.168.1.38:80) y el túnel (10.77.0.x) también son IPv4.
 //
 // Es el ConnContext de HTTPServer. Corre en el bucle de aceptación, así que
 // solo mira el tipo de la conexión: no lee nada ni pide RemoteAddr().

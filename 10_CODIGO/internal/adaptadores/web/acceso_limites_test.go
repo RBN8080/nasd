@@ -197,7 +197,7 @@ func TestTodosLosFallosDeAccesoSonElMismoFalloDesdeFuera(t *testing.T) {
 					t.Error("un intento fallido entregó cookie de sesión")
 				}
 			}
-			if !strings.Contains(w.Body.String(), avisoAccesoFallido) {
+			if !strings.Contains(w.Body.String(), accesoIngles.Fallido) {
 				t.Errorf("el cuerpo no lleva el aviso genérico:\n%s", w.Body.String())
 			}
 

@@ -377,14 +377,13 @@ type vistaAcceso struct {
 	Inicial string
 }
 
-// textosAcceso son las palabras de la pantalla de acceso, en dos idiomas.
+// textosAcceso son las palabras de la pantalla de acceso.
 //
-// EL IDIOMA LO DECIDE LA VÍA, NO LA DIRECCIÓN, por decisión del responsable
-// sobre maqueta (2026-12-09): en inglés si la conexión llegó por el proxy de
-// confianza —un cliente IPv4 a través del VPS, marcado por proxy.go—, en
-// español en todo lo demás. No vale ip.Is4(): la LAN (192.168.1.38:80) y el
-// túnel (10.77.0.x) también son IPv4 y siguen en español. Solo cambia esta
-// pantalla; el panel, detrás de la contraseña, sigue en español.
+// SIEMPRE EN INGLÉS, llegue por donde llegue (LAN, túnel, IPv6 directo o
+// IPv4 por el VPS), por decisión del responsable del 2026-12-09: la portada
+// de 08 recibe en inglés a toda visita y el acceso la acompaña. Sustituye a
+// la regla anterior del mismo día, que decidía el idioma por la vía. Solo
+// esta pantalla; el panel, detrás de la contraseña, sigue en español.
 type textosAcceso struct {
 	Idioma     string
 	Titulo     string
@@ -396,39 +395,24 @@ type textosAcceso struct {
 	// usuario: el orden de las palabras no es el mismo en los dos idiomas.
 	NoEres         string
 	CambiarUsuario string
-	// Regresar lleva a la portada de example.org en el MISMO idioma de
-	// esta pantalla: 08 sirve el inglés en «/» y el español en «/?lang=es».
-	// Por indicación del responsable sobre maqueta (2026-12-09).
+	// Regresar lleva a la portada de example.org, que 08 sirve en
+	// inglés en «/». Por indicación del responsable sobre maqueta (2026-12-09).
 	Regresar     string
 	RegresarHref string
 }
 
-var (
-	accesoEspanol = textosAcceso{
-		Idioma:         "es",
-		Titulo:         "Acceso",
-		Usuario:        "Usuario",
-		Contrasena:     "Contraseña",
-		Entrar:         "Entrar",
-		Fallido:        avisoAccesoFallido,
-		NoEres:         "¿No eres ",
-		CambiarUsuario: "?, cambiar de usuario",
-		Regresar:       "Regresar",
-		RegresarHref:   "https://example.org/?lang=es",
-	}
-	accesoIngles = textosAcceso{
-		Idioma:         "en",
-		Titulo:         "Sign in",
-		Usuario:        "Username",
-		Contrasena:     "Password",
-		Entrar:         "Enter",
-		Fallido:        "Could not sign in. Check your password and try again.",
-		NoEres:         "Not ",
-		CambiarUsuario: "? Switch user",
-		Regresar:       "Back",
-		RegresarHref:   "https://example.org/",
-	}
-)
+var accesoIngles = textosAcceso{
+	Idioma:         "en",
+	Titulo:         "Sign in",
+	Usuario:        "Username",
+	Contrasena:     "Password",
+	Entrar:         "Enter",
+	Fallido:        "Could not sign in. Check your password and try again.",
+	NoEres:         "Not ",
+	CambiarUsuario: "? Switch user",
+	Regresar:       "Back",
+	RegresarHref:   "https://example.org/",
+}
 
 func (s *Servidor) pedirAccesoComo(w http.ResponseWriter, r *http.Request, usuario string, fallido bool) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -442,11 +426,7 @@ func (s *Servidor) pedirAccesoComo(w http.ResponseWriter, r *http.Request, usuar
 }
 
 func (s *Servidor) renderAcceso(w http.ResponseWriter, r *http.Request, usuario string, fallido bool) {
-	textos := accesoEspanol
-	if porProxy(r) {
-		textos = accesoIngles
-	}
-	v := vistaAcceso{T: textos, Fallido: fallido, Usuario: usuario, Inicial: inicialDe(usuario)}
+	v := vistaAcceso{T: accesoIngles, Fallido: fallido, Usuario: usuario, Inicial: inicialDe(usuario)}
 	if err := s.plantillas.ExecuteTemplate(w, "acceso.html", v); err != nil {
 		s.reg.Error("render del formulario de acceso", "error", err)
 	}
