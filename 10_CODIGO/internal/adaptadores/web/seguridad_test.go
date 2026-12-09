@@ -661,7 +661,7 @@ func TestElPanelDeSeguridadSeRenderizaEntero(t *testing.T) {
 	posicion := strings.Index(cuerpo, `data-cifra="paises"`)
 	for _, seccion := range []string{
 		"Procedencia", "Países", "Actividad por día", "Rutas más rechazadas",
-		"Contención activa", "Bloqueos manuales", "Orígenes", "Cronología",
+		"Orígenes", "Cronología", "Contención activa", "Bloqueos manuales",
 	} {
 		siguiente := strings.Index(cuerpo, "<h2>"+seccion+"</h2>")
 		if siguiente <= posicion {

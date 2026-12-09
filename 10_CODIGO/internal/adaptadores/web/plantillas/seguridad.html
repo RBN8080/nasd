@@ -322,6 +322,181 @@
   </div>
 </section>
 
+<!-- LA TABLA DE LA PÁGINA: una fila por dirección con las TRES CAPAS en la
+     misma celda (ADR-0066). Con tres tablas había que cruzar tres filas a ojo
+     para reconstruir una sola historia. Las cifras NO se mezclan: van
+     etiquetadas una a una, que es lo que ADR-0064 exigía al prohibir
+     sumarlas. -->
+<section class="sc s12" tabindex="-1" id="origenes">
+  <div class="sch cabecera-busqueda">
+    <h2>Orígenes</h2>
+    {{template "buscador-de-seguridad" .BuscarOrigenes}}
+    {{template "recuento-de-seguridad" .RecuentoOrigenes}}
+  </div>
+  {{if .HayGeo}}<p class="nota">Base ASN · {{fecha .FechaGeo}}</p>{{end}}
+  {{$desplaza := gt .RecuentoOrigenes.Coincidencias 3}}
+  <div class="sc-cuerpo{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de orígenes"{{end}}>
+  <div class="t-seg">
+    <!-- COLUMNAS CONDICIONALES, y las dos por el mismo motivo: una columna
+         que dice lo mismo en todas las filas no informa de nada y encima se
+         lee como un cero. «Procedencia» solo con «Cualquier origen» —con el
+         filtro por omisión diría «Internet» en todas—; «Operador» solo con
+         base instalada. -->
+    <div class="th">
+      <span>Dirección</span>
+      {{if .SinFiltroDeRed}}<span>Procedencia</span>{{else if .HayGeo}}<span>Operador</span>{{else}}<span>Red</span>{{end}}
+      <span>Actividad</span>
+      <span>Señales</span>
+      <span></span>
+    </div>
+    <div class="fls">
+      {{range .Origenes}}
+      <div class="fl{{if .Seleccionada}} sel{{end}}">
+        <div class="cl"><span class="et">Dirección</span>{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.IP}}</a>{{else}}<span class="ip">sin dirección</span>{{end}}</div>
+
+        <div class="cl"><span class="et">Operador</span><span class="op">
+          {{- if $.SinFiltroDeRed}}{{.Red.Etiqueta}}{{if .TieneGeo}} · {{.Geo.Pais}} AS{{.Geo.ASN}} {{.Geo.Nombre}}{{end}}
+          {{- else if .TieneGeo}}{{if .Geo.Pais}}{{.Geo.Pais}} · {{end}}AS{{.Geo.ASN}} {{.Geo.Nombre}}
+          {{- else if .Red.DeFuera}}operador desconocido
+          {{- else}}{{.Red.Etiqueta}}{{end}}</span></div>
+
+        <!-- LAS TRES CAPAS, etiquetadas. Un paquete no tiene motivo y una
+             conexión no tiene ruta: son hechos distintos, no sumandos. -->
+        <!-- CADA CAPA EN SU PROPIO ELEMENTO, y no una sola frase con puntos
+             medios: en la tabla la columna es estrecha y una frase corrida se
+             partía por donde le tocaba —«2026-08-30 08:32 →» a mitad de
+             renglón—. Con «.cp» la celda decide dónde corta: en el teléfono
+             van en línea, y en la tabla uno debajo de otro. -->
+        <div class="cl"><span class="et">Actividad</span><span class="ct2">
+          {{if and $.SoloInternet $.HayToques}}<span class="cp">{{.Toques}} <small>paq</small></span>{{end}}
+          {{if $.SoloInternet}}<span class="cp">{{.Conexiones}} <small>conex</small></span>{{end}}
+          <span class="cp">{{.Rechazos}} <small>rech</small></span>
+          <span class="cp lapso"><small>{{intervalo .Primera .Ultima}}</small></span>
+        </span></div>
+
+        <div class="cl"><span class="et">Señales</span>
+          <!-- EL ESTADO EN VERDE Y LA SOSPECHA EN ÁMBAR, igual que en
+               «Contención activa»: «Apartado» dice que el control está en
+               vigor —es un hecho sobre el nodo, y funciona—, mientras que las
+               señales son inferencias sobre quien llama. Un solo color para
+               las dos cosas hacía que el estado calificara a la sospecha. -->
+          <span class="pls">
+            {{range .Senales}}<span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Etiqueta}}</span>{{end}}
+            {{range $motivo, $n := .PorMotivo}}<span class="p p-na">{{$motivo.Etiqueta}} · {{$n}}</span>{{end}}
+            {{if .Puertos}}<span class="p p-na">puertos: {{range .Puertos}}{{.}} {{end}}</span>{{end}}
+            {{if .Cuentas}}<span class="p p-na">cuentas: {{range .Cuentas}}{{.}} {{end}}</span>{{end}}
+            {{if .Bloqueo}}<span class="p p-ll">Bloqueado</span>{{else if .Apartado}}<span class="p p-ok">Apartado</span>{{end}}
+          </span>
+
+        </div>
+
+        <!-- LA FILA SE QUEDA EN UNA LÍNEA (v1.138.0, aprobado por el
+             responsable). En qué se basa cada señal, con qué se puede
+             confundir (ADR-0061), la evidencia y el aviso de «se le está
+             cerrando la puerta» van en el detalle, a un clic de la dirección:
+             dentro de la fila la hacían medir distinto en cada origen. Las
+             acciones van en el menú. Solo se ofrece bloquear lo de Internet:
+             la casa y el túnel no se bloquean nunca. -->
+        <div class="cl">
+          {{if .IP.IsValid}}
+          <details class="menu menu-fila">
+            <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.IP}}">⋯</summary>
+            <div class="menu-panel">
+              <a class="bt" data-abrir-ficha href="{{$.EnlaceIP .IP}}">Ver detalle</a>
+              {{if .Bloqueo}}
+              <form method="post" action="/seguridad/retirar">
+                <input type="hidden" name="csrf" value="{{$.Csrf}}">
+                <input type="hidden" name="volver" value="{{$.Volver}}">
+                <input type="hidden" name="id" value="{{.Bloqueo.ID}}">
+                <button type="submit" class="bt pel">Retirar el bloqueo</button>
+              </form>
+              {{else}}
+              {{if .Apartado}}
+              <form method="post" action="/seguridad/soltar">
+                <input type="hidden" name="csrf" value="{{$.Csrf}}">
+                <input type="hidden" name="volver" value="{{$.Volver}}">
+                <input type="hidden" name="ip" value="{{.IP}}">
+                <button type="submit" class="bt">Soltar</button>
+              </form>
+              {{end}}
+              {{if .Red.DeFuera}}
+              <form method="get" action="/seguridad/bloquear">
+                <input type="hidden" name="ip" value="{{.IP}}">
+                <input type="hidden" name="volver" value="{{$.Volver}}">
+                <button type="submit" class="bt">Bloquear…</button>
+              </form>
+              {{end}}
+              {{end}}
+            </div>
+          </details>
+          {{end}}
+        </div>
+      </div>
+      {{else}}
+      {{if $.BuscarOrigenes.Texto}}
+      <p class="resultado-busqueda" role="status">Sin orígenes registrados para el intervalo y los filtros seleccionados.</p>
+      {{else}}
+      <div class="vacio">
+        <p>Sin orígenes registrados para el intervalo y los filtros seleccionados.</p>
+        {{if .HayToques}}
+        <p class="nota">Total del sensor · <b>{{.TotalToques}} paquetes capturados</b>.{{if not .PaquetesDesde.IsZero}} Registro conservado más antiguo de origen público · <b>{{fecha .PaquetesDesde}}</b>.{{end}}</p>
+        {{end}}
+      </div>
+      {{end}}{{end}}
+    </div>
+  </div>
+  </div>
+</section>
+
+<!-- LA CRONOLOGÍA VA AL FINAL. La tabla de orígenes agrega los eventos y
+     el diario del nodo (ADR-0037) guarda la historia completa. Lo que solo
+     está aquí es el orden exacto y la ruta de cada suceso. Estaba a mitad de
+     página, partiendo la lectura en dos. Tras ella, al pie, los dos mosaicos
+     de control (contención activa y bloqueos manuales): decisión del
+     responsable del 2026-12-09, primero se lee lo observado y después lo que
+     se hace con ello. -->
+<section class="sc s12" tabindex="-1" id="cronologia">
+  <div class="sch cabecera-busqueda">
+    <h2>Cronología</h2>
+    {{template "buscador-de-seguridad" .BuscarCronologia}}
+    {{template "recuento-de-seguridad" .RecuentoCronologia}}
+  </div>
+  {{if .HayMas}}<p class="nota">{{.TopeCronologico}} de {{.RecuentoCronologia.Coincidencias}} registros visibles. Acote el intervalo para consultar el resto.</p>{{end}}
+  {{$desplaza := gt (len .Eventos) 3}}
+  <div class="sc-cuerpo{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de cronología"{{end}}>
+    <div class="t-cro">
+      <div class="th"><span>Momento</span><span>Dirección</span><span>Ruta</span><span>Motivo</span><span>Cliente</span></div>
+      <div class="fls">
+        {{range .Eventos}}
+        <div class="fl">
+          <div class="cl"><span class="et">Momento</span><span class="ct2">{{fecha .Momento}}</span></div>
+          <div class="cl"><span class="et">Dirección</span><span class="ip">{{if .Origen.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .Origen}}">{{.Origen}}</a>{{else}}—{{end}}{{if $.BuscarCronologia.Texto}}{{with index $.OperadoresBuscados .Origen.Unmap}}{{template "operador-en-busqueda" .}}{{end}}{{end}}</span></div>
+          <div class="cl"><span class="et">Ruta</span><span class="ip">{{.Ruta}}</span></div>
+          <div class="cl"><span class="et">Motivo</span><span class="pls"><span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Motivo.Etiqueta}}</span>{{if .Cuenta}}<span class="p p-na">{{.Cuenta}}</span>{{end}}</span></div>
+          <!-- La ausencia de User-Agent es en sí misma un dato: un cliente
+               automatizado a menudo no envía ninguno. Se dice, no se deja en
+               blanco como si faltara por descuido. -->
+          <div class="cl"><span class="et">Cliente</span><span class="op">{{if .Agente}}{{.Agente}}{{else}}<i>sin identificar</i>{{end}}</span></div>
+        </div>
+        {{else}}
+        {{if $.BuscarCronologia.Texto}}
+        <p class="resultado-busqueda" role="status">Sin rechazos HTTP registrados para el intervalo y los filtros seleccionados.</p>
+        {{else}}
+        <div class="vacio">
+          <p>Sin rechazos HTTP registrados para el intervalo y los filtros seleccionados.</p>
+          {{if .UltimoRechazo.Hay}}
+          <p class="nota">Último rechazo HTTP conservado · <b>{{fecha .UltimoRechazo.Cuando}}</b> · IP de origen {{with .UltimoRechazo}}{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.Que}}</a>{{else}}{{.Que}}{{end}}{{end}}.</p>
+          {{else}}
+          <p class="nota">Sin rechazos HTTP en el historial conservado{{if not .SinFiltroDeRed}} para la red seleccionada{{end}}.</p>
+          {{end}}
+          {{if .UltimoFrenado.Hay}}<p class="nota">Último cierre TCP por un control vigente · <b>{{fecha .UltimoFrenado.Cuando}}</b> · {{with .UltimoFrenado}}{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.Que}}</a>{{else}}{{.Que}}{{end}}{{end}}.</p>{{end}}
+        </div>
+        {{end}}{{end}}
+      </div>
+    </div>
+  </div>
+</section>
+
 <div class="controles-seguridad s12">
 <section class="sc" tabindex="-1" id="contencion">
   <div class="control-cabecera">
@@ -455,178 +630,6 @@
   </div>
 </section>
 </div>
-
-<!-- LA TABLA DE LA PÁGINA: una fila por dirección con las TRES CAPAS en la
-     misma celda (ADR-0066). Con tres tablas había que cruzar tres filas a ojo
-     para reconstruir una sola historia. Las cifras NO se mezclan: van
-     etiquetadas una a una, que es lo que ADR-0064 exigía al prohibir
-     sumarlas. -->
-<section class="sc s12" tabindex="-1" id="origenes">
-  <div class="sch cabecera-busqueda">
-    <h2>Orígenes</h2>
-    {{template "buscador-de-seguridad" .BuscarOrigenes}}
-    {{template "recuento-de-seguridad" .RecuentoOrigenes}}
-  </div>
-  {{if .HayGeo}}<p class="nota">Base ASN · {{fecha .FechaGeo}}</p>{{end}}
-  {{$desplaza := gt .RecuentoOrigenes.Coincidencias 3}}
-  <div class="sc-cuerpo{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de orígenes"{{end}}>
-  <div class="t-seg">
-    <!-- COLUMNAS CONDICIONALES, y las dos por el mismo motivo: una columna
-         que dice lo mismo en todas las filas no informa de nada y encima se
-         lee como un cero. «Procedencia» solo con «Cualquier origen» —con el
-         filtro por omisión diría «Internet» en todas—; «Operador» solo con
-         base instalada. -->
-    <div class="th">
-      <span>Dirección</span>
-      {{if .SinFiltroDeRed}}<span>Procedencia</span>{{else if .HayGeo}}<span>Operador</span>{{else}}<span>Red</span>{{end}}
-      <span>Actividad</span>
-      <span>Señales</span>
-      <span></span>
-    </div>
-    <div class="fls">
-      {{range .Origenes}}
-      <div class="fl{{if .Seleccionada}} sel{{end}}">
-        <div class="cl"><span class="et">Dirección</span>{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.IP}}</a>{{else}}<span class="ip">sin dirección</span>{{end}}</div>
-
-        <div class="cl"><span class="et">Operador</span><span class="op">
-          {{- if $.SinFiltroDeRed}}{{.Red.Etiqueta}}{{if .TieneGeo}} · {{.Geo.Pais}} AS{{.Geo.ASN}} {{.Geo.Nombre}}{{end}}
-          {{- else if .TieneGeo}}{{if .Geo.Pais}}{{.Geo.Pais}} · {{end}}AS{{.Geo.ASN}} {{.Geo.Nombre}}
-          {{- else if .Red.DeFuera}}operador desconocido
-          {{- else}}{{.Red.Etiqueta}}{{end}}</span></div>
-
-        <!-- LAS TRES CAPAS, etiquetadas. Un paquete no tiene motivo y una
-             conexión no tiene ruta: son hechos distintos, no sumandos. -->
-        <!-- CADA CAPA EN SU PROPIO ELEMENTO, y no una sola frase con puntos
-             medios: en la tabla la columna es estrecha y una frase corrida se
-             partía por donde le tocaba —«2026-08-30 08:32 →» a mitad de
-             renglón—. Con «.cp» la celda decide dónde corta: en el teléfono
-             van en línea, y en la tabla uno debajo de otro. -->
-        <div class="cl"><span class="et">Actividad</span><span class="ct2">
-          {{if and $.SoloInternet $.HayToques}}<span class="cp">{{.Toques}} <small>paq</small></span>{{end}}
-          {{if $.SoloInternet}}<span class="cp">{{.Conexiones}} <small>conex</small></span>{{end}}
-          <span class="cp">{{.Rechazos}} <small>rech</small></span>
-          <span class="cp lapso"><small>{{intervalo .Primera .Ultima}}</small></span>
-        </span></div>
-
-        <div class="cl"><span class="et">Señales</span>
-          <!-- EL ESTADO EN VERDE Y LA SOSPECHA EN ÁMBAR, igual que en
-               «Contención activa»: «Apartado» dice que el control está en
-               vigor —es un hecho sobre el nodo, y funciona—, mientras que las
-               señales son inferencias sobre quien llama. Un solo color para
-               las dos cosas hacía que el estado calificara a la sospecha. -->
-          <span class="pls">
-            {{range .Senales}}<span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Etiqueta}}</span>{{end}}
-            {{range $motivo, $n := .PorMotivo}}<span class="p p-na">{{$motivo.Etiqueta}} · {{$n}}</span>{{end}}
-            {{if .Puertos}}<span class="p p-na">puertos: {{range .Puertos}}{{.}} {{end}}</span>{{end}}
-            {{if .Cuentas}}<span class="p p-na">cuentas: {{range .Cuentas}}{{.}} {{end}}</span>{{end}}
-            {{if .Bloqueo}}<span class="p p-ll">Bloqueado</span>{{else if .Apartado}}<span class="p p-ok">Apartado</span>{{end}}
-          </span>
-
-        </div>
-
-        <!-- LA FILA SE QUEDA EN UNA LÍNEA (v1.138.0, aprobado por el
-             responsable). En qué se basa cada señal, con qué se puede
-             confundir (ADR-0061), la evidencia y el aviso de «se le está
-             cerrando la puerta» van en el detalle, a un clic de la dirección:
-             dentro de la fila la hacían medir distinto en cada origen. Las
-             acciones van en el menú. Solo se ofrece bloquear lo de Internet:
-             la casa y el túnel no se bloquean nunca. -->
-        <div class="cl">
-          {{if .IP.IsValid}}
-          <details class="menu menu-fila">
-            <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.IP}}">⋯</summary>
-            <div class="menu-panel">
-              <a class="bt" data-abrir-ficha href="{{$.EnlaceIP .IP}}">Ver detalle</a>
-              {{if .Bloqueo}}
-              <form method="post" action="/seguridad/retirar">
-                <input type="hidden" name="csrf" value="{{$.Csrf}}">
-                <input type="hidden" name="volver" value="{{$.Volver}}">
-                <input type="hidden" name="id" value="{{.Bloqueo.ID}}">
-                <button type="submit" class="bt pel">Retirar el bloqueo</button>
-              </form>
-              {{else}}
-              {{if .Apartado}}
-              <form method="post" action="/seguridad/soltar">
-                <input type="hidden" name="csrf" value="{{$.Csrf}}">
-                <input type="hidden" name="volver" value="{{$.Volver}}">
-                <input type="hidden" name="ip" value="{{.IP}}">
-                <button type="submit" class="bt">Soltar</button>
-              </form>
-              {{end}}
-              {{if .Red.DeFuera}}
-              <form method="get" action="/seguridad/bloquear">
-                <input type="hidden" name="ip" value="{{.IP}}">
-                <input type="hidden" name="volver" value="{{$.Volver}}">
-                <button type="submit" class="bt">Bloquear…</button>
-              </form>
-              {{end}}
-              {{end}}
-            </div>
-          </details>
-          {{end}}
-        </div>
-      </div>
-      {{else}}
-      {{if $.BuscarOrigenes.Texto}}
-      <p class="resultado-busqueda" role="status">Sin orígenes registrados para el intervalo y los filtros seleccionados.</p>
-      {{else}}
-      <div class="vacio">
-        <p>Sin orígenes registrados para el intervalo y los filtros seleccionados.</p>
-        {{if .HayToques}}
-        <p class="nota">Total del sensor · <b>{{.TotalToques}} paquetes capturados</b>.{{if not .PaquetesDesde.IsZero}} Registro conservado más antiguo de origen público · <b>{{fecha .PaquetesDesde}}</b>.{{end}}</p>
-        {{end}}
-      </div>
-      {{end}}{{end}}
-    </div>
-  </div>
-  </div>
-</section>
-
-<!-- LA CRONOLOGÍA VA AL FINAL. La tabla de orígenes agrega los eventos y
-     el diario del nodo (ADR-0037) guarda la historia completa. Lo que solo
-     está aquí es el orden exacto y la ruta de cada suceso. Estaba a mitad de
-     página, partiendo la lectura en dos. -->
-<section class="sc s12" tabindex="-1" id="cronologia">
-  <div class="sch cabecera-busqueda">
-    <h2>Cronología</h2>
-    {{template "buscador-de-seguridad" .BuscarCronologia}}
-    {{template "recuento-de-seguridad" .RecuentoCronologia}}
-  </div>
-  {{if .HayMas}}<p class="nota">{{.TopeCronologico}} de {{.RecuentoCronologia.Coincidencias}} registros visibles. Acote el intervalo para consultar el resto.</p>{{end}}
-  {{$desplaza := gt (len .Eventos) 3}}
-  <div class="sc-cuerpo{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de cronología"{{end}}>
-    <div class="t-cro">
-      <div class="th"><span>Momento</span><span>Dirección</span><span>Ruta</span><span>Motivo</span><span>Cliente</span></div>
-      <div class="fls">
-        {{range .Eventos}}
-        <div class="fl">
-          <div class="cl"><span class="et">Momento</span><span class="ct2">{{fecha .Momento}}</span></div>
-          <div class="cl"><span class="et">Dirección</span><span class="ip">{{if .Origen.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .Origen}}">{{.Origen}}</a>{{else}}—{{end}}{{if $.BuscarCronologia.Texto}}{{with index $.OperadoresBuscados .Origen.Unmap}}{{template "operador-en-busqueda" .}}{{end}}{{end}}</span></div>
-          <div class="cl"><span class="et">Ruta</span><span class="ip">{{.Ruta}}</span></div>
-          <div class="cl"><span class="et">Motivo</span><span class="pls"><span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Motivo.Etiqueta}}</span>{{if .Cuenta}}<span class="p p-na">{{.Cuenta}}</span>{{end}}</span></div>
-          <!-- La ausencia de User-Agent es en sí misma un dato: un cliente
-               automatizado a menudo no envía ninguno. Se dice, no se deja en
-               blanco como si faltara por descuido. -->
-          <div class="cl"><span class="et">Cliente</span><span class="op">{{if .Agente}}{{.Agente}}{{else}}<i>sin identificar</i>{{end}}</span></div>
-        </div>
-        {{else}}
-        {{if $.BuscarCronologia.Texto}}
-        <p class="resultado-busqueda" role="status">Sin rechazos HTTP registrados para el intervalo y los filtros seleccionados.</p>
-        {{else}}
-        <div class="vacio">
-          <p>Sin rechazos HTTP registrados para el intervalo y los filtros seleccionados.</p>
-          {{if .UltimoRechazo.Hay}}
-          <p class="nota">Último rechazo HTTP conservado · <b>{{fecha .UltimoRechazo.Cuando}}</b> · IP de origen {{with .UltimoRechazo}}{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.Que}}</a>{{else}}{{.Que}}{{end}}{{end}}.</p>
-          {{else}}
-          <p class="nota">Sin rechazos HTTP en el historial conservado{{if not .SinFiltroDeRed}} para la red seleccionada{{end}}.</p>
-          {{end}}
-          {{if .UltimoFrenado.Hay}}<p class="nota">Último cierre TCP por un control vigente · <b>{{fecha .UltimoFrenado.Cuando}}</b> · {{with .UltimoFrenado}}{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.Que}}</a>{{else}}{{.Que}}{{end}}{{end}}.</p>{{end}}
-        </div>
-        {{end}}{{end}}
-      </div>
-    </div>
-  </div>
-</section>
 
 </div>
 
