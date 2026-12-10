@@ -25,7 +25,7 @@ package web
 // inofensiva: crea un SEGUNDO sitio que decide cómo se escribe un dato, y el
 // día que uno de los dos cambie no fallará a gritos.
 //
-//   - CONTENCIÓN VIGENTE. Es lo único de la página que pide decidir algo, y
+//   - CONTENCIÓN ACTIVA. Es lo único de la página que pide decidir algo, y
 //     se pierde de vista en cuanto uno baja a Orígenes o a la Cronología. Sus
 //     cuentas viven repartidas en tres rótulos distintos y el TOTAL no está
 //     escrito en ninguna parte. Se solapa con la sección que tiene debajo
@@ -172,7 +172,7 @@ func componerCinta(h hechosDeCinta) cintaSeguridad {
 	segs := []segmentoCinta{
 		{
 			Clave:    cintaContencion,
-			Etiqueta: "Contención vigente",
+			Etiqueta: "Contención activa",
 			Valor:    fraseDeContencion(h.Apartados, h.Bloqueos, h.Hallazgos),
 			Clase:    claseContencion,
 		},
@@ -183,7 +183,7 @@ func componerCinta(h hechosDeCinta) cintaSeguridad {
 		},
 		{
 			Clave:    cintaFrenado,
-			Etiqueta: "Último cierre TCP",
+			Etiqueta: "Última conexión terminada",
 			Valor:    fechaYQue(h.Frenado),
 		},
 	}

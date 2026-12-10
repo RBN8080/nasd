@@ -370,7 +370,7 @@ func TestLaPlantillaYElGuionNombranLosMismosGanchos(t *testing.T) {
 func TestLaVelocidadDeLaCintaCreceConElTexto(t *testing.T) {
 	corta := velocidadDeCinta([]segmentoCinta{{Etiqueta: "Contención", Valor: "sin nada"}})
 	larga := velocidadDeCinta([]segmentoCinta{
-		{Etiqueta: "Contención vigente", Valor: strings.Repeat("x", 120)},
+		{Etiqueta: "Contención activa", Valor: strings.Repeat("x", 120)},
 		{Etiqueta: "Último rechazo · Internet", Valor: strings.Repeat("y", 120)},
 		{Etiqueta: "Última puerta cerrada", Valor: strings.Repeat("z", 120)},
 	})

@@ -989,6 +989,11 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .cf{padding:var(--e4);}
   .kpis{grid-template-columns:repeat(5, minmax(0,1fr)); gap:var(--e4);}
   .kpis > .kpi:last-child:nth-child(odd){grid-column:auto;}
+  /* Fraseo del 2026-12-10: rótulos más largos («Tráfico observado», «Países de
+     origen»). Los cinco mosaicos ya van en una fila aquí; esta guardia evita
+     que un rótulo se desborde si el contenedor se estrecha, p. ej. con el
+     cajón de detalle abierto. */
+  .kpi :is(.q,.n,.d){overflow-wrap:anywhere;}
   .t-arc .th, .t-arc .fl{grid-template-columns:minmax(0,3fr) 110px 130px 44px;}
   .t-arc .th{display:grid; gap:var(--e3); padding:0 var(--e3) var(--e2); box-shadow:inset 0 -1px 0 var(--lnT);}
   .t-arc .th a, .t-arc .th span{font-size:var(--f1); font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--tx3);}
