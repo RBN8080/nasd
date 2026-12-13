@@ -152,3 +152,72 @@ func TestUrlscanSoloBajoDemandaYEscapaIPv6(t *testing.T) {
 		t.Fatalf("historial de urlscan: %+v", f)
 	}
 }
+
+func TestAbuseIPDBVerboseExtraeTop5CategoriasYRespaldoAcotado(t *testing.T) {
+	m, err := Abrir(filepath.Join(t.TempDir(), "inteligencia.json"), Claves{AbuseIPDB: "clave-ficticia"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("8.8.8.8")
+	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Hostname() != "api.abuseipdb.com" || r.URL.Query().Get("verbose") != "true" {
+			t.Fatalf("petición inesperada: %v", r.URL)
+		}
+		return respuesta(200, `{"data":{
+			"ipAddress":"8.8.8.8",
+			"abuseConfidenceScore":82,
+			"totalReports":6,
+			"numDistinctUsers":4,
+			"usageType":"Data Center/Web Hosting/Transit",
+			"isp":"Cloudflare, Inc.",
+			"lastReportedAt":"2026-12-13T02:14:00Z",
+			"reports":[
+				{"categories":[21,14,21,999]},
+				{"categories":[21,15]},
+				{"categories":[21,14]},
+				{"categories":[18,19]},
+				{"categories":[22]},
+				{"categories":[23]}
+			]
+		}}`), nil
+	})
+	m.atender(context.Background(), tarea{ip, abuso})
+	f := m.Ver(ip).Fuentes[abuso]
+	if f.Puntuacion == nil || *f.Puntuacion != 82 || f.Enlace != "https://www.abuseipdb.com/check/8.8.8.8" {
+		t.Fatalf("puntuación o enlace de AbuseIPDB inesperados: %+v", f)
+	}
+	if len(f.Categorias) != 5 || f.Categorias[0].Nombre != "Web App Attack" || f.Categorias[0].Veces != 3 ||
+		f.Categorias[1].Nombre != "Port Scan" || f.Categorias[1].Veces != 2 || f.Categorias[2].Nombre != "Bad Web Bot" {
+		t.Fatalf("top 5 de categorías inesperado: %+v", f.Categorias)
+	}
+	if len(f.Datos) != 3 || f.Datos[0].Valor != "6 de 4 usuarios" || f.Datos[1].Valor != "Data Center/Web Hosting/Transit" || f.Datos[2].Valor != "Cloudflare, Inc." {
+		t.Fatalf("datos estructurados de AbuseIPDB inesperados: %+v", f.Datos)
+	}
+
+	// Caso limpio (0 %): conserva puntuación 0 y enlace para mostrar la pastilla verde.
+	limpia := netip.MustParseAddr("1.1.1.1")
+	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {
+		return respuesta(200, `{"data":{"ipAddress":"1.1.1.1","abuseConfidenceScore":0,"totalReports":0,"isp":"Cloudflare, Inc."}}`), nil
+	})
+	m.atender(context.Background(), tarea{limpia, abuso})
+	fl := m.Ver(limpia).Fuentes[abuso]
+	if fl.Estado != SinDatos || fl.Puntuacion == nil || *fl.Puntuacion != 0 || fl.Enlace != "https://www.abuseipdb.com/check/1.1.1.1" {
+		t.Fatalf("IP limpia en AbuseIPDB: %+v", fl)
+	}
+
+	// Respaldo acotado si la respuesta verbose supera el límite.
+	grande := netip.MustParseAddr("9.9.9.9")
+	llamadas := 0
+	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {
+		llamadas++
+		if r.URL.Query().Has("verbose") {
+			return respuesta(200, `{"data":{"comment":"`+strings.Repeat("a", (6<<20)+64)+`"}}`), nil
+		}
+		return respuesta(200, `{"data":{"ipAddress":"9.9.9.9","abuseConfidenceScore":48,"totalReports":12,"numDistinctUsers":5}}`), nil
+	})
+	m.atender(context.Background(), tarea{grande, abuso})
+	fg := m.Ver(grande).Fuentes[abuso]
+	if llamadas != 2 || fg.Puntuacion == nil || *fg.Puntuacion != 48 || len(fg.Categorias) != 0 {
+		t.Fatalf("el respaldo sin verbose falló: llamadas=%d, resultado=%+v", llamadas, fg)
+	}
+}

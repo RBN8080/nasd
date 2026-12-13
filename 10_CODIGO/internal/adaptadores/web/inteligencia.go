@@ -1,10 +1,12 @@
 package web
 
 import (
+	"fmt"
+	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
-	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +30,25 @@ type vistaInteligencia struct {
 	CrucesANYRUN   []cruceANYRUN
 }
 
+func (v vistaInteligencia) UltimaConsulta() time.Time {
+	var ultima time.Time
+	for _, f := range v.Fuentes {
+		if f.Consultado.After(ultima) {
+			ultima = f.Consultado
+		}
+	}
+	return ultima
+}
+
+func (v vistaInteligencia) TieneCreditoIP2Location() bool {
+	for _, f := range v.Fuentes {
+		if f.Nombre == "IP2Location.io" && !f.Consultado.IsZero() {
+			return true
+		}
+	}
+	return false
+}
+
 type capturaIP struct {
 	Paquetes, Conexiones, Rechazos int
 	Ultima                         time.Time
@@ -38,26 +59,116 @@ type cruceANYRUN struct {
 	Captura capturaIP
 }
 
+type vistaCategoriaAbuso struct {
+	Nombre     string
+	Veces      int
+	Porcentaje float64
+}
+
 type vistaFuenteInteligencia struct {
 	inteligencia.Fuente
 	RangoRegistrado  seguridad.Tramo
 	BloqueRegistrado netip.Prefix
 	OtrasEnPrefijo   int
+	TieneScore       bool
+	Score            int
+	NivelAbuso       string
+	EtiquetaAbuso    string
+	CategoriasVista  []vistaCategoriaAbuso
+}
+
+func (f vistaFuenteInteligencia) TieneDetalle() bool {
+	return f.BloqueRegistrado.IsValid() ||
+		f.RangoRegistrado.Desde.IsValid() ||
+		f.Prefijo != nil ||
+		len(f.Datos) > 0 ||
+		len(f.Informes) > 0 ||
+		len(f.CategoriasVista) > 0 ||
+		f.Enlace != "" ||
+		f.Detalle != "" ||
+		f.Observado != nil ||
+		!f.UltimoReporte.IsZero() ||
+		f.TieneScore
 }
 
 func (v vistaInteligencia) FuentesDe(nombres ...string) []vistaFuenteInteligencia {
 	var fuentes []vistaFuenteInteligencia
-	for _, f := range v.Fuentes {
-		if !slices.Contains(nombres, f.Nombre) {
-			continue
+	for _, nombre := range nombres {
+		for _, f := range v.Fuentes {
+			if f.Nombre != nombre {
+				continue
+			}
+			fuente := vistaFuenteInteligencia{Fuente: f, OtrasEnPrefijo: v.OtrasEnPrefijo}
+			if f.Nombre == "RDAP" && f.Estado == inteligencia.Disponible {
+				fuente.RangoRegistrado, fuente.BloqueRegistrado = rangoPublicadoRDAP(f.Texto)
+			}
+			if f.Nombre == "AbuseIPDB" {
+				if score, ok := puntuacionAbuseIPDB(f); ok {
+					fuente.TieneScore = true
+					fuente.Score = score
+					fuente.NivelAbuso, fuente.EtiquetaAbuso = nivelAbuseIPDB(score)
+				}
+				fuente.CategoriasVista = vistaCategoriasAbuso(f.Categorias)
+			}
+			fuentes = append(fuentes, fuente)
 		}
-		fuente := vistaFuenteInteligencia{Fuente: f, OtrasEnPrefijo: v.OtrasEnPrefijo}
-		if f.Nombre == "RDAP" && f.Estado == inteligencia.Disponible {
-			fuente.RangoRegistrado, fuente.BloqueRegistrado = rangoPublicadoRDAP(f.Texto)
-		}
-		fuentes = append(fuentes, fuente)
 	}
 	return fuentes
+}
+
+func puntuacionAbuseIPDB(f inteligencia.Fuente) (int, bool) {
+	if f.Puntuacion != nil {
+		return *f.Puntuacion, true
+	}
+	if f.Estado == inteligencia.SinDatos {
+		return 0, true
+	}
+	if f.Estado == inteligencia.Disponible {
+		if antes, _, ok := strings.Cut(f.Texto, "/100"); ok {
+			if n, err := strconv.Atoi(strings.TrimSpace(antes)); err == nil && n >= 0 && n <= 100 {
+				return n, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// Escala oficial de confianza de abuso de AbuseIPDB (0 / 1–24 / 25–74 / 75–100 %).
+func nivelAbuseIPDB(score int) (clase, etiqueta string) {
+	switch {
+	case score <= 0:
+		return "lvl-ok", "0 % · Limpio"
+	case score < 25:
+		return "lvl-bajo", fmt.Sprintf("%d %% · Bajo", score)
+	case score < 75:
+		return "lvl-medio", fmt.Sprintf("%d %% · Elevado", score)
+	default:
+		return "lvl-alto", fmt.Sprintf("%d %% · Crítico", score)
+	}
+}
+
+func vistaCategoriasAbuso(categorias []inteligencia.CategoriaAbuso) []vistaCategoriaAbuso {
+	if len(categorias) == 0 {
+		return nil
+	}
+	maximo := 0
+	for _, c := range categorias {
+		if c.Veces > maximo {
+			maximo = c.Veces
+		}
+	}
+	if maximo <= 0 {
+		return nil
+	}
+	salida := make([]vistaCategoriaAbuso, 0, len(categorias))
+	for _, c := range categorias {
+		pct := math.Round(float64(c.Veces)*100/float64(maximo)*100) / 100
+		if c.Veces > 0 && pct < 2 {
+			pct = 2
+		}
+		salida = append(salida, vistaCategoriaAbuso{Nombre: c.Nombre, Veces: c.Veces, Porcentaje: pct})
+	}
+	return salida
 }
 
 // El resultado persistido de RDAP ya conserva los dos extremos. Un prefijo

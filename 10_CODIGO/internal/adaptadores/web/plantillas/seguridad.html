@@ -651,7 +651,7 @@
 {{end}}
 
 {{define "ficha-seguridad"}}
-  <div class="dvw">
+  <div class="dvw{{if .Detalle}} ficha-con-columnas{{end}}">
     <div class="dc">
       <div>
         <h3 id="titulo-ficha">{{.TituloFicha}}</h3>
@@ -660,14 +660,146 @@
       <a class="x" data-cerrar-ficha href="{{.EnlaceCerrar}}" aria-label="Cerrar ficha" autofocus><span aria-hidden="true">×</span></a>
     </div>
 
-    {{if .Inteligencia}}{{template "inteligencia-origen" .Inteligencia}}
-    {{else if and .Detalle (not .ConsultaExterior)}}
-    <div class="db">
-      <div class="h">Inteligencia externa</div>
-      <p class="nota">Las consultas externas se reservan para IP públicas. La actividad de esta dirección se consulta aquí.</p>
-    </div>
-    {{end}}
+    {{if .Detalle}}
+    <div class="ficha-columnas">
+      {{if .Inteligencia}}{{template "inteligencia-origen" .Inteligencia}}
+      {{else}}
+      <section class="panel-columna" aria-labelledby="titulo-inteligencia-local">
+        <div class="cab-columna">
+          <h4 class="h" id="titulo-inteligencia-local">Inteligencia externa</h4>
+        </div>
+        <p class="nota">Las consultas externas se reservan para IP públicas. La actividad de esta dirección se consulta en el registro del NAS.</p>
+      </section>
+      {{end}}
 
+      {{with .Detalle}}
+      <section class="panel-columna" aria-labelledby="titulo-registro-nas">
+        <div class="cab-columna">
+          <h4 class="h" id="titulo-registro-nas">Registro del NAS</h4>
+          <span class="nota mono">{{.Red.Etiqueta}}</span>
+        </div>
+
+        {{if or $.GeoFicha.ASN $.GeoFicha.Pais $.GeoFicha.Nombre}}
+        <section class="grupo-ficha" aria-labelledby="titulo-atribucion-nas">
+          <h5 class="h" id="titulo-atribucion-nas">Atribución</h5>
+          <div>
+            {{if $.GeoFicha.ASN}}<div class="dp"><span>ASN</span><b>AS{{$.GeoFicha.ASN}}</b></div>{{end}}
+            {{if $.GeoFicha.Nombre}}<div class="dp"><span>Operador</span><b class="txt-normal">{{$.GeoFicha.Nombre}}</b></div>{{end}}
+            {{if $.GeoFicha.Pais}}<div class="dp"><span>País</span><b>{{$.GeoFicha.Pais}}</b></div>{{end}}
+            {{if not $.BaseFicha.IsZero}}<div class="dp"><span>Base ASN</span><b>{{dia $.BaseFicha}}</b></div>{{end}}
+          </div>
+        </section>
+        {{end}}
+
+        <section class="grupo-ficha" id="actividad-del-origen" tabindex="-1" aria-labelledby="titulo-actividad-nas">
+          <h5 class="h" id="titulo-actividad-nas">Actividad</h5>
+          {{if not .Primera.IsZero}}
+          <dl class="resumen-3">
+            <div><dt>Paquetes</dt><dd>{{if and .Red.DeFuera $.HayToques}}{{.Toques}}{{else}}—{{end}}</dd></div>
+            <div><dt>Conexiones TCP</dt><dd>{{if .Red.DeFuera}}{{.Conexiones}}{{else}}—{{end}}</dd></div>
+            <div><dt>Rechazos HTTP</dt><dd>{{.Rechazos}}</dd></div>
+          </dl>
+          <div>
+            <div class="dp"><span>Primera vista</span><b>{{fecha .Primera}}</b></div>
+            <div class="dp"><span>Última vista</span><b>{{fecha .Ultima}}</b></div>
+            {{if .RutasInexistentes}}<div class="dp"><span>Rutas distintas que no existen</span><b>{{.RutasInexistentes}}</b></div>{{end}}
+          </div>
+          {{else}}
+          <p class="nota">La dirección figura en el panel sin actividad conservada en los anillos.</p>
+          {{end}}
+        </section>
+
+        {{if .TieneTraficoDetalle}}
+        <section class="grupo-ficha" aria-labelledby="titulo-trafico-nas">
+          <h5 class="h" id="titulo-trafico-nas">Tráfico y cliente observado</h5>
+          <div>
+            {{if .Puertos}}<div class="dp"><span>Puertos tocados</span><b>{{.PuertosTexto}}</b></div>{{end}}
+            {{if .Pings}}<div class="dp"><span>Paquetes ICMP</span><b>{{.Pings}} {{if eq .Pings 1}}ping{{else}}pings{{end}}</b></div>{{end}}
+            {{if .MotivosDetalle}}<div class="dp"><span>Motivos de rechazo</span><b class="txt-normal">{{range $i, $m := .MotivosDetalle}}{{if $i}} · {{end}}{{$m.Etiqueta}} · {{$m.Veces}}{{end}}</b></div>{{end}}
+            {{if .Cuentas}}<div class="dp"><span>Cuentas intentadas</span><b>{{.CuentasTexto}}</b></div>{{end}}
+          </div>
+          {{if .HuboEventosHTTP}}
+          <div class="ua-caja">UA · {{if .UltimoAgente}}{{.UltimoAgente}}{{else}}Sin User-Agent{{end}}</div>
+          {{end}}
+        </section>
+        {{end}}
+
+        {{if or .Senales .Apartado}}
+        <section class="grupo-ficha" aria-labelledby="titulo-senales-nas">
+          <h5 class="h" id="titulo-senales-nas">Señales</h5>
+          <div class="pls">
+            {{range .Senales}}<span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Etiqueta}}</span>{{end}}
+            {{if .Apartado}}<span class="p p-ok">Apartado</span>{{end}}
+          </div>
+        </section>
+        {{end}}
+
+        {{if .Evidencia}}
+        <section class="grupo-ficha" aria-labelledby="titulo-sondeos-nas">
+          <h5 class="h" id="titulo-sondeos-nas">Sondeos registrados · {{len .Evidencia}} de {{.SondasVistas}}</h5>
+          <div class="dsn">{{range .Evidencia}}<code><span>{{.Metodo}} {{.Ruta}}</span><span class="dsn-meta"><b>{{.Estado}}</b> · {{.Veces}}</span></code>{{end}}</div>
+        </section>
+        {{end}}
+
+        {{if .Frenada}}
+        <section class="grupo-ficha" aria-labelledby="titulo-contencion-nas">
+          <h5 class="h" id="titulo-contencion-nas">Contención aplicada</h5>
+          <div>
+            <div class="dp"><span>Cierres antes de HTTP</span><b>{{.Frenados}}</b></div>
+            {{with .Apartado}}
+            <div class="dp"><span>Contención automática</span><b class="txt-normal">{{.Senal.Etiqueta}}</b></div>
+            <div class="dp"><span>Alcance automático</span><b class="txt-normal">{{if .ASN}}Operador{{else}}Dirección IP{{end}}</b></div>
+            {{if not .Desde.IsZero}}<div class="dp"><span>Alta de la contención</span><b>{{fecha .Desde}}</b></div>{{end}}
+            <div class="dp"><span>Vigencia de la contención</span><b>{{if .Hasta.IsZero}}Sin caducidad{{else}}{{fecha .Hasta}}{{end}}</b></div>
+            {{if not .UltimoFrenado.IsZero}}<div class="dp"><span>Último cierre por contención</span><b>{{fecha .UltimoFrenado}}</b></div>{{end}}
+            {{end}}
+            {{with .Bloqueo}}
+            <div class="dp"><span>Bloqueo manual</span><b>{{.Etiqueta}}</b></div>
+            <div class="dp"><span>Motivo del bloqueo</span><b class="txt-normal">{{.Motivo}}</b></div>
+            <div class="dp"><span>Alcance del bloqueo</span><b class="txt-normal">{{.Alcance.Etiqueta}}</b></div>
+            {{if .Autor}}<div class="dp"><span>Registrado por</span><b class="txt-normal">{{.Autor}}</b></div>{{end}}
+            {{if not .Alta.IsZero}}<div class="dp"><span>Alta del bloqueo</span><b>{{fecha .Alta}}</b></div>{{end}}
+            <div class="dp"><span>Vigencia del bloqueo</span><b>{{if .Caduca.IsZero}}Sin caducidad{{else}}{{fecha .Caduca}}{{end}}</b></div>
+            {{if not .UltimoFrenado.IsZero}}<div class="dp"><span>Último cierre por bloqueo</span><b>{{fecha .UltimoFrenado}}</b></div>{{end}}
+            {{end}}
+          </div>
+          {{if and .Apartado .Bloqueo}}
+          <p class="nota">Los cierres se atribuyen al bloqueo manual.</p>
+          {{end}}
+        </section>
+        {{end}}
+
+        {{if or .Bloqueo .Apartado (and .IP.IsValid .Red.DeFuera)}}
+        <div class="pie-columna dac-pie">
+          {{if .Bloqueo}}
+          <form method="post" action="/seguridad/retirar">
+            <input type="hidden" name="csrf" value="{{$.Csrf}}">
+            <input type="hidden" name="volver" value="{{$.Volver}}">
+            <input type="hidden" name="id" value="{{.Bloqueo.ID}}">
+            <button type="submit" class="bt pel">Retirar el bloqueo</button>
+          </form>
+          {{end}}
+          {{if .Apartado}}
+          <form method="post" action="/seguridad/soltar">
+            <input type="hidden" name="csrf" value="{{$.Csrf}}">
+            <input type="hidden" name="volver" value="{{$.Volver}}">
+            <input type="hidden" name="ip" value="{{.IP}}">
+            <button type="submit" class="bt">Soltar</button>
+          </form>
+          {{end}}
+          {{if and .IP.IsValid .Red.DeFuera}}{{if not .Bloqueo}}
+          <form method="get" action="/seguridad/bloquear">
+            <input type="hidden" name="ip" value="{{.IP}}">
+            <input type="hidden" name="volver" value="{{$.Volver}}">
+            <button type="submit" class="bt">Bloquear…</button>
+          </form>
+          {{end}}{{end}}
+        </div>
+        {{end}}
+      </section>
+      {{end}}
+    </div>
+    {{else}}
     {{if or .GeoFicha.ASN .GeoFicha.Pais .GeoFicha.Nombre}}
     <div class="db">
       <div class="h">Atribución</div>
@@ -725,95 +857,6 @@
       </form>
     </div>
     {{end}}
-
-    {{with .Detalle}}
-    <div class="db" id="actividad-del-origen" tabindex="-1">
-      <div class="h">Actividad</div>
-      <div class="dp"><span>Red</span><b>{{.Red.Etiqueta}}</b></div>
-      {{if not .Primera.IsZero}}
-      <p class="nota">Historial conservado para esta dirección.</p>
-      <div class="dp"><span>Primera</span><b>{{fecha .Primera}}</b></div>
-      <div class="dp"><span>Última</span><b>{{fecha .Ultima}}</b></div>
-      {{if .Red.DeFuera}}
-        {{if $.HayToques}}<div class="dp"><span>Paquetes</span><b>{{.Toques}}</b></div>{{end}}
-        <div class="dp"><span>Conexiones</span><b>{{.Conexiones}}</b></div>
-      {{end}}
-      <div class="dp"><span>Rechazos</span><b>{{.Rechazos}}</b></div>
-      {{if .RutasInexistentes}}<div class="dp"><span>Rutas nuevas</span><b>{{.RutasInexistentes}}</b></div>{{end}}
-      {{else}}
-      <p class="nota">La dirección figura en el panel sin actividad conservada en los anillos.</p>
-      {{end}}
-    </div>
-
-    {{if .Evidencia}}
-    <div class="db">
-      <div class="h">Sondeos registrados · {{len .Evidencia}} de {{.SondasVistas}}</div>
-      {{if .RutasInexistentes}}<p class="nota">Rutas distintas que no existen: <b>{{.RutasInexistentes}}</b>.</p>{{end}}
-      <div class="dsn">{{range .Evidencia}}<code>{{.Metodo}} {{.Ruta}} <b>{{.Estado}}</b> · {{.Veces}} veces</code>{{end}}</div>
-    </div>
-    {{end}}
-
-    {{if .Senales}}
-    <div class="db">
-      <div class="h">Señales</div>
-      <div class="pls">{{range .Senales}}<span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Etiqueta}}</span>{{end}}</div>
-      {{/* UNA SEÑAL NUNCA APARECE SIN AQUELLO CON LO QUE SE PUEDE
-           CONFUNDIR: son inferencias, no hechos (ADR-0061). */}}
-      {{range .Senales}}<p class="nota"><b>{{.Etiqueta}}.</b> {{.Explicacion}}</p>{{end}}
-    </div>
-    {{end}}
-
-    {{if .Frenada}}
-    <div class="db">
-      <div class="h">Contención aplicada</div>
-      <div class="dp"><span>Cierres antes de HTTP</span><b>{{.Frenados}}</b></div>
-      {{with .Apartado}}
-      <div class="dp"><span>Contención automática</span><b>{{.Senal.Etiqueta}}</b></div>
-      <div class="dp"><span>Alcance automático</span><b>{{if .ASN}}Operador{{else}}Dirección IP{{end}}</b></div>
-      {{if not .Desde.IsZero}}<div class="dp"><span>Alta de la contención</span><b>{{fecha .Desde}}</b></div>{{end}}
-      <div class="dp"><span>Vigencia de la contención</span><b>{{if .Hasta.IsZero}}Sin caducidad{{else}}{{fecha .Hasta}}{{end}}</b></div>
-      {{if not .UltimoFrenado.IsZero}}<div class="dp"><span>Último cierre por contención</span><b>{{fecha .UltimoFrenado}}</b></div>{{end}}
-      {{end}}
-      {{with .Bloqueo}}
-      <div class="dp"><span>Bloqueo manual</span><b>{{.Etiqueta}}</b></div>
-      <div class="dp"><span>Motivo del bloqueo</span><b>{{.Motivo}}</b></div>
-      <div class="dp"><span>Alcance del bloqueo</span><b>{{.Alcance.Etiqueta}}</b></div>
-      {{if .Autor}}<div class="dp"><span>Registrado por</span><b>{{.Autor}}</b></div>{{end}}
-      {{if not .Alta.IsZero}}<div class="dp"><span>Alta del bloqueo</span><b>{{fecha .Alta}}</b></div>{{end}}
-      <div class="dp"><span>Vigencia del bloqueo</span><b>{{if .Caduca.IsZero}}Sin caducidad{{else}}{{fecha .Caduca}}{{end}}</b></div>
-      {{if not .UltimoFrenado.IsZero}}<div class="dp"><span>Último cierre por bloqueo</span><b>{{fecha .UltimoFrenado}}</b></div>{{end}}
-      {{end}}
-      {{if and .Apartado .Bloqueo}}
-      <p class="nota">Los cierres se atribuyen al bloqueo manual.</p>
-      {{end}}
-    </div>
-    {{end}}
-
-    <div class="dac">
-      {{if .Bloqueo}}
-      <form method="post" action="/seguridad/retirar">
-        <input type="hidden" name="csrf" value="{{$.Csrf}}">
-            <input type="hidden" name="volver" value="{{$.Volver}}">
-        <input type="hidden" name="id" value="{{.Bloqueo.ID}}">
-        <button type="submit" class="bt pel">Retirar el bloqueo</button>
-      </form>
-      {{end}}
-      {{if .Apartado}}
-      <form method="post" action="/seguridad/soltar">
-        <input type="hidden" name="csrf" value="{{$.Csrf}}">
-            <input type="hidden" name="volver" value="{{$.Volver}}">
-        <input type="hidden" name="ip" value="{{.IP}}">
-        <button type="submit" class="bt">Soltar</button>
-      </form>
-      {{end}}
-      {{if and .IP.IsValid .Red.DeFuera}}{{if not .Bloqueo}}
-      <form method="get" action="/seguridad/bloquear">
-        <input type="hidden" name="ip" value="{{.IP}}">
-        <input type="hidden" name="volver" value="{{$.Volver}}">
-        <button type="submit" class="bt">Bloquear…</button>
-      </form>
-      {{end}}{{end}}
-    </div>
     {{end}}
   </div>
 {{end}}

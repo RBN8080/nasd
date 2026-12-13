@@ -138,8 +138,11 @@ var etiquetaShodan = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 
 func consultarIP2Location(ctx context.Context, cliente *http.Client, clave string, ip netip.Addr) (Resultado, error) {
 	var coincidencia struct {
-		IP    netip.Addr `json:"ip"`
-		Proxy *bool      `json:"is_proxy"`
+		IP         netip.Addr `json:"ip"`
+		Proxy      *bool      `json:"is_proxy"`
+		Ciudad     string     `json:"city_name"`
+		Region     string     `json:"region_name"`
+		CodigoPais string     `json:"country_code"`
 	}
 	q := url.Values{"ip": {ip.String()}}
 	cabecera := http.Header{"Authorization": {"Bearer " + clave}}
@@ -154,5 +157,34 @@ func consultarIP2Location(ctx context.Context, cliente *http.Client, clave strin
 	if *coincidencia.Proxy {
 		r.Estado, r.Texto = Disponible, "Coincidencia de proxy"
 	}
+	if ubi := ubicacionIP2Location(coincidencia.Ciudad, coincidencia.Region, coincidencia.CodigoPais); ubi != "" {
+		r.Datos = append(r.Datos, Dato{"Ubicación", ubi})
+	}
 	return r, nil
+}
+
+func ubicacionIP2Location(ciudad, region, codigoPais string) string {
+	limpio := func(s string) string {
+		s = textoAcotado(s)
+		if s == "-" {
+			return ""
+		}
+		return s
+	}
+	ciudad, region, codigoPais = limpio(ciudad), limpio(region), limpio(codigoPais)
+	var partes []string
+	if ciudad != "" {
+		partes = append(partes, ciudad)
+	}
+	if region != "" && region != ciudad {
+		partes = append(partes, region)
+	}
+	lugar := strings.Join(partes, ", ")
+	if codigoPais != "" {
+		if lugar != "" {
+			return lugar + " (" + codigoPais + ")"
+		}
+		return codigoPais
+	}
+	return lugar
 }

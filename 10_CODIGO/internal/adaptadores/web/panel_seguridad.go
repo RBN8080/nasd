@@ -126,6 +126,36 @@ type filaOrigen struct {
 	Ultima  time.Time
 	// Seleccionada marca la fila cuyo detalle esta abierto.
 	Seleccionada bool
+
+	// Telemetría local adicional para la ficha de detalle (poblada solo al abrirla).
+	Pings           int
+	MotivosDetalle  []motivoConteo
+	UltimoAgente    string
+	HuboEventosHTTP bool
+}
+
+type motivoConteo struct {
+	Etiqueta string
+	Veces    int
+}
+
+func (f filaOrigen) TieneTraficoDetalle() bool {
+	return len(f.Puertos) > 0 || f.Pings > 0 || len(f.MotivosDetalle) > 0 || f.HuboEventosHTTP || len(f.Cuentas) > 0
+}
+
+func (f filaOrigen) PuertosTexto() string {
+	if len(f.Puertos) == 0 {
+		return ""
+	}
+	partes := make([]string, len(f.Puertos))
+	for i, p := range f.Puertos {
+		partes[i] = strconv.Itoa(int(p))
+	}
+	return strings.Join(partes, ", ")
+}
+
+func (f filaOrigen) CuentasTexto() string {
+	return strings.Join(f.Cuentas, ", ")
 }
 
 // Frenados son las conexiones EFECTIVAMENTE CERRADAS a esta dirección, vengan

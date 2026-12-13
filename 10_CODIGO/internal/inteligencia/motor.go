@@ -53,11 +53,18 @@ type Resultado struct {
 	Consultado    time.Time
 	UltimoReporte time.Time
 	Hasta         time.Time
-	Informes      []InformeWeb  `json:",omitempty"`
-	Prefijo       *netip.Prefix `json:",omitempty"`
-	Observado     *time.Time    `json:",omitempty"`
-	Enlace        string        `json:",omitempty"`
-	Datos         []Dato        `json:",omitempty"`
+	Puntuacion    *int             `json:",omitempty"`
+	Categorias    []CategoriaAbuso `json:",omitempty"`
+	Informes      []InformeWeb     `json:",omitempty"`
+	Prefijo       *netip.Prefix    `json:",omitempty"`
+	Observado     *time.Time       `json:",omitempty"`
+	Enlace        string           `json:",omitempty"`
+	Datos         []Dato           `json:",omitempty"`
+}
+
+type CategoriaAbuso struct {
+	Nombre string
+	Veces  int
 }
 
 type Dato struct{ Nombre, Valor string }

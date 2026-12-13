@@ -40,14 +40,24 @@ func TestInteligenciaSoloEnFichaYDeUnOrigenObservado(t *testing.T) {
 	if pagina.Code != 200 || strings.Contains(pagina.Body.String(), "Inteligencia externa") {
 		t.Fatal("la vista principal debe conservar sus secciones")
 	}
+	if m.Ver(netip.MustParseAddr(ip)).Pendiente {
+		t.Fatal("cargar el tablero sin ficha abierta no debe encolar consultas")
+	}
 	ficha := pedir("GET", "/seguridad?origen="+ip, nil)
-	for _, palabra := range []string{"Inteligencia externa", "AbuseIPDB", "RDAP", "urlscan.io", "RIPEstat", "Shodan", "IP2Location.io", "Sin clave", "Ver actividad local"} {
+	for _, palabra := range []string{"Inteligencia externa", "Reputación", "Contexto de red", "Servicios, web y ubicación",
+		"Registro del NAS", "AbuseIPDB", "RDAP", "urlscan.io", "RIPEstat", "Shodan", "IP2Location.io", "Sin clave",
+		"data-inteligencia-pendiente"} {
 		if !strings.Contains(ficha.Body.String(), palabra) {
 			t.Errorf("falta en la ficha %q", palabra)
 		}
 	}
-	if m.Ver(netip.MustParseAddr(ip)).Pendiente {
-		t.Fatal("un GET no debe encolar consultas")
+	for _, retirado := range []string{"Ver actividad local", "Consultar fuentes", "Auto · al día", "Importar informe de ANY.RUN"} {
+		if strings.Contains(ficha.Body.String(), retirado) {
+			t.Errorf("sobra en la ficha %q", retirado)
+		}
+	}
+	if !m.Ver(netip.MustParseAddr(ip)).Pendiente {
+		t.Fatal("abrir la ficha de una IP observada debe encolar automáticamente las fuentes pendientes")
 	}
 	ruta := "/seguridad/inteligencia"
 	if w := pedir("POST", ruta, url.Values{"ip": {ip}}); w.Code != http.StatusForbidden {
@@ -62,21 +72,60 @@ func TestInteligenciaSoloEnFichaYDeUnOrigenObservado(t *testing.T) {
 	}
 }
 
+func TestAbrirFichaDeIPYaAnalizadaOmiteNuevaConsulta(t *testing.T) {
+	s := servidorConAuth(t)
+	ip := netip.MustParseAddr("8.8.8.8")
+	s.conexiones.Anotar(ip, time.Now())
+
+	ruta := filepath.Join(t.TempDir(), "inteligencia.json")
+	ahora := time.Now().UTC().Format(time.RFC3339)
+	vigente := time.Now().UTC().Add(12 * time.Hour).Format(time.RFC3339)
+	cache := `{"IPs":{"8.8.8.8":{"Datos":[` +
+		`{"Estado":"Consultado","Texto":"18/100 · 3 reportes","Consultado":"` + ahora + `","Hasta":"` + vigente + `"},` +
+		`{"Estado":"Consultado","Texto":"8.8.8.0 – 8.8.8.255","Consultado":"` + ahora + `","Hasta":"` + vigente + `"},` +
+		`{},{"Estado":"Consultado","Texto":"8.8.8.0/24","Consultado":"` + ahora + `","Hasta":"` + vigente + `"},{},{}],"Ultima":"` + ahora + `"}}}`
+	if err := os.WriteFile(ruta, []byte(cache), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := inteligencia.Abrir(ruta, inteligencia.Claves{AbuseIPDB: "clave-ficticia"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.inteligencia = m
+
+	ficha := pedirFichaIP(t, s, "?origen=8.8.8.8")
+	if m.Ver(ip).Pendiente || strings.Contains(ficha, "data-inteligencia-pendiente") {
+		t.Fatal("una IP con caché vigente en todas sus fuentes habilitadas no debe volver a encolarse")
+	}
+	if !strings.Contains(ficha, "pill-abuse lvl-bajo") || !strings.Contains(ficha, "18 % · Bajo") {
+		t.Error("la ficha no mostró la escala de color correcta para puntuación heredada de caché")
+	}
+}
+
 func TestInteligenciaDeRedRenderizaDatosYCuentaIPDistintas(t *testing.T) {
 	s := servidorConAuth(t)
 	ip := netip.MustParseAddr("8.8.8.8")
 	prefijo := netip.MustParsePrefix("8.8.8.0/24")
 	ahora := time.Now()
+	score := 82
 	for _, valor := range []string{"8.8.8.8", "8.8.8.4", "::ffff:8.8.8.4", "8.8.4.4"} {
 		s.conexiones.Anotar(netip.MustParseAddr(valor), ahora)
 	}
 	v := vistaInteligencia{OtrasEnPrefijo: s.otrasIPEnPrefijo(ip, prefijo, nil), Ficha: inteligencia.Ficha{
 		Fuentes: []inteligencia.Fuente{
+			{Nombre: "AbuseIPDB", Resultado: inteligencia.Resultado{Estado: inteligencia.Disponible, Puntuacion: &score,
+				Texto: "82/100 · 47 reportes", Enlace: "https://www.abuseipdb.com/check/8.8.8.8", Consultado: ahora,
+				Datos: []inteligencia.Dato{{Nombre: "Reportes (30 d)", Valor: "47 de 19 usuarios"}},
+				Categorias: []inteligencia.CategoriaAbuso{
+					{Nombre: "Web App Attack", Veces: 29},
+					{Nombre: "Port Scan", Veces: 18},
+				}}},
 			{Nombre: "RDAP", Resultado: inteligencia.Resultado{Estado: inteligencia.Disponible, Texto: "2a01:4020:1:1:: – 2a01:4020:1:1:ffff:ffff:ffff:ffff"}},
 			{Nombre: "RIPEstat", Resultado: inteligencia.Resultado{Prefijo: &prefijo, Texto: prefijo.String()}},
 			{Nombre: "Shodan", Resultado: inteligencia.Resultado{Observado: &ahora, Enlace: "https://www.shodan.io/host/8.8.8.8",
 				Datos: []inteligencia.Dato{{Nombre: "Puertos observados por Shodan", Valor: "80, 443"}}}},
-			{Nombre: "IP2Location.io", Resultado: inteligencia.Resultado{Consultado: ahora, Texto: "Coincidencia de proxy"}},
+			{Nombre: "IP2Location.io", Resultado: inteligencia.Resultado{Consultado: ahora, Texto: "Coincidencia de proxy",
+				Datos: []inteligencia.Dato{{Nombre: "Ubicación", Valor: "Mountain View, California (US)"}}}},
 		},
 	}}
 	if v.OtrasEnPrefijo != 1 {
@@ -86,11 +135,21 @@ func TestInteligenciaDeRedRenderizaDatosYCuentaIPDistintas(t *testing.T) {
 	if err := s.plantillas.ExecuteTemplate(w, "inteligencia-origen", v); err != nil {
 		t.Fatal(err)
 	}
-	for _, valor := range []string{"Contexto de red", "Cobertura de las consultas", "Bloque registrado · <code>2a01:4020:1:1::/64</code>",
-		"2a01:4020:1:1:ffff:ffff:ffff:ffff", "Otras IP del prefijo", "<b>1</b>", "Última observación", "80, 443", "Ver en Shodan", `href="https://www.ip2location.io/"`} {
-		if !strings.Contains(w.Body.String(), valor) {
+	html := w.Body.String()
+	for _, valor := range []string{"Reputación", "Contexto de red", "Servicios, web y ubicación",
+		"pill-abuse lvl-alto", "82 % · Crítico", "Categorías de ataque (30 d)", "Web App Attack", "top-cat-fill",
+		"Bloque registrado", "<code>2a01:4020:1:1::/64</code>",
+		"2a01:4020:1:1:ffff:ffff:ffff:ffff", "Otras IP en captura", "<b>1</b>",
+		"Última observación", "80, 443", "Ver en Shodan", "Mountain View, California (US)", `href="https://www.ip2location.io/"`} {
+		if !strings.Contains(html, valor) {
 			t.Errorf("falta en el HTML %q", valor)
 		}
+	}
+	if strings.Contains(html, "style=") {
+		t.Error("la plantilla de inteligencia contiene estilos en línea prohibidos por CSP")
+	}
+	if strings.Contains(html, "Top 5 motivos reportados") {
+		t.Error("debe usarse lenguaje técnico estandarizado en las categorías de abuso")
 	}
 }
 
@@ -193,20 +252,32 @@ func TestCruceConLaCapturaRespetaLaVigenciaEnAmbasVistas(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie, _ := sesionAbierta(t, s)
-	for _, destino := range []string{"/seguridad?origen=8.8.8.8&horas=8", "/seguridad/inteligencia?ip=8.8.8.8"} {
-		r := httptest.NewRequest(http.MethodGet, destino, nil)
+	for _, caso := range []struct {
+		destino   string
+		esperados []string
+	}{
+		{
+			destino: "/seguridad?origen=8.8.8.8&horas=8",
+			esperados: []string{"Registro del NAS", "<dt>Paquetes</dt><dd>2</dd>",
+				"<dt>Conexiones TCP</dt><dd>4</dd>", "<dt>Rechazos HTTP</dt><dd>1</dd>",
+				"Captura del NAS durante la vigencia · Paquetes 1 · Conexiones TCP 2 · Rechazos HTTP 1", "(terminada)"},
+		},
+		{
+			destino:   "/seguridad/inteligencia?ip=8.8.8.8",
+			esperados: []string{"Captura del NAS durante la vigencia · Paquetes 1 · Conexiones TCP 2 · Rechazos HTTP 1", "(terminada)"},
+		},
+	} {
+		r := httptest.NewRequest(http.MethodGet, caso.destino, nil)
 		r.Header.Set("X-NAS-Ficha", "1")
 		r.AddCookie(cookie)
 		w := httptest.NewRecorder()
 		s.Rutas().ServeHTTP(w, r)
 		if w.Code != http.StatusOK {
-			t.Fatalf("%s: HTTP %d", destino, w.Code)
+			t.Fatalf("%s: HTTP %d", caso.destino, w.Code)
 		}
-		for _, valor := range []string{"Actividad local del NAS", "<dt>Paquetes</dt><dd>2</dd>",
-			"<dt>Conexiones TCP</dt><dd>4</dd>", "<dt>Rechazos HTTP</dt><dd>1</dd>",
-			"Captura del NAS durante la vigencia · Paquetes 1 · Conexiones TCP 2 · Rechazos HTTP 1", "(terminada)"} {
+		for _, valor := range caso.esperados {
 			if !strings.Contains(w.Body.String(), valor) {
-				t.Errorf("%s: falta %q", destino, valor)
+				t.Errorf("%s: falta %q", caso.destino, valor)
 			}
 		}
 	}

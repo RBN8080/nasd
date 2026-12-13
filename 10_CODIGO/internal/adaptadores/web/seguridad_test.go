@@ -386,17 +386,19 @@ func TestUnaSenalNuncaAparecSinSuFalsoPositivo(t *testing.T) {
 	if !strings.Contains(cuerpo, seguridad.SenalExploracion.Etiqueta()) {
 		t.Fatal("el escáner no levantó la señal en el panel")
 	}
-	// Y su explicación, que incluye con qué se confunde. DESDE LA v1.138.0
-	// VIVE EN EL DETALLE DEL ORIGEN (decisión del responsable, 2026-11-10):
-	// dentro de la fila hacía que cada origen midiera distinto. Lo que no se
-	// puede perder es el camino: la fila enlaza a ese detalle, y el detalle
-	// trae la explicación.
+	// La fila enlaza al detalle de su origen, donde la señal se muestra junto a
+	// la evidencia real (sondeos registrados) y sin prosa estática repetida
+	// (decisión del responsable sobre maqueta v3, 2026-12-13). El criterio de
+	// falsos positivos sigue protegido en el modelo de dominio (Explicacion).
 	if !strings.Contains(cuerpo, "origen=203.0.113.7") {
-		t.Fatal("la fila no enlaza al detalle de su origen, que es donde vive la explicación")
+		t.Fatal("la fila no enlaza al detalle de su origen")
 	}
 	detalle := panelSeguridad(t, s, "?origen=203.0.113.7")
-	if !strings.Contains(detalle, "También lo produce") {
-		t.Error("la señal se muestra sin decir con qué se puede confundir")
+	if !strings.Contains(detalle, seguridad.SenalExploracion.Etiqueta()) || !strings.Contains(detalle, "Sondeos registrados") {
+		t.Error("el detalle del origen debe mostrar la señal junto a su evidencia real")
+	}
+	if !strings.Contains(seguridad.SenalExploracion.Explicacion(), "También lo produce") {
+		t.Error("el dominio perdió el criterio de falso positivo de la señal")
 	}
 	// EL AVISO «Hechos registrados, no ataques» SE RETIRÓ EL 2026-08-24, Y ESTA
 	// AFIRMACIÓN CON ÉL. No es un descuido ni una regresión: es una decisión del

@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,10 +38,15 @@ func TestLosMosaicosAbrenLaMismaFichaDeIP(t *testing.T) {
 		}
 	}
 	ficha := pedirFichaIP(t, s, filtro+"&origen="+ip.String())
-	for _, esperado := range []string{"AbuseIPDB", "RDAP", "urlscan.io", "Contención aplicada",
-		"/antigua", "/seguridad/soltar", "/seguridad/retirar", "Historial conservado"} {
+	for _, esperado := range []string{"Inteligencia externa", "Registro del NAS", "AbuseIPDB", "RDAP", "urlscan.io",
+		"Contención aplicada", "/antigua", "/seguridad/soltar", "/seguridad/retirar", "Primera vista"} {
 		if !strings.Contains(ficha, esperado) {
 			t.Errorf("falta %q en la ficha unificada", esperado)
+		}
+	}
+	for _, retirado := range []string{"Consultar fuentes", "Ver actividad local", "Auto · al día", "Criterio de señales", "style="} {
+		if strings.Contains(ficha, retirado) {
+			t.Errorf("sobra %q en la ficha unificada", retirado)
 		}
 	}
 	conFiltro := pedirFichaIP(t, s, "?motivo=credencial_incorrecta&origen="+ip.String())
@@ -62,8 +68,11 @@ func TestUnaIPRegistradaPorBloqueoPuedeConsultarseSinActividad(t *testing.T) {
 	agregarBloqueoDeFicha(t, s, rango.Addr(), seguridad.AlcanceRango, rango)
 
 	ficha := pedirFichaIP(t, s, "?origen="+ip.String())
-	if !strings.Contains(ficha, "sin actividad conservada") || !strings.Contains(ficha, "Consultar fuentes") {
-		t.Fatal("falta una consulta disponible en la ficha del bloqueo exacto")
+	if !strings.Contains(ficha, "sin actividad conservada") || !strings.Contains(ficha, "data-inteligencia-pendiente") || !m.Ver(ip).Pendiente {
+		t.Fatal("abrir la ficha de una IP bloqueada debe disparar la consulta automática")
+	}
+	if strings.Contains(ficha, "Consultar fuentes") {
+		t.Fatal("el botón Consultar fuentes debe haberse retirado")
 	}
 	cookie, csrf := sesionAbierta(t, s)
 	for _, caso := range []struct {
@@ -79,6 +88,46 @@ func TestUnaIPRegistradaPorBloqueoPuedeConsultarseSinActividad(t *testing.T) {
 		if w.Code != caso.codigo {
 			t.Errorf("consulta de %s: HTTP %d, se esperaba %d", caso.ip, w.Code, caso.codigo)
 		}
+	}
+}
+
+func TestFichaIPMuestraTelemetriaLocalSinDuplicarNiEstilosEnLinea(t *testing.T) {
+	s := servidorConAuth(t)
+	ip := netip.MustParseAddr("8.8.8.8")
+	s.seguridad.Anotar(seguridad.Evento{
+		Momento: time.Now(),
+		Origen:  ip,
+		Red:     seguridad.RedInternet,
+		Metodo:  "GET",
+		Ruta:    "/.env",
+		Estado:  404,
+		Motivo:  seguridad.RutaInexistente,
+		Agente:  "CensysInspect/1.1",
+	})
+	s.rutaToques = filepath.Join(t.TempDir(), "toques")
+	ahora := time.Now().UTC().Format(time.RFC3339)
+	cuerpo := "# total-visto: 3\n" +
+		ahora + " 8.8.8.8 443 syn\n" +
+		ahora + " 8.8.8.8 22 syn\n" +
+		ahora + " 8.8.8.8 0 ping\n"
+	if err := os.WriteFile(s.rutaToques, []byte(cuerpo), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ficha := pedirFichaIP(t, s, "?origen=8.8.8.8")
+	for _, esperado := range []string{
+		"Tráfico y cliente observado",
+		"Puertos tocados", "22, 443",
+		"Paquetes ICMP", "1 ping",
+		"Motivos de rechazo", "Ruta inexistente · 1",
+		"UA · CensysInspect/1.1",
+	} {
+		if !strings.Contains(ficha, esperado) {
+			t.Errorf("falta %q en la telemetría local de la ficha", esperado)
+		}
+	}
+	if strings.Contains(ficha, "style=") {
+		t.Error("la ficha incluye estilos en línea prohibidos por CSP (ADR-0060)")
 	}
 }
 

@@ -80,4 +80,19 @@ func TestFuentesDeRedSoloManualesYCredencialesSeparadas(t *testing.T) {
 	if m.memoria.IPs[ip].Datos[ip2location].Texto != "" {
 		t.Fatal("caducó el resultado de IP2Location y debe liberarse de la memoria")
 	}
+
+	// Ubicación opcional de IP2Location.io (solo en RAM, nunca persistida).
+	otra := netip.MustParseAddr("8.8.8.8")
+	m.cliente.Transport = transporte(func(r *http.Request) (*http.Response, error) {
+		return respuesta(200, `{"ip":"8.8.8.8","is_proxy":false,"city_name":"Mountain View","region_name":"California","country_code":"US"}`), nil
+	})
+	m.atender(context.Background(), tarea{otra, ip2location})
+	fi := m.Ver(otra).Fuentes[ip2location]
+	if fi.Texto != "Sin coincidencia de proxy" || len(fi.Datos) != 1 || fi.Datos[0].Valor != "Mountain View, California (US)" {
+		t.Fatalf("ubicación de IP2Location inesperada: %+v", fi)
+	}
+	disco2, err := os.ReadFile(ruta)
+	if err != nil || strings.Contains(string(disco2), "Mountain View") {
+		t.Fatal("la ubicación de IP2Location no debe persistirse en disco")
+	}
 }

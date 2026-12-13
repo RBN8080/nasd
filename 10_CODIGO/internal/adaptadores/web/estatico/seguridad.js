@@ -82,9 +82,15 @@
   const ficha = document.getElementById('ficha-seguridad');
   if (!ficha || typeof ficha.showModal !== 'function') return;
 
+  const esEscritorioFicha = window.matchMedia('(min-width: 960px) and (hover: hover) and (pointer: fine)');
   let solicitud;
   let retorno;
   let esperaInteligencia;
+
+  function sincronizarDetallesFicha(raiz) {
+    if (!raiz || !esEscritorioFicha.matches) return;
+    for (const detalle of raiz.querySelectorAll('[data-detalle-fuente]')) detalle.open = true;
+  }
 
   async function actualizarInteligencia(bloque, destino, opciones, focoAlEnviar) {
     const respuesta = await fetch(destino, opciones);
@@ -98,13 +104,16 @@
     const activo = document.activeElement;
     const enfocado = bloque.contains(activo) || (activo === document.body && focoAlEnviar);
     const claveFoco = enfocado ? (activo.dataset.focoInteligencia || focoAlEnviar) : null;
+    const abrirTodo = esEscritorioFicha.matches;
     const abiertos = new Set(Array.from(bloque.querySelectorAll('[data-detalle-fuente][open]'), detalle => detalle.dataset.detalleFuente));
-    for (const detalle of nueva.querySelectorAll('[data-detalle-fuente]')) detalle.open = abiertos.has(detalle.dataset.detalleFuente);
+    for (const detalle of nueva.querySelectorAll('[data-detalle-fuente]')) {
+      detalle.open = abrirTodo || abiertos.has(detalle.dataset.detalleFuente);
+    }
     bloque.replaceWith(nueva);
     ficha.scrollTop = posicion;
     if (enfocado) {
       const destinoFoco = claveFoco && nueva.querySelector(`[data-foco-inteligencia="${CSS.escape(claveFoco)}"]:not(:disabled)`);
-      (destinoFoco || nueva.querySelector('[data-foco-inteligencia="consulta"]') || nueva.querySelector('[data-ver-actividad-local]'))?.focus({ preventScroll: true });
+      (destinoFoco || nueva.querySelector('[data-foco-inteligencia="consulta"]'))?.focus({ preventScroll: true });
     }
     observarInteligencia();
   }
@@ -164,6 +173,7 @@
         history.scrollRestoration = 'manual';
         history.pushState({ fichaSeguridad: true }, '', destino);
       }
+      sincronizarDetallesFicha(contenido.content);
       ficha.replaceChildren(contenido.content);
       ficha.showModal();
       ficha.scrollTop = 0;
@@ -175,9 +185,13 @@
 
   if (ficha.open) {
     ficha.removeAttribute('open');
+    sincronizarDetallesFicha(ficha);
     ficha.showModal();
     observarInteligencia();
   }
+  esEscritorioFicha.addEventListener('change', () => {
+    if (ficha.open) sincronizarDetallesFicha(ficha);
+  });
 
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -188,15 +202,13 @@
     } else if (enlace?.hasAttribute('data-cerrar-ficha')) {
       e.preventDefault();
       cerrar();
-    } else if (enlace?.hasAttribute('data-ver-actividad-local')) {
-      const actividad = ficha.querySelector('#actividad-del-origen');
-      if (!actividad) return;
-      e.preventDefault();
-      actividad.scrollIntoView({ block: 'start' });
-      actividad.focus({ preventScroll: true });
     }
   }, true);
   ficha.addEventListener('click', (e) => {
+    if (esEscritorioFicha.matches && e.target.closest('[data-detalle-fuente] > summary')) {
+      e.preventDefault();
+      return;
+    }
     if (e.target === ficha) {
       const caja = ficha.getBoundingClientRect();
       if (e.clientX < caja.left || e.clientX > caja.right || e.clientY < caja.top || e.clientY > caja.bottom) cerrar();

@@ -1,8 +1,11 @@
 package web
 
 import (
+	"cmp"
 	"net/netip"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"nasd/internal/inteligencia"
@@ -103,6 +106,36 @@ func (s *Servidor) prepararFichaIP(ip netip.Addr, hist seguridad.Historial, bloq
 			}
 		}
 	}
+	for _, t := range o.Toques {
+		if t.Tipo == "ping" {
+			detalle.Pings++
+		}
+	}
+	if len(detalle.PorMotivo) > 0 {
+		motivos := make([]motivoConteo, 0, len(detalle.PorMotivo))
+		for m, veces := range detalle.PorMotivo {
+			if veces > 0 {
+				motivos = append(motivos, motivoConteo{Etiqueta: m.Etiqueta(), Veces: veces})
+			}
+		}
+		slices.SortFunc(motivos, func(a, b motivoConteo) int {
+			if c := cmp.Compare(b.Veces, a.Veces); c != 0 {
+				return c
+			}
+			return strings.Compare(a.Etiqueta, b.Etiqueta)
+		})
+		detalle.MotivosDetalle = motivos
+	}
+	if len(o.Eventos) > 0 {
+		detalle.HuboEventosHTTP = true
+		var ultimoConAgente time.Time
+		for _, ev := range o.Eventos {
+			if ev.Agente != "" && (ultimoConAgente.IsZero() || ev.Momento.After(ultimoConAgente)) {
+				detalle.UltimoAgente = ev.Agente
+				ultimoConAgente = ev.Momento
+			}
+		}
+	}
 	for i := range v.Origenes {
 		v.Origenes[i].Seleccionada = v.Origenes[i].IP.Unmap() == ip
 	}
@@ -110,5 +143,10 @@ func (s *Servidor) prepararFichaIP(ip netip.Addr, hist seguridad.Historial, bloq
 	v.Detalle = &detalle
 	v.GeoFicha, v.BaseFicha = detalle.Geo, v.FechaGeo
 	v.ConsultaExterior = inteligencia.Publica(ip)
+	if v.ConsultaExterior && s.inteligencia != nil {
+		// Consulta automática al abrir cualquier IP observada: omite las fuentes
+		// ya analizadas cuya caché siga vigente (motor.Solicitar deduplica y respeta TTL).
+		s.inteligencia.Solicitar(ip, true)
+	}
 	v.Inteligencia = s.inteligenciaDe(ip, v.Csrf, v.Volver, o, hist)
 }

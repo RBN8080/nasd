@@ -1,162 +1,158 @@
 {{define "inteligencia-origen"}}
-<section class="db inteligencia-origen" aria-labelledby="titulo-inteligencia" data-inteligencia="{{.Enlace}}"{{if .Pendiente}} data-inteligencia-pendiente{{end}}>
-  <h4 class="h" id="titulo-inteligencia">Inteligencia externa</h4>
-  <section class="inteligencia-grupo" aria-labelledby="titulo-actividad-local">
-    <h5 class="h" id="titulo-actividad-local">Actividad local del NAS</h5>
-    {{if .Captura.Ultima.IsZero}}
-    <p class="nota">Sin actividad conservada para esta IP.</p>
-    {{else}}
-    <dl class="inteligencia-resumen">
-      <div><dt>Paquetes</dt><dd>{{if .HayPaquetes}}{{.Captura.Paquetes}}{{else}}Historial no disponible{{end}}</dd></div>
-      <div><dt>Conexiones TCP</dt><dd>{{.Captura.Conexiones}}</dd></div>
-      <div><dt>Rechazos HTTP</dt><dd>{{.Captura.Rechazos}}</dd></div>
-    </dl>
-    <p class="nota">Último registro del NAS · {{fecha .Captura.Ultima}}</p>
-    {{if not .PaquetesDesde.IsZero}}<p class="nota">Primer paquete de Internet conservado · {{fecha .PaquetesDesde}}.</p>{{end}}
-    <p class="nota">Una misma comunicación puede aparecer en varias capas del historial conservado.</p>
-    {{end}}
-    <a href="#actividad-del-origen" class="bt inteligencia-actividad" data-ver-actividad-local data-foco-inteligencia="actividad">Ver actividad local</a>
-  </section>
+<section class="panel-columna inteligencia-origen" aria-labelledby="titulo-inteligencia" data-inteligencia="{{.Enlace}}"{{if .Pendiente}} data-inteligencia-pendiente{{end}}>
+  <div class="cab-columna">
+    <h4 class="h" id="titulo-inteligencia">Inteligencia externa</h4>
+    {{if .Pendiente}}<span class="nota" role="status" tabindex="-1" data-foco-inteligencia="consulta">Consultando…</span>{{end}}
+  </div>
 
   {{$reputacion := .FuentesDe "AbuseIPDB"}}
-  {{if or $reputacion .ANYRUN}}
-  <section class="inteligencia-grupo" aria-labelledby="titulo-evidencia-ip">
-    <h5 class="h" id="titulo-evidencia-ip">Evidencia para esta IP</h5>
+  {{$hayAnyrun := and .ANYRUN (gt (len .ANYRUN.Coincidencias) 0)}}
+  {{if or $reputacion $hayAnyrun .AvisoANYRUN}}
+  <section class="grupo-ficha" aria-labelledby="titulo-reputacion">
+    <h5 class="h" id="titulo-reputacion">Reputación</h5>
     {{range $reputacion}}{{template "fuente-inteligencia" .}}{{end}}
-    {{with .ANYRUN}}
-    {{if .Coincidencias}}
-    <details class="tramos-ficha inteligencia-fuente" data-detalle-fuente="informes-anyrun">
-      <summary data-foco-inteligencia="informes-anyrun">{{template "resultado-anyrun" .}}</summary>
-      <ul class="inteligencia-detalle">
-        {{range $.CrucesANYRUN}}
-        <li>
-          <a class="ip" href="{{.Informe}}" target="_blank" rel="noopener noreferrer" data-foco-inteligencia="anyrun-{{.Informe}}">{{if .Etiqueta}}{{.Etiqueta}}{{else}}Informe de ANY.RUN{{end}}</a> · Fecha de referencia {{fecha .Desde}}{{if not .Hasta.IsZero}} · Fin de vigencia {{fecha .Hasta}}{{if .Vencida}} (terminada){{end}}{{else}} · Sin fin de vigencia publicado{{end}}
-          {{if .Captura.Ultima.IsZero}}
-          <p class="nota">Sin registros conservados {{if .Hasta.IsZero}}desde la fecha de referencia{{else}}durante la vigencia{{end}}.{{if not $.HayPaquetes}} Historial de paquetes no disponible.{{end}}</p>
-          {{else}}
-          <p class="nota">Captura del NAS {{if .Hasta.IsZero}}desde la fecha de referencia{{else}}durante la vigencia{{end}} · Paquetes {{if $.HayPaquetes}}{{.Captura.Paquetes}}{{else}}sin historial{{end}} · Conexiones TCP {{.Captura.Conexiones}} · Rechazos HTTP {{.Captura.Rechazos}}. Último registro {{fecha .Captura.Ultima}}.</p>
+    {{if $hayAnyrun}}
+    <details class="inteligencia-fuente" data-detalle-fuente="informes-anyrun">
+      <summary class="fuente-cab" data-foco-inteligencia="informes-anyrun">
+        <span class="fuente-nombre">ANY.RUN</span>
+        <span class="fuente-resumen-movil">Coincidencia en informe por IP exacta</span>
+      </summary>
+      <div class="fuente-cuerpo">
+        <p class="nota">Coincidencia en informe por IP exacta · Catálogo local ({{.ANYRUN.Total}} indicadores)</p>
+        <ul class="lista-links lista-anyrun">
+          {{range .CrucesANYRUN}}
+          <li>
+            <div>
+              <a class="ip-link" href="{{.Informe}}" target="_blank" rel="noopener noreferrer" data-foco-inteligencia="anyrun-{{.Informe}}">{{if .Etiqueta}}{{.Etiqueta}}{{else}}Informe de ANY.RUN{{end}}</a> · Fecha de referencia {{fecha .Desde}}{{if not .Hasta.IsZero}} · Fin de vigencia {{fecha .Hasta}}{{if .Vencida}} (terminada){{end}}{{else}} · Sin fin de vigencia publicado{{end}}
+            </div>
+            {{if .Captura.Ultima.IsZero}}
+            <p class="nota">Sin registros conservados {{if .Hasta.IsZero}}desde la fecha de referencia{{else}}durante la vigencia{{end}}.{{if not $.HayPaquetes}} Historial de paquetes no disponible.{{end}}</p>
+            {{else}}
+            <p class="nota">Captura del NAS {{if .Hasta.IsZero}}desde la fecha de referencia{{else}}durante la vigencia{{end}} · Paquetes {{if $.HayPaquetes}}{{.Captura.Paquetes}}{{else}}sin historial{{end}} · Conexiones TCP {{.Captura.Conexiones}} · Rechazos HTTP {{.Captura.Rechazos}}. Último registro {{fecha .Captura.Ultima}}.</p>
+            {{end}}
+          </li>
           {{end}}
-        </li>
-        {{end}}
-      </ul>
+        </ul>
+      </div>
     </details>
-    {{else}}
-    <div class="inteligencia-fuente inteligencia-fuente-simple">{{template "resultado-anyrun" .}}</div>
     {{end}}
-    {{end}}
+    {{if .AvisoANYRUN}}<p class="nota" role="status" data-aviso-anyrun>{{.AvisoANYRUN}}</p>{{end}}
   </section>
   {{end}}
 
   {{with .FuentesDe "RDAP" "RIPEstat"}}
-  <section class="inteligencia-grupo" aria-labelledby="titulo-contexto-red">
+  <section class="grupo-ficha" aria-labelledby="titulo-contexto-red">
     <h5 class="h" id="titulo-contexto-red">Contexto de red</h5>
     {{range .}}{{template "fuente-inteligencia" .}}{{end}}
   </section>
   {{end}}
 
-  {{with .FuentesDe "urlscan.io" "Shodan" "IP2Location.io"}}
-  <section class="inteligencia-grupo" aria-labelledby="titulo-cobertura">
-    <h5 class="h" id="titulo-cobertura">Cobertura de las consultas</h5>
-    {{range .}}
-    {{template "fuente-inteligencia" .}}
-    {{if and (eq .Nombre "IP2Location.io") (not .Consultado.IsZero)}}
-    <p class="nota">NAS utiliza el servicio de geolocalización de IP de <a class="ip" href="https://www.ip2location.io/" target="_blank" rel="noopener noreferrer" data-foco-inteligencia="credito-ip2location">IP2Location.io</a>.</p>
-    {{end}}
-    {{end}}
+  {{with .FuentesDe "Shodan" "urlscan.io" "IP2Location.io"}}
+  <section class="grupo-ficha" aria-labelledby="titulo-servicios-web">
+    <h5 class="h" id="titulo-servicios-web">Servicios, web y ubicación</h5>
+    {{range .}}{{template "fuente-inteligencia" .}}{{end}}
   </section>
   {{end}}
 
-  {{with .ANYRUN}}
-  <details class="tramos-ficha" data-detalle-fuente="importar-anyrun">
-    <summary data-foco-inteligencia="importar-anyrun">Importar informe de ANY.RUN</summary>
-    <form class="db anyrun-importar" method="post" enctype="multipart/form-data" action="/seguridad/inteligencia/anyrun?ip={{$.IP}}&amp;volver={{$.Volver}}" data-importar-anyrun>
-      <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      <fieldset class="db"{{if $.Pendiente}} disabled{{end}}>
-        <label>Enlace al informe si falta en el archivo <input type="url" name="informe" maxlength="224" data-foco-inteligencia="enlace-anyrun"></label>
-        <label>Archivo STIX 2.1 <input type="file" name="archivo" accept=".json,application/json" required data-foco-inteligencia="archivo-anyrun"></label>
-        <button type="submit" class="bt" data-foco-inteligencia="enviar-anyrun">Importar archivo</button>
-      </fieldset>
-    </form>
-    <p class="nota" role="status" data-aviso-anyrun>{{$.AvisoANYRUN}}</p>
-  </details>
-  {{end}}
-
-  <span class="nota" role="status" data-aviso-inteligencia>{{.Aviso}}</span>
-  {{if or .Pendiente .PuedeConsultar}}
-  <div class="acciones-inteligencia">
-    {{if .Pendiente}}
-    <span class="nota" role="status" tabindex="-1" data-foco-inteligencia="consulta">Consulta pendiente</span>
-    {{else}}
-    <form method="post" action="/seguridad/inteligencia" data-consultar-inteligencia>
-      <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <input type="hidden" name="ip" value="{{.IP}}">
-      <input type="hidden" name="volver" value="{{.Volver}}">
-      <button type="submit" class="bt" data-foco-inteligencia="consulta">Consultar fuentes</button>
-    </form>
-    {{end}}
+  <div class="pie-columna{{if and .UltimaConsulta.IsZero (not .TieneCreditoIP2Location) (not .Aviso)}} pie-vacio{{end}}">
+    {{if not .UltimaConsulta.IsZero}}<span class="nota">Consultado <span class="mono">{{fecha .UltimaConsulta}}</span></span>{{end}}
+    {{if .TieneCreditoIP2Location}}<span class="nota">Geo: <a class="ip-link" href="https://www.ip2location.io/" target="_blank" rel="noopener noreferrer" data-foco-inteligencia="credito-ip2location">IP2Location.io</a></span>{{end}}
+    <span class="nota" role="status" data-aviso-inteligencia>{{.Aviso}}</span>
   </div>
-  {{end}}
 </section>
 {{end}}
 
-{{define "resultado-anyrun"}}
-<span class="inteligencia-proveedor">ANY.RUN</span>
-<span class="inteligencia-valor">{{if .Coincidencias}}Coincidencia en informe por IP exacta{{else if .Total}}Sin coincidencias en el catálogo local{{else}}Sin informes importados{{end}}</span>
-{{if .Total}}<span class="inteligencia-meta">Catálogo local · {{.Total}} indicadores</span>{{end}}
-{{end}}
-
 {{define "fuente-inteligencia"}}
-{{if or .BloqueRegistrado.IsValid .Datos .Enlace .Informes (and (eq .Nombre "AbuseIPDB") (eq .Estado "Consultado"))}}
-<details class="tramos-ficha inteligencia-fuente" data-detalle-fuente="{{.Nombre}}">
-  <summary data-foco-inteligencia="resumen-{{.Nombre}}">{{template "resultado-inteligencia" .}}</summary>
-  <div class="inteligencia-detalle">
-    {{if and (eq .Nombre "AbuseIPDB") (eq .Estado "Consultado")}}
-    <p class="nota">El proveedor calcula la confianza de abuso a partir de los reportes de su comunidad.</p>
-    {{end}}
-    {{if or .BloqueRegistrado.IsValid .Datos .Enlace}}
-    <dl class="inteligencia-datos">
+{{if .TieneDetalle}}
+<details class="inteligencia-fuente" data-detalle-fuente="{{.Nombre}}">
+  <summary class="fuente-cab" data-foco-inteligencia="resumen-{{.Nombre}}">
+    <span class="fuente-nombre">
+      {{.Nombre}}
+      {{if .TieneScore}}<span class="pill-abuse {{.NivelAbuso}}">{{.EtiquetaAbuso}}</span>{{end}}
+    </span>
+    <span class="fuente-resumen-movil">{{template "resumen-movil-inteligencia" .}}</span>
+  </summary>
+  <div class="fuente-cuerpo">
+    {{if .Enlace}}<a class="ip-link fuente-enlace" href="{{.Enlace}}" target="_blank" rel="noopener noreferrer" data-foco-inteligencia="enlace-{{.Nombre}}">Ver en {{.Nombre}}</a>{{end}}
+    {{if or .BloqueRegistrado.IsValid .RangoRegistrado.Desde.IsValid .Prefijo (not .UltimoReporte.IsZero) .Observado .Datos (and (eq .Nombre "RDAP") .Detalle) (and (eq .Nombre "AbuseIPDB") (eq .Estado "Sin coincidencias")) (and (eq .Nombre "IP2Location.io") .Texto)}}
+    <dl class="fuente-dl">
       {{if .BloqueRegistrado.IsValid}}
-      <dt>Primera dirección registrada</dt><dd><code>{{.RangoRegistrado.Desde}}</code></dd>
-      <dt>Última dirección registrada</dt><dd><code>{{.RangoRegistrado.Hasta}}</code></dd>
+      <dt>Bloque registrado</dt><dd><code>{{.BloqueRegistrado}}</code></dd>
+      <dt>Rango</dt><dd><code>{{.RangoRegistrado.Desde}}</code> – <code>{{.RangoRegistrado.Hasta}}</code></dd>
+      {{else if .RangoRegistrado.Desde.IsValid}}
+      <dt>Rango</dt><dd><code>{{.RangoRegistrado.Desde}}</code> – <code>{{.RangoRegistrado.Hasta}}</code></dd>
       {{end}}
-      {{range .Datos}}<dt>{{.Nombre}}</dt><dd>{{.Valor}}</dd>{{end}}
-      {{if .Enlace}}<dt>Fuente</dt><dd><a class="ip" href="{{.Enlace}}" target="_blank" rel="noopener noreferrer" data-foco-inteligencia="enlace-{{.Nombre}}">Ver en {{.Nombre}}</a></dd>{{end}}
+      {{if .Prefijo}}
+      <dt>Prefijo anunciado</dt><dd><code>{{.Prefijo}}</code></dd>
+      {{if not .Vencido}}<dt>Otras IP en captura</dt><dd class="mono"><b>{{.OtrasEnPrefijo}}</b></dd>{{end}}
+      {{end}}
+      {{if and (eq .Nombre "AbuseIPDB") (eq .Estado "Sin coincidencias")}}
+      <dt>Reportes (30 d)</dt><dd>Sin reportes en los últimos 30 días</dd>
+      {{end}}
+      {{if and (eq .Nombre "IP2Location.io") .Texto}}
+      <dt>Proxy</dt><dd>{{.Texto}}</dd>
+      {{end}}
+      {{range .Datos}}
+      <dt>{{.Nombre}}</dt><dd>{{if or (eq .Nombre "Puertos observados por Shodan") (eq .Nombre "Contacto de abuso")}}<code>{{.Valor}}</code>{{else}}{{.Valor}}{{end}}</dd>
+      {{end}}
+      {{if not .UltimoReporte.IsZero}}
+      <dt>Último reporte</dt><dd class="mono">{{fecha .UltimoReporte}}</dd>
+      {{end}}
+      {{with .Observado}}
+      <dt>Última observación</dt><dd class="mono">{{fecha .}}</dd>
+      {{end}}
+      {{if and (eq .Nombre "RDAP") .Detalle}}
+      <dt>Entidad</dt><dd>{{.Detalle}}</dd>
+      {{end}}
     </dl>
     {{end}}
-    {{if .Informes}}
-    <p class="nota">Análisis históricos recientes</p>
-    <ul>
-      {{range .Informes}}
-      <li><a class="ip" href="{{.Enlace}}" target="_blank" rel="noopener noreferrer" data-foco-inteligencia="informe-{{.Enlace}}">{{.Dominio}}</a>{{if not .Fecha.IsZero}} · {{fecha .Fecha}}{{end}}</li>
+    {{if .CategoriasVista}}
+    <div class="top-cat-titulo">Categorías de ataque (30 d)</div>
+    <ul class="top-cats {{.NivelAbuso}}">
+      {{range .CategoriasVista}}
+      <li class="top-cat">
+        <span class="top-cat-nom">{{.Nombre}}</span>
+        <span class="top-cat-num">{{.Veces}}</span>
+        <svg class="top-cat-bar" viewBox="0 0 100 3" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="top-cat-fill" x="0" y="0" width="{{.Porcentaje}}" height="3" rx="1.5"></rect>
+        </svg>
+      </li>
       {{end}}
     </ul>
     {{end}}
+    {{if .Informes}}
+    {{if .Texto}}<p class="nota">{{.Texto}}</p>{{end}}
+    <ul class="lista-links">
+      {{range .Informes}}
+      <li><a class="ip-link" href="{{.Enlace}}" target="_blank" rel="noopener noreferrer" data-foco-inteligencia="informe-{{.Enlace}}">{{.Dominio}}</a>{{if not .Fecha.IsZero}}<span class="mono">{{dia .Fecha}}</span>{{end}}</li>
+      {{end}}
+    </ul>
+    {{else if and (or (eq .Nombre "urlscan.io") (eq .Nombre "RIPEstat") (eq .Nombre "Shodan")) (not .Prefijo) (not .Datos) .Texto}}
+    <p class="nota">{{.Texto}}</p>
+    {{end}}
+    {{if and .Detalle (ne .Nombre "RDAP") (ne .Nombre "urlscan.io") (ne .Nombre "IP2Location.io")}}
+    <p class="nota">{{.Detalle}}</p>
+    {{end}}
+    {{if .Vencido}}<p class="nota">Consulta vencida</p>{{end}}
+    {{if and (eq .Estado "Cuota temporal") (not .Vencido)}}<p class="nota">Reintento desde {{fecha .Hasta}}</p>{{end}}
   </div>
 </details>
 {{else}}
-<div class="inteligencia-fuente inteligencia-fuente-simple">{{template "resultado-inteligencia" .}}</div>
+<div class="inteligencia-fuente inteligencia-fuente-simple">
+  <div class="fuente-cab-simple">
+    <span class="fuente-nombre">{{.Nombre}}</span>
+    <span class="nota">{{if .Texto}}{{.Texto}}{{else}}{{.Estado}}{{end}}</span>
+  </div>
+  {{if and (eq .Estado "Cuota temporal") (not .Vencido)}}<p class="nota">Reintento desde {{fecha .Hasta}}</p>{{end}}
+</div>
 {{end}}
 {{end}}
 
-{{define "resultado-inteligencia"}}
-<span class="inteligencia-proveedor">{{.Nombre}}</span>
-<span class="inteligencia-valor">
-  {{if .BloqueRegistrado.IsValid}}Bloque registrado · <code>{{.BloqueRegistrado}}</code>
-  {{else if .RangoRegistrado.Desde.IsValid}}Rango registrado · <code>{{.RangoRegistrado.Desde}}</code> – <code>{{.RangoRegistrado.Hasta}}</code>
-  {{else if .Prefijo}}Prefijo anunciado · <code>{{.Prefijo}}</code>
-  {{else if and (eq .Nombre "AbuseIPDB") (eq .Estado "Consultado")}}Confianza de abuso <b>{{.Texto}}</b> en 30 días
-  {{else if .Texto}}{{.Texto}}
-  {{else}}{{.Estado}}{{end}}
-</span>
-{{if .Vencido}}<span class="inteligencia-meta">Consulta vencida</span>{{end}}
-{{if and .Prefijo (not .Vencido)}}<span class="inteligencia-meta">Otras IP del prefijo en la captura conservada · <b>{{.OtrasEnPrefijo}}</b></span>{{end}}
-{{if or .Detalle .Observado (not .UltimoReporte.IsZero) (not .Consultado.IsZero) (eq .Estado "Cuota temporal")}}
-<span class="inteligencia-meta">
-  {{if .Detalle}}{{.Detalle}}. {{end}}
-  {{if not .UltimoReporte.IsZero}}Último reporte {{fecha .UltimoReporte}}. {{end}}
-  {{with .Observado}}Última observación {{fecha .}}. {{end}}
-  {{if not .Consultado.IsZero}}Consulta {{fecha .Consultado}}. {{end}}
-  {{if and (eq .Estado "Cuota temporal") (not .Vencido)}}Reintento desde {{fecha .Hasta}}.{{end}}
-</span>
-{{end}}
+{{define "resumen-movil-inteligencia"}}
+{{- if .BloqueRegistrado.IsValid}}<code>{{.BloqueRegistrado}}</code>
+{{- else if .RangoRegistrado.Desde.IsValid}}<code>{{.RangoRegistrado.Desde}}</code> – <code>{{.RangoRegistrado.Hasta}}</code>
+{{- else if .Prefijo}}<code>{{.Prefijo}}</code>{{if and (not .Vencido) (gt .OtrasEnPrefijo 0)}} · {{.OtrasEnPrefijo}} IP más{{end}}
+{{- else if .TieneScore}}{{if eq .Estado "Sin coincidencias"}}Sin reportes en 30 d{{else}}{{.Texto}}{{end}}
+{{- else if .Texto}}{{.Texto}}
+{{- else}}{{.Estado}}{{end -}}
 {{end}}
