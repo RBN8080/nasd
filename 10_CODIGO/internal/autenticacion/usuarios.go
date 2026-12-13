@@ -71,14 +71,16 @@ type Usuario struct {
 	Credencial string
 }
 
-// LongitudMinimaUsuario es el mínimo para una cuenta de usuario.
+// LongitudMinimaUsuario es el mínimo para una cuenta no privilegiada (ADR-0117).
 //
-// Es MÁS estricto que LongitudMinima (12), y a propósito: aquel número se
-// razonó cuando la web iba sin TLS y sin Internet entrante —lo dice su propio
-// comentario—, y hoy ninguna de las dos cosas es cierta. Una cuenta nueva es
-// alcanzable desde Internet desde el primer minuto, así que se le exige lo
-// mismo que a la del superusuario (ADR-0047).
-const LongitudMinimaUsuario = 14
+// Las cuentas del registro solo acceden a la web dentro de su jaula
+// homeUsers/<nombre> (sin SMB y con 403 en las rutas administrativas). Bajo
+// privilegio estratificado (Saltzer y Schroeder, 1975; NIST SP 800-53 AC-6),
+// 10 runas con PBKDF2-SHA256 de 600 000 iteraciones (OWASP) y límite en línea
+// de 5 intentos / 5 min (NIST SP 800-63B §5.1.1.2) equilibran usabilidad y
+// resistencia a fuerza bruta en línea; el superusuario + SMB conserva 14
+// caracteres en 07_credencial_web.sh (ADR-0047).
+const LongitudMinimaUsuario = 10
 
 // Registro es el conjunto de cuentas, cargado en memoria y respaldado por un
 // archivo de texto. Se mantiene en un slice y no en un mapa para que el orden
@@ -339,15 +341,15 @@ func (r *Registro) Alta(nombre, clave string) error {
 	if err := NombreValido(nombre); err != nil {
 		return err
 	}
-	// Derivar ya exige LongitudMinima (12); aquí se pide más, y el porqué
-	// está junto a la constante.
 	if len([]rune(clave)) < LongitudMinimaUsuario {
 		return fmt.Errorf("%w: mínimo %d caracteres para una cuenta de usuario",
 			ErrClaveCorta, LongitudMinimaUsuario)
 	}
 	// La derivación cuesta ~3.6 s en el nodo y NO se hace con el cerrojo
 	// tomado: bloquearía todo intento de acceso durante esos segundos.
-	linea, err := Derivar(clave, r.iteraciones)
+	// Se invoca derivar directamente porque Derivar exige LongitudMinima (12)
+	// para la credencial del superusuario (ADR-0117).
+	linea, err := derivar(clave, r.iteraciones)
 	if err != nil {
 		return err
 	}
@@ -360,8 +362,6 @@ func (r *Registro) Alta(nombre, clave string) error {
 	if len(r.usuarios) >= maxUsuarios {
 		return fmt.Errorf("el registro admite como máximo %d usuarios", maxUsuarios)
 	}
-	// Derivar ya exige LongitudMinima (12); aquí se pide más, y el porqué
-	// está junto a la constante.
 	r.usuarios = append(r.usuarios, Usuario{Nombre: nombre, Credencial: linea})
 	if err := r.guardar(); err != nil {
 		// Se deshace en memoria: si no se pudo guardar, el registro que

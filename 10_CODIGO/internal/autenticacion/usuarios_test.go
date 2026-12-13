@@ -1,6 +1,7 @@
 package autenticacion
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -154,11 +155,21 @@ func TestUnRegistroQueNoExisteNoEsUnError(t *testing.T) {
 	}
 }
 
-// Una cuenta nueva es alcanzable desde Internet desde el primer minuto.
-func TestUnaCuentaNuevaExigeCatorceCaracteres(t *testing.T) {
+// Una cuenta no privilegiada exige al menos diez runas (ADR-0117):
+// 9 fallan con ErrClaveCorta; 10 (incluyendo runas multibyte) pasan y verifican.
+func TestUnaCuentaNuevaExigeDiezCaracteres(t *testing.T) {
 	r := registroVacio(t)
-	if err := r.Alta("juan", "trece-carac"); err == nil {
-		t.Error("aceptó una contraseña por debajo del mínimo de una cuenta")
+	if err := r.Alta("juan", "nueve-car"); !errors.Is(err, ErrClaveCorta) {
+		t.Errorf("con 9 runas: err = %v; se esperaba ErrClaveCorta", err)
+	}
+	if err := r.Alta("juan", "diez-cara!"); err != nil {
+		t.Fatalf("con 10 runas falló Alta: %v", err)
+	}
+	if !r.Verifica("juan", "diez-cara!") {
+		t.Error("no verifica la contraseña de 10 runas recién dada de alta")
+	}
+	if err := r.Alta("ana", "nueve-cañ"); !errors.Is(err, ErrClaveCorta) {
+		t.Errorf("con 9 runas (10 bytes UTF-8): err = %v; se esperaba ErrClaveCorta", err)
 	}
 }
 

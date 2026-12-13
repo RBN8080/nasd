@@ -51,6 +51,10 @@ func Derivar(clave string, iteraciones int) (string, error) {
 	if len([]rune(clave)) < LongitudMinima {
 		return "", fmt.Errorf("%w: mínimo %d caracteres", ErrClaveCorta, LongitudMinima)
 	}
+	return derivar(clave, iteraciones)
+}
+
+func derivar(clave string, iteraciones int) (string, error) {
 	sal := make([]byte, tamanoSal)
 	if _, err := rand.Read(sal); err != nil {
 		return "", fmt.Errorf("generar la sal: %w", err)

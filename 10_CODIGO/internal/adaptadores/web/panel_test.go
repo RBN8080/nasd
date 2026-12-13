@@ -125,14 +125,14 @@ func TestAltaDeUsuarioDesdeElPanel(t *testing.T) {
 	}
 }
 
-// Registro.Alta ya exige 14 caracteres (LongitudMinimaUsuario); el panel no
-// debe silenciar ese error ni crear la cuenta de todos modos.
+// Registro.Alta exige 10 caracteres (LongitudMinimaUsuario, ADR-0117); el panel
+// no debe silenciar ese error ni crear la cuenta de todos modos, y sí aceptar 10.
 func TestAltaConClaveCortaNoCreaLaCuenta(t *testing.T) {
 	s, _ := servidorMultiusuario(t)
 
 	w := postConSesion(t, s, "/administracion/alta", url.Values{
 		"nombre": {"nueva"},
-		"clave":  {"corta"},
+		"clave":  {"nueve-123"},
 	})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("alta con clave corta -> %d; se esperaba 303 (redirige con el error)", w.Code)
@@ -142,6 +142,25 @@ func TestAltaConClaveCortaNoCreaLaCuenta(t *testing.T) {
 	}
 	if _, existe := s.usuarios.Buscar("nueva"); existe {
 		t.Error("se creó una cuenta con una clave por debajo del mínimo")
+	}
+
+	w10 := postConSesion(t, s, "/administracion/alta", url.Values{
+		"nombre": {"nueva"},
+		"clave":  {"diez-car10"},
+	})
+	if w10.Code != http.StatusSeeOther {
+		t.Fatalf("alta con 10 caracteres -> %d; se esperaba 303", w10.Code)
+	}
+	if loc := w10.Header().Get("Location"); strings.Contains(loc, "err=1") {
+		t.Errorf("Location = %q; no se esperaba err=1 con 10 caracteres", loc)
+	}
+	if _, existe := s.usuarios.Buscar("nueva"); !existe {
+		t.Error("no se creó la cuenta con 10 caracteres")
+	}
+
+	cuerpo := peticionConSesion(t, s, "/administracion").Body.String()
+	if !strings.Contains(cuerpo, `minlength="10"`) || !strings.Contains(cuerpo, "Mínimo 10 caracteres.") {
+		t.Error("la plantilla de administración no refleja el mínimo de 10 caracteres")
 	}
 }
 
