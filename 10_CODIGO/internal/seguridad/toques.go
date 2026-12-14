@@ -48,6 +48,10 @@ type Historial struct {
 	Total int64
 
 	Desde time.Time
+
+	// DelRele son los toques apartados por venir del relé del VPS (ADR-0122):
+	// su conexión, si llegó a serlo, ya consta con el origen real.
+	DelRele int
 }
 
 func (h Historial) EnVentana(desde, hasta time.Time) []Toque {
@@ -110,7 +114,7 @@ func LeerToques(ruta string, desde time.Time) (Historial, error) {
 		// ClasificarRed: el IPv6 público de casa vive en el anillo de fuera.
 		// Se toma el mínimo en vez de fiarse de que la primera línea sea la más
 		// antigua, porque el orden lo garantiza otro programa.
-		if privadaPorProtocolo(t.Origen) {
+		if privadaPorProtocolo(t.Origen) || EsDelRele(t.Origen) {
 			leidos = append(leidos, t)
 			continue
 		}
@@ -126,9 +130,19 @@ func LeerToques(ruta string, desde time.Time) (Historial, error) {
 	// EL DESCARTE DE LO DE CASA, en un solo sitio. Va después de leer y no al
 	// vuelo para que el orden del archivo mande y no el de las comprobaciones.
 	out := make([]Toque, 0, len(leidos))
+	delRele := 0
 	for i := len(leidos) - 1; i >= 0; i-- { // del más reciente al más antiguo
 		t := leidos[i]
 		if !ClasificarRed(t.Origen).DeFuera() {
+			continue
+		}
+		// EL RELÉ, en la misma frontera y por el mismo motivo (ADR-0122): no
+		// es quien toca, es el camino por el que tocó alguien cuya conexión ya
+		// consta con su dirección real.
+		if EsDelRele(t.Origen) {
+			if desde.IsZero() || !t.Momento.Before(desde) {
+				delRele++
+			}
 			continue
 		}
 		if !desde.IsZero() && t.Momento.Before(desde) {
@@ -136,7 +150,7 @@ func LeerToques(ruta string, desde time.Time) (Historial, error) {
 		}
 		out = append(out, t)
 	}
-	return Historial{Hay: true, Toques: out, Total: total, Desde: primer}, nil
+	return Historial{Hay: true, Toques: out, Total: total, Desde: primer, DelRele: delRele}, nil
 }
 
 // privadaPorProtocolo es el criterio de direccion_privada de nas-sensor: lo que

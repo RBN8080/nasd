@@ -59,3 +59,41 @@ func TestElEjemploNoConfiaEnNingunProxy(t *testing.T) {
 		t.Errorf("el ejemplo confía en %v; debe dejar red.proxy_confiable comentada", c.ProxyConfiable)
 	}
 }
+
+// red.sondas_propias — ADR-0122. Solo direcciones globales de Internet.
+func TestSondasPropias(t *testing.T) {
+	for _, caso := range []struct {
+		nombre string
+		toml   string
+		espera []string // nil = debe fallar
+	}{
+		{"ausente", "", []string{}},
+		{"IPv4 global", "[red]\nsondas_propias = \"192.0.2.53\"\n", []string{"192.0.2.53"}},
+		{"IPv4 e IPv6", "[red]\nsondas_propias = \"192.0.2.53, 3fff:9d0:2000:239::498:b811\"\n", []string{"192.0.2.53", "3fff:9d0:2000:239::498:b811"}},
+		{"privada: ya es de casa", "[red]\nsondas_propias = \"192.168.1.30\"\n", nil},
+		{"bucle local", "[red]\nsondas_propias = \"127.0.0.1\"\n", nil},
+		{"forma ::ffff:", "[red]\nsondas_propias = \"::ffff:192.0.2.53\"\n", nil},
+		{"con zona", "[red]\nsondas_propias = \"fe80::1%eth0\"\n", nil},
+		{"prefijo", "[red]\nsondas_propias = \"198.44.54.0/24\"\n", nil},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			c, err := conTOML(t, caso.toml)
+			if caso.espera == nil {
+				if err == nil {
+					t.Fatalf("se aceptó %v", c.SondasPropias)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Cargar: %v", err)
+			}
+			var leidas []string
+			for _, ip := range c.SondasPropias {
+				leidas = append(leidas, ip.String())
+			}
+			if !slices.Equal(leidas, caso.espera) {
+				t.Fatalf("SondasPropias = %v; se esperaba %v", leidas, caso.espera)
+			}
+		})
+	}
+}

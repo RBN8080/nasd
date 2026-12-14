@@ -60,6 +60,15 @@ puerto_tls = 443
 # escribe 05_instalar_servicio.sh; aquí queda comentada a propósito.
 # proxy_confiable = "3fff:9d0:2000:239::498:b811"
 
+# --- Sondas propias (ADR-0122) -----------------------------------------------
+#
+# Orígenes REALES de la propia infraestructura que tocan el nodo por oficio: hoy,
+# la IPv4 del VPS, desde donde la sonda de 08 pide /acceso cada minuto. No
+# cuentan como conexión de un tercero ni en los SLI; siguen en el diario. No
+# cambian ningún permiso. Solo direcciones globales; varias, separadas por comas.
+# En el nodo la escribe 05_instalar_servicio.sh; aquí queda comentada.
+# sondas_propias = "192.0.2.53"
+
 [tls]
 # Rutas del par que emite Certbot por DNS-01. Si se dejan VACÍAS o se borra
 # esta sección, nasd sirve solo HTTP — que es el estado correcto antes de

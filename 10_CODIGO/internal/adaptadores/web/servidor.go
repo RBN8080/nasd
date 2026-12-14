@@ -824,8 +824,16 @@ func (s *Servidor) conRegistro(siguiente http.Handler) http.Handler {
 		// Los indicadores se anotan AQUÍ y no en cada manejador, a propósito:
 		// así ninguna ruta futura puede quedarse fuera de la medición por
 		// olvido. Es el mismo motivo por el que el registro vive aquí.
-		s.contadores.anotarRespuesta(cap.estado, cap.bytes, duracion,
-			clasificar(r.Method, r.URL.Path))
+		//
+		// LA SONDA PROPIA NO SE CUENTA (ADR-0122): 1440 GET /acceso al día con
+		// 200 inflarían el derecibodor del SLI-1 y taparían los 5xx reales.
+		// Solo si el origen lo declaró el proxy de confianza: por ningún otro
+		// camino puede llegar esa dirección, y así lo exige el código.
+		sonda := porProxy(r) && seguridad.EsSondaPropia(ipDe(r))
+		if !sonda {
+			s.contadores.anotarRespuesta(cap.estado, cap.bytes, duracion,
+				clasificar(r.Method, r.URL.Path))
+		}
 
 		// Y el historial de seguridad, por ese MISMO motivo y en ese mismo
 		// sitio: un rechazo futuro que nadie clasifique aparecerá igualmente,
@@ -876,6 +884,9 @@ func (s *Servidor) conRegistro(siguiente http.Handler) http.Handler {
 		// garantía se pueda reconstruir después.
 		if porProxy(r) {
 			campos = append(campos, "via", "proxy")
+		}
+		if sonda {
+			campos = append(campos, "sonda", "propia")
 		}
 		s.reg.Info("peticion", campos...)
 	})

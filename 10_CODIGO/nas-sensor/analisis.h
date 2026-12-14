@@ -34,4 +34,12 @@ int leer_total(const char *linea, unsigned long long *total);
 // Devuelve 1 si es privada; 0 si no, o si el texto no se reconoce.
 int direccion_privada(const char *origen);
 
+// misma_direccion says whether two addresses written as text are the SAME
+// address, whatever their spelling: the sensor writes IPv6 in long form
+// ("2001:db8:0:0:0:0:0:1") and a configuration usually brings the short one
+// ("2001:db8::1"). Parsed with inet_pton, so a text that is not an address
+// never matches anything. Used for the relay ring (ADR-0122).
+// Returns 1 if both parse and are equal; 0 otherwise.
+int misma_direccion(const char *a, const char *b);
+
 #endif

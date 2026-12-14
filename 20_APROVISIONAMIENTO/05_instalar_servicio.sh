@@ -238,6 +238,26 @@ else
   aviso "Sin direccion_tls en $CONFIG: no hay 443 al que aplicar el proxy de confianza."
 fi
 
+# --- Sondas propias: lo que toca el nodo por oficio, no por visita (ADR-0122) -
+#
+# La sonda del panel de estado de example.org/access/ (08) pide /acceso cada
+# minuto desde el VPS, por IPv4, así que llega con este origen en la línea
+# PROXY. No cuenta como conexión de un tercero ni en los SLI; sigue en el
+# diario, marcada. No cambia ningún permiso: sigue siendo Internet.
+SONDAS_PROPIAS="192.0.2.53"   # IPv4 del VPS de 06
+if grep -q '^proxy_confiable = ' "$CONFIG"; then
+  if grep -q '^sondas_propias = ' "$CONFIG"; then
+    sed -i "s|^sondas_propias = .*|sondas_propias = \"$SONDAS_PROPIAS\"|" "$CONFIG"
+    echo "sondas_propias fijado a $SONDAS_PROPIAS en $CONFIG."
+  else
+    sed -i "/^proxy_confiable = /a\\
+\\
+# Sondas propias (ADR-0122): no cuentan como visita ni en los SLI.\\
+sondas_propias = \"$SONDAS_PROPIAS\"" "$CONFIG"
+    verde "sondas_propias añadido a $CONFIG (ADR-0122)."
+  fi
+fi
+
 echo
 echo "== Unidad systemd =="
 cat > "$UNIDAD" <<'EOF'

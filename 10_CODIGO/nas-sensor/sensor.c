@@ -46,9 +46,19 @@
 // household cannot push out what came from outside. Deciding what is HOME is
 // still nasd's job: the home's public IPv6 stays in the outside ring.
 //
+// AMENDED BY ADR-0122: A THIRD RING FOR THE RELAY. Every IPv4 client reaches
+// the node through the VPS of 06, which splits by SNI and prepends a PROXY v1
+// line (ADR-0115). This program sees the VPS's SYN, never the client; nasd
+// records that connection with the REAL origin after reading the line. On
+// 2026-12-14 the VPS was the top "outside" source (398 SYNs), and the probe of
+// 08's status panel adds 1440 a day: in the outside ring they would push out
+// the strangers this sensor exists to remember. The relay addresses are given
+// on the command line and their SYNs go to their own ring. The program still
+// records EVERYTHING; what the relay means is still nasd's call.
+//
 // INTERFACE
 //
-//   nas-sensor <output-file>
+//   nas-sensor <output-file> [<relay-address> ...]   (up to RELES_MAX)
 //
 //   Captures until SIGTERM or SIGINT. Flushes every 60 s and on exit.
 //   Exit code: 0 if it finished cleanly, 2 if it could not work.
@@ -88,6 +98,7 @@
 #define PAQUETE_MAX 256u  // solo hacen falta cabeceras; el cuerpo no se lee
 #define RUTA_MAX 512u
 #define SEGUNDOS_VOLCADO 60
+#define RELES_MAX 4u      // relay addresses accepted on the command line
 
 struct anillo {
   struct toque t[CAPACIDAD];
@@ -95,9 +106,23 @@ struct anillo {
   unsigned poblados;
 };
 
-// Dos anillos (ADR-0101): lo que llega de fuera y lo de direcciones privadas.
+// Tres anillos: lo que llega de fuera y lo de direcciones privadas (ADR-0101),
+// y lo que llega por el rele del VPS (ADR-0122).
 static struct anillo de_fuera;
 static struct anillo privadas;
+static struct anillo rele;
+
+static const char *reles[RELES_MAX];
+static unsigned n_reles;
+
+static int del_rele(const char *origen) {
+  for (unsigned i = 0; i < n_reles; i++) {
+    if (misma_direccion(origen, reles[i])) {
+      return 1;
+    }
+  }
+  return 0;
+}
 
 static unsigned long long total;
 
@@ -109,7 +134,9 @@ static void al_recibir_senal(int s) {
 }
 
 static void anotar(const struct toque *t) {
-  struct anillo *a = direccion_privada(t->origen) ? &privadas : &de_fuera;
+  struct anillo *a = del_rele(t->origen)            ? &rele
+                     : direccion_privada(t->origen) ? &privadas
+                                                    : &de_fuera;
   a->t[a->siguiente] = *t;
   a->siguiente = (a->siguiente + 1u) % CAPACIDAD;
   if (a->poblados < CAPACIDAD) {
@@ -146,22 +173,30 @@ static int volcar(const char *ruta) {
   if (f == NULL) {
     return -1;
   }
-  fprintf(f, "# Historial de toques -- %u de fuera y %u privados como mucho, del mas antiguo al mas reciente.\n",
-          CAPACIDAD, CAPACIDAD);
+  fprintf(f, "# Historial de toques -- %u de fuera, %u privados y %u del rele como mucho, del mas antiguo al mas reciente.\n",
+          CAPACIDAD, CAPACIDAD, CAPACIDAD);
   fprintf(f, "# Un toque por linea: instante origen puerto tipo.\n");
   fprintf(f, "# total-visto: %llu\n", total);
 
-  // Los dos anillos mezclados por instante: el archivo sigue siendo UNA lista
+  // Los tres anillos mezclados por instante: el archivo sigue siendo UNA lista
   // cronologica, y al releerlo cada linea vuelve a su anillo.
-  unsigned i = 0, j = 0;
-  while (i < de_fuera.poblados || j < privadas.poblados) {
-    if (j >= privadas.poblados ||
-        (i < de_fuera.poblados &&
-         antiguo(&de_fuera, i)->momento <= antiguo(&privadas, j)->momento)) {
-      escribir_toque(f, antiguo(&de_fuera, i++));
-    } else {
-      escribir_toque(f, antiguo(&privadas, j++));
+  const struct anillo *anillos[3] = {&de_fuera, &privadas, &rele};
+  unsigned pos[3] = {0, 0, 0};
+  for (;;) {
+    int elegido = -1;
+    for (int k = 0; k < 3; k++) {
+      if (pos[k] >= anillos[k]->poblados) {
+        continue;
+      }
+      if (elegido < 0 || antiguo(anillos[k], pos[k])->momento <
+                             antiguo(anillos[elegido], pos[elegido])->momento) {
+        elegido = k;
+      }
     }
+    if (elegido < 0) {
+      break;
+    }
+    escribir_toque(f, antiguo(anillos[elegido], pos[elegido]++));
   }
 
   if (fflush(f) != 0 || fsync(fileno(f)) != 0) {
@@ -284,9 +319,18 @@ static int capturar(const char *ruta) {
 }
 
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    fprintf(stderr, "uso: nas-sensor <archivo-de-salida>\n");
+  if (argc < 2 || (unsigned)argc > 2u + RELES_MAX) {
+    fprintf(stderr, "uso: nas-sensor <archivo-de-salida> [<direccion-del-rele> ...]\n");
     return 2;
+  }
+  // Each relay address must parse: a typo here would silently send the VPS
+  // back into the outside ring, which is the failure this ring exists to fix.
+  for (int i = 2; i < argc; i++) {
+    if (!misma_direccion(argv[i], argv[i])) {
+      fprintf(stderr, "nas-sensor: direccion del rele ilegible: %s\n", argv[i]);
+      return 2;
+    }
+    reles[n_reles++] = argv[i];
   }
   if (strlen(argv[1]) + 5u >= RUTA_MAX) {
     fprintf(stderr, "nas-sensor: la ruta es demasiado larga\n");

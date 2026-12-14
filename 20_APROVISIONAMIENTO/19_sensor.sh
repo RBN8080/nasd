@@ -23,6 +23,7 @@ USUARIO=nassensor
 UNIDAD=/etc/systemd/system/nas-sensor.service
 BINARIO=/usr/local/bin/nas-sensor
 SALIDA=/var/lib/nas-sensor/toques
+CONFIG_NASD=/etc/nasd/nasd.toml
 
 rojo()  { printf '\033[31m%s\033[0m\n' "$*"; }
 verde() { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -48,6 +49,24 @@ else
   echo "El usuario «$USUARIO» ya existe."
 fi
 
+# EL RELÉ DEL VPS VA A SU PROPIO ANILLO (ADR-0122). Es la misma dirección que
+# nasd trata como proxy de confianza (red.proxy_confiable, ADR-0115): todo
+# cliente IPv4 entra por ella, y el sensor solo ve su SYN, no al cliente.
+# Se lee de la configuración de nasd para que no haya dos sitios que la digan.
+# Solo se admiten caracteres de dirección: el valor acaba en la línea ExecStart.
+RELES=""
+if [ -r "$CONFIG_NASD" ]; then
+  valor=$(sed -n 's/^proxy_confiable = "\(.*\)"$/\1/p' "$CONFIG_NASD" | head -n 1)
+  if [ -n "$valor" ]; then
+    if printf '%s' "$valor" | grep -Eq '^[0-9A-Fa-f:., ]+$'; then
+      RELES=$(printf '%s' "$valor" | tr ',' ' ' | xargs)
+      echo "Relé del VPS para su propio anillo: $RELES"
+    else
+      rojo "proxy_confiable de $CONFIG_NASD tiene caracteres no válidos; el sensor arranca sin relé."
+    fi
+  fi
+fi
+
 cat > "$UNIDAD" <<EOF
 [Unit]
 # Generado por 20_APROVISIONAMIENTO/19_sensor.sh — proyecto NAS.
@@ -60,7 +79,7 @@ Wants=network-online.target
 Type=exec
 User=$USUARIO
 Group=nas
-ExecStart=$BINARIO $SALIDA
+ExecStart=$BINARIO $SALIDA $RELES
 Restart=on-failure
 RestartSec=5
 
@@ -101,7 +120,8 @@ SystemCallArchitectures=native
 # cgroup_disable=memory viene en la linea de arranque del nucleo de fabrica en
 # Raspberry Pi OS, asi que ese techo NUNCA ha estado en vigor en este nodo
 # (medido el 2026-08-15). Aqui el techo real es que el programa no reserva
-# memoria dinamica en ningun momento: el anillo son ~128 KB estaticos.
+# memoria dinamica en ningun momento: los tres anillos (de fuera, privados y
+# rele, ADR-0122) son ~384 KB estaticos.
 
 [Install]
 WantedBy=multi-user.target

@@ -93,6 +93,21 @@ type Config struct {
 	// separadas por comas: el lector mínimo no admite arrays (toml.go).
 	ProxyConfiable []netip.Addr
 
+	// SondasPropias son orígenes REALES —los que declara la línea PROXY del
+	// proxy de confianza— que pertenecen a la propia infraestructura y tocan
+	// el nodo por oficio, no por visita: hoy, la IPv4 del VPS de 06, desde
+	// donde la sonda del panel de /access/ de 08 pide /acceso cada minuto
+	// (ADR-0122). Sus conexiones y peticiones no cuentan como visitas de
+	// terceros ni en los SLI; se siguen registrando en el diario, marcadas.
+	//
+	// NO CAMBIA NINGÚN PERMISO: siguen siendo Internet para la sesión, la
+	// puerta y la cuarentena. Dar trato de casa a una dirección del VPS haría
+	// que comprometer el VPS diera las acciones que solo se hacen desde casa.
+	//
+	// VACÍA POR OMISIÓN. En el TOML es «red.sondas_propias», direcciones
+	// separadas por comas, IPv4 o IPv6 global.
+	SondasPropias []netip.Addr
+
 	// Rutas del certificado. Si CUALQUIERA de las dos está vacía, TLS queda
 	// apagado y nasd sirve solo HTTP — que es el estado válido antes de que
 	// Certbot haya emitido nada.
@@ -433,6 +448,13 @@ func Cargar(ruta string) (Config, error) {
 			}
 			c.ProxyConfiable = lista
 		}
+		if s, ok := v["red.sondas_propias"]; ok {
+			lista, err := sondasPropias(s)
+			if err != nil {
+				return c, fmt.Errorf("red.sondas_propias: %w", err)
+			}
+			c.SondasPropias = lista
+		}
 		if s, ok := v["tls.certificado"]; ok {
 			c.Certificado = s
 		}
@@ -580,6 +602,31 @@ func proxiesConfiables(s string) ([]netip.Addr, error) {
 		}
 		if !ip.Is6() || ip.Is4In6() || ip.Zone() != "" || !ip.IsGlobalUnicast() {
 			return nil, fmt.Errorf("%s: debe ser una IPv6 global sin zona; el 443 solo escucha IPv6", parte)
+		}
+		lista = append(lista, ip)
+	}
+	return lista, nil
+}
+
+// sondasPropias lee «red.sondas_propias»: direcciones separadas por comas.
+//
+// SOLO DIRECCIONES GLOBALES DE INTERNET, IPv4 o IPv6, sin zona: una privada,
+// de enlace o de bucle local ya la clasifica ClasificarRed como de casa, y
+// escribirla aquí solo serviría para confundir qué decide qué. Una IPv4 en
+// forma ::ffff: se rechaza para que cada dirección tenga UNA escritura.
+func sondasPropias(s string) ([]netip.Addr, error) {
+	var lista []netip.Addr
+	for parte := range strings.SplitSeq(s, ",") {
+		parte = strings.TrimSpace(parte)
+		if parte == "" {
+			continue
+		}
+		ip, err := netip.ParseAddr(parte)
+		if err != nil {
+			return nil, err
+		}
+		if ip.Is4In6() || ip.Zone() != "" || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+			return nil, fmt.Errorf("%s: debe ser una dirección global de Internet, sin zona", parte)
 		}
 		lista = append(lista, ip)
 	}

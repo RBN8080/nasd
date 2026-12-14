@@ -94,7 +94,11 @@ type Conexiones struct {
 	buf       []Conexion
 	siguiente int
 	total     int64
-	sucio     bool
+	// llenas son las casillas del anillo con una conexión de verdad. Ya no se
+	// deduce del total (ADR-0122): al releer se apartan las sondas propias, y
+	// el total histórico puede superar a lo que de verdad queda guardado.
+	llenas int
+	sucio  bool
 
 	ruta string
 }
@@ -124,8 +128,9 @@ func (c *Conexiones) releer() error {
 	defer f.Close()
 
 	var (
-		leidas []Conexion
-		total  int64
+		leidas    []Conexion
+		total     int64
+		apartadas int64
 	)
 	s := bufio.NewScanner(f)
 	// Una línea aquí es mucho más corta que la de un Evento —dos campos, sin
@@ -148,6 +153,12 @@ func (c *Conexiones) releer() error {
 		if err != nil {
 			return fmt.Errorf("historial de conexiones, línea %d: %w", n, err)
 		}
+		// Lo que guardó una versión anterior de la sonda propia sale al
+		// releer (ADR-0122): mismo criterio que Anotar, aplicado al pasado.
+		if EsSondaPropia(cx.Origen) {
+			apartadas++
+			continue
+		}
 		leidas = append(leidas, cx)
 	}
 	if err := s.Err(); err != nil {
@@ -159,10 +170,14 @@ func (c *Conexiones) releer() error {
 	}
 	copy(c.buf, leidas)
 	c.siguiente = len(leidas) % Capacidad
+	c.llenas = len(leidas)
 	// El maximo de los dos, por lo mismo que en Anillo.releer: un archivo sin
 	// la marca es anterior al 2026-08-18, y un total menor que lo guardado
 	// seria un archivo inconsistente.
-	c.total = max(total, int64(len(leidas)))
+	//
+	// Lo apartado al releer (ADR-0122) se descuenta del total: no fue una
+	// visita, y el total también dice cuántas casillas del anillo hay llenas.
+	c.total = max(total-apartadas, int64(len(leidas)))
 	return nil
 }
 
@@ -179,12 +194,20 @@ func (c *Conexiones) Anotar(ip netip.Addr, momento time.Time) bool {
 	if !ClasificarRed(ip).DeFuera() {
 		return false
 	}
+	// La sonda de la propia infraestructura (ADR-0122) tampoco es una visita:
+	// 1440 al día expulsarían del anillo a los terceros que sí lo son.
+	if EsSondaPropia(ip) {
+		return false
+	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.buf[c.siguiente] = Conexion{Momento: momento, Origen: ip}
 	c.siguiente = (c.siguiente + 1) % Capacidad
 	c.total++
+	if c.llenas < Capacidad {
+		c.llenas++
+	}
 	c.sucio = true
 	return true
 }
@@ -211,7 +234,7 @@ func (c *Conexiones) EnVentana(desde, hasta time.Time) []Conexion {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	cuantas := int(min(c.total, int64(Capacidad)))
+	cuantas := c.llenas
 	out := make([]Conexion, 0, cuantas)
 	for i := range cuantas {
 		pos := (c.siguiente - 1 - i + Capacidad) % Capacidad
@@ -259,7 +282,7 @@ func (c *Conexiones) Volcar() error {
 		c.mu.Unlock()
 		return nil
 	}
-	cuantas := int(min(c.total, int64(Capacidad)))
+	cuantas := c.llenas
 	orden := make([]Conexion, 0, cuantas)
 	for i := cuantas - 1; i >= 0; i-- {
 		orden = append(orden, c.buf[(c.siguiente-1-i+Capacidad)%Capacidad])

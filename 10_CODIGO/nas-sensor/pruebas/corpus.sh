@@ -74,6 +74,22 @@ esperar() { # nombre archivo familia texto-esperado
   ok=$((ok+1))
 }
 
+esperar3() { # nombre arg1 arg2 arg3 texto-esperado (para --misma)
+  local salida ec
+  salida=$("$BIN" "$2" "$3" "$4" 2>&1); ec=$?
+  if ! sano "$1" "$salida" "$ec"; then
+    mal=$((mal+1)); return
+  fi
+  if [ "$salida" != "$5" ]; then
+    echo "  FALLO $1"
+    echo "          dijo        «$salida»"
+    echo "          se esperaba «$5»"
+    mal=$((mal+1)); return
+  fi
+  echo "  OK    $1"
+  ok=$((ok+1))
+}
+
 echo "== Lo que SI es un toque =="
 printf "${IP4_TCP}${TCP_SYN}" > "$DIR/syn4"
 esperar "IPv4 SYN a un puerto cerrado" "$DIR/syn4" 4 "origen=192.168.1.23 puerto=80 tipo=syn"
@@ -248,6 +264,18 @@ done
 # Lo que no se reconoce no es privado: se queda en el anillo que importa.
 for o in "" "300.1.2.3" "10" "abcde:0:0:0:0:0:0:1" ":" "basura"; do
   esperar "ilegible: «$o»" "--privada" "$o" "de-fuera"
+done
+
+echo
+echo "== El anillo del rele: la misma direccion, se escriba como se escriba (ADR-0122) =="
+esperar3 "rele: larga y corta" "--misma" "3fff:9d0:2000:239:0:0:498:b811" "3fff:9d0:2000:239::498:b811" "misma"
+esperar3 "rele: identica" "--misma" "3fff:9d0:2000:239::498:b811" "3fff:9d0:2000:239::498:b811" "misma"
+esperar3 "rele: mayusculas" "--misma" "3FFF:9D0:2000:239::498:B811" "3fff:9d0:2000:239::498:b811" "misma"
+esperar3 "IPv4 igual" "--misma" "192.0.2.53" "192.0.2.53" "misma"
+esperar3 "otra IPv6" "--misma" "3fff:9d0:2000:239::498:b812" "3fff:9d0:2000:239::498:b811" "distinta"
+esperar3 "IPv4 contra IPv6" "--misma" "192.0.2.53" "::ffff:192.0.2.53" "distinta"
+for o in "" "basura" "300.1.2.3" "3fff:9d0::zz" ":::"; do
+  esperar3 "ilegible: «$o»" "--misma" "$o" "$o" "distinta"
 done
 
 echo

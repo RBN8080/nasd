@@ -119,6 +119,12 @@ func ejecutar() error {
 	lan, tunel := seguridad.ConfigurarRedes(cfg.RedLAN, cfg.RedTunel)
 	reg.Info("redes de casa", "lan", lan.String(), "tunel", tunel.String())
 
+	// LA INFRAESTRUCTURA PROPIA, también antes de cargar ningún historial
+	// (ADR-0122): al releer el de conexiones se apartan las sondas propias, y
+	// LeerToques aparta el relé en cada lectura. No cambia ningún permiso.
+	rele, sondas := seguridad.ConfigurarInfraestructura(cfg.ProxyConfiable, cfg.SondasPropias)
+	reg.Info("infraestructura propia: no cuenta como visita", "rele", fmt.Sprint(rele), "sondas", fmt.Sprint(sondas))
+
 	// Y SE COMPRUEBA LO ÚNICO QUE SE PUEDE COMPROBAR SIN SALIR DEL PROCESO:
 	// que el servicio escucha dentro de la red que dice ser su casa. Si no,
 	// nada falla —esa es la desgracia— pero el nodo cuenta como extraño a

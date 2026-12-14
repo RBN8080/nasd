@@ -17,7 +17,13 @@
 //      used as an offset.
 //   5. Only headers are read. The packet body is never touched.
 
+// -std=c11 is strict ISO mode: inet_pton (POSIX) stays hidden without this,
+// and it must come before any include to take effect (same as sensor.c).
+#define _POSIX_C_SOURCE 200809L
+
 #include "analisis.h"
+
+#include <arpa/inet.h>
 
 #include <string.h>
 
@@ -396,4 +402,24 @@ int direccion_privada(const char *origen) {
   }
   return a == 10u || a == 127u || (a == 172u && b >= 16u && b <= 31u) ||
          (a == 192u && b == 168u) || (a == 169u && b == 254u);
+}
+
+// Text parsing, not packet parsing: rule 1 of this file (u8_en) is about bytes
+// a stranger wrote into a packet. These strings come from the sensor's own
+// formatting or from the command line of its unit.
+int misma_direccion(const char *a, const char *b) {
+  if (a == NULL || b == NULL) {
+    return 0;
+  }
+  int fa = strchr(a, ':') != NULL ? AF_INET6 : AF_INET;
+  int fb = strchr(b, ':') != NULL ? AF_INET6 : AF_INET;
+  if (fa != fb) {
+    return 0;
+  }
+  unsigned char x[16];
+  unsigned char y[16];
+  if (inet_pton(fa, a, x) != 1 || inet_pton(fb, b, y) != 1) {
+    return 0;
+  }
+  return memcmp(x, y, fa == AF_INET6 ? 16u : 4u) == 0;
 }
