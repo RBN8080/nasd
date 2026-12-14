@@ -7,9 +7,18 @@
 #   RNF-09            SMB1 disabled
 #   04_SEGURIDAD §5   hardening settings
 #
-# Usage: sudo ./02_instalar_samba.sh
+# Usage: sudo ./02_instalar_samba.sh [--solo-config]
+#        --solo-config  reescribe smb.conf (validado antes con testparm) y recarga
+#                       smbd con SIGHUP sin ejecutar apt-get ni cortar sesiones activas.
 
 set -euo pipefail
+
+SOLO_CONFIG=0
+case "${1:-}" in
+  "") ;;
+  --solo-config) SOLO_CONFIG=1 ;;
+  *) echo "Uso: sudo $0 [--solo-config]" >&2; exit 2 ;;
+esac
 
 PUNTO=/srv/nas
 USUARIO=nas
@@ -34,17 +43,36 @@ mountpoint -q "$PUNTO" || { rojo "$PUNTO no está montado. Ejecute antes 01_prep
 [ -d "$PUNTO/datos" ]  || { rojo "Falta $PUNTO/datos (ADR-0019)."; exit 1; }
 id -u "$USUARIO" >/dev/null 2>&1 || { rojo "Falta el usuario '$USUARIO'."; exit 1; }
 
-echo "== Instalando Samba =="
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y samba samba-common-bin
-
-echo
+if [ "$SOLO_CONFIG" -eq 0 ]; then
+  echo "== Instalando Samba =="
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y samba samba-common-bin
+  echo
+fi
 echo "== Configurando =="
 CONF=/etc/samba/smb.conf
+USUARIOS_SMB=/etc/samba/smb-usuarios.conf
 [ -f "$CONF.original" ] || cp "$CONF" "$CONF.original"
 
-cat > "$CONF" <<EOF
+# ADR-0118 — archivo incluido para recursos SMB enjaulados por usuario.
+# Se crea solo si no existe: reejecutar 02_instalar_samba.sh es idempotente
+# y conserva las cuentas SMB ya dadas de alta con 26_smb_usuario.sh.
+if [ ! -f "$USUARIOS_SMB" ]; then
+  cat > "$USUARIOS_SMB" <<'FIN_USUARIOS'
+# Generado por 20_APROVISIONAMIENTO/02_instalar_samba.sh — proyecto NAS.
+# Recursos SMB enjaulados por usuario (ADR-0118). Gestionar con 26_smb_usuario.sh.
+FIN_USUARIOS
+  chmod 0644 "$USUARIOS_SMB"
+  chown root:root "$USUARIOS_SMB"
+fi
+
+CONF_TMP=$(mktemp /etc/samba/.smb.conf.XXXXXX)
+trap 'rm -f -- "$CONF_TMP"' EXIT
+chmod 0644 "$CONF_TMP"
+chown root:root "$CONF_TMP"
+
+cat > "$CONF_TMP" <<EOF
 # Generado por 20_APROVISIONAMIENTO/02_instalar_samba.sh — proyecto NAS.
 # P1: si un cambio no está en el script, no existe. NO editar a mano.
 
@@ -64,6 +92,14 @@ cat > "$CONF" <<EOF
    map to guest = Never
    restrict anonymous = 2
    guest account = nobody
+
+   # ADR-0118 — Access-Based Share Enumeration (Samba smb.conf(5),
+   # source3/rpc_server/srvsvc/srv_srvsvc_nt.c:is_enumeration_allowed).
+   # Al listar recursos del servidor, Samba evalúa user_ok_token() (valid users)
+   # antes de anunciar cada recurso: una cuenta enjaulada solo ve su recurso
+   # personal y no descubre [datos]; el superusuario ve [datos] (que ya incluye
+   # homeUsers/) sin ruido de recursos ajenos.
+   access based share enum = yes
 
    # RN-04 / RNF-07 — solo la LAN y el túnel de la Fase 5.
    #
@@ -212,11 +248,23 @@ cat > "$CONF" <<EOF
    # convertiría un control de rutas correcto en una fuga.
    follow symlinks = no
    wide links = no
+
+# Recursos SMB enjaulados por usuario (ADR-0118), gestionados por
+# 26_smb_usuario.sh. Cada bloque abre su propia sección [<usuario>].
+include = $USUARIOS_SMB
 EOF
 
 echo "== Comprobando la sintaxis =="
+testparm -s "$CONF_TMP" >/dev/null || { rojo "smb.conf candidato tiene errores; no se tocó $CONF"; exit 1; }
+mv -f "$CONF_TMP" "$CONF"
 testparm -s >/dev/null || { rojo "smb.conf tiene errores"; exit 1; }
 verde "smb.conf válido."
+
+if [ "$SOLO_CONFIG" -eq 1 ]; then
+  systemctl reload smbd
+  verde "Configuración de Samba actualizada y smbd recargado sin cortar sesiones."
+  exit 0
+fi
 
 echo
 echo "== Contraseña de Samba para '$USUARIO' =="
