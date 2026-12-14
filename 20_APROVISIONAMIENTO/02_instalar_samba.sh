@@ -4,12 +4,16 @@
 #   D-08 / ADR-0008   a single credentialed user, no anonymous shares
 #   ADR-0019          /srv/nas/datos is shared, NOT the root of the volume
 #   ADR-0020          a single UID writes to the store
+#   ADR-0118          enjaulado por usuario (access based share enum + include)
+#   ADR-0120          resiliencia y rendimiento de subidas SMB (durable handles,
+#                     TCP keepalive, async dosmode, strict allocate, sysctl I/O)
 #   RNF-09            SMB1 disabled
 #   04_SEGURIDAD §5   hardening settings
 #
 # Usage: sudo ./02_instalar_samba.sh [--solo-config]
-#        --solo-config  reescribe smb.conf (validado antes con testparm) y recarga
-#                       smbd con SIGHUP sin ejecutar apt-get ni cortar sesiones activas.
+#        --solo-config  reescribe smb.conf y /etc/sysctl.d/99-nas-smb-io.conf
+#                       (validado antes con testparm) y recarga smbd con SIGHUP
+#                       sin ejecutar apt-get ni cortar sesiones activas.
 
 set -euo pipefail
 
@@ -68,7 +72,9 @@ FIN_USUARIOS
 fi
 
 CONF_TMP=$(mktemp /etc/samba/.smb.conf.XXXXXX)
-trap 'rm -f -- "$CONF_TMP"' EXIT
+SYSCTL_CONF=/etc/sysctl.d/99-nas-smb-io.conf
+SYSCTL_TMP=""
+trap 'rm -f -- "${CONF_TMP:-}" "${SYSCTL_TMP:-}"' EXIT
 chmod 0644 "$CONF_TMP"
 chown root:root "$CONF_TMP"
 
@@ -155,9 +161,10 @@ cat > "$CONF_TMP" <<EOF
    # Message Block (SMB) Protocol Versions 2 and 3, y el endurecimiento por
    # omisión introducido en Windows 11 24H2.
    #
-   # Coste: HMAC por paquete en un A53 sin aceleración criptográfica. Es menor
-   # que cifrar —solo firma la cabecera y el resumen, no el contenido— pero no
-   # es cero y NO está medido todavía.
+   # Coste medido en el nodo (2026-12-13): [MS-SMB2] §3.1.4.1 calcula
+   # AES-128-CMAC sobre el mensaje SMB2 completo (cabecera y carga útil);
+   # en Cortex-A53 sin aceleración AES consume ~56 % de un núcleo en subidas
+   # sostenidas por Wi-Fi. Se conserva obligatorio por ADR-0038.
    server signing = mandatory
 
    # SMB MULTICANAL DESACTIVADO. Sin esta línea, Windows no monta el recurso.
@@ -179,12 +186,49 @@ cat > "$CONF_TMP" <<EOF
    # —con el que se probaba desde el nodo— no negocia multicanal.
    server multi channel support = no
 
-   # ADR-0028 — los bloqueos de rango se proyectan a POSIX para que la web
-   # pueda verlos. Es "cortesía", no garantía: un copiar y pegar del
-   # Explorador usa share modes, que Samba gestiona en su base de datos
-   # interna y NO llegan al kernel. La garantía de RF-22 la da el rename()
-   # atómico, no esta línea.
-   posix locking = yes
+   # ADR-0120 (actualiza capa 3 de ADR-0028) — SMB2/3 Durable Handles y
+   # recuperación ante cortes breves de Wi-Fi (iOS / móviles).
+   #
+   # smb.conf(5) §durable handles exige los tres juntos: kernel oplocks = no,
+   # kernel share modes = no y posix locking = no. Con posix locking = yes,
+   # Samba desactiva en silencio los durable handles aunque durable handles = yes
+   # esté activo por omisión. La comprobación del código de nasd confirmó que
+   # la vía web nunca invoca fcntl(F_OFD_SETLK) ni flock: RF-22 descansa en
+   # no sobrescribir + rename() atómico (ADR-0024 / ADR-0028). Desactivar
+   # posix locking habilita la reanudación transparente de manejadores SMB2/3
+   # ([MS-SMB2] §3.3.1.10) sin perder ninguna garantía de concurrencia.
+   posix locking = no
+   kernel oplocks = no
+   kernel share modes = no
+   durable handles = yes
+
+   # ADR-0120 — detección rápida de sesiones Wi-Fi caídas y limpieza de
+   # bloqueos huérfanos. En SMB2/SMB3, «keepalive» y «async smb echo handler»
+   # no tienen efecto (son solo SMB1 según smb.conf(5)): la detección depende
+   # de TCP keepalive en el socket. Sin esto, Linux hereda 7200 s (2 h) y
+   # Samba conserva conexiones muertas durante deadtime=10080 (7 días).
+   # NO se fijan SO_RCVBUF ni SO_SNDBUF para preservar el auto-tuning TCP de
+   # Linux (advertencia explícita de smb.conf(5) §socket options).
+   socket options = TCP_NODELAY SO_KEEPALIVE TCP_KEEPIDLE=60 TCP_KEEPINTVL=15 TCP_KEEPCNT=4
+   deadtime = 15
+
+   # ADR-0120 — E/S asíncrona y listado rápido de carpetas grandes (fotos/vídeo).
+   # aio max threads = 16 acota el pool a 4x los núcleos del nodo frente a un
+   # disco USB 2.0 (nr_requests = 2), evitando contención de cabezales con el
+   # valor por omisión de 100 hilos.
+   # smbd async dosmode = yes paraleliza la lectura de xattrs (user.DOSATTRIB)
+   # al enumerar carpetas con cientos o miles de archivos.
+   # strict allocate = yes usa fallocate() (extents sin escribir en ext4,
+   # medido en 31 ms para 100 MiB y 182 ms para 1 GiB) para reducir la
+   # fragmentación de vídeos grandes en disco SMR y fallar de inmediato si no
+   # queda espacio.
+   # dfree cache time = 10 evita repetir statvfs() por cada foto de un lote.
+   aio read size = 1
+   aio write size = 1
+   aio max threads = 16
+   smbd async dosmode = yes
+   strict allocate = yes
+   dfree cache time = 10
 
    # Clientes Apple (iOS y macOS) — línea base recomendada por el propio
    # proyecto Samba. NO es cosmético: sin estos módulos el iPhone puede
@@ -200,6 +244,10 @@ cat > "$CONF_TMP" <<EOF
    # coincidiera con el que ven los clientes SMB — un carácter invisible al
    # final. Rompía la fidelidad del nombre entre las tres vías, que vale más
    # que el caso raro de un nombre con : * ? " < > |
+   #
+   # readdir_attr:aapl_max_access = no (ADR-0120, vfs_fruit(8)): evita calcular
+   # permisos efectivos archivo por archivo en cada SMB2 FIND sobre carpetas
+   # grandes; el acceso real sigue gobernado por valid users y force user = nas.
    #
    # DEFECTO CONOCIDO DE SAMBA 4.22.11 CON ESTOS MÓDULOS (medido el 2026-11-28
    # con strace): al borrar un archivo que tiene flujos alternos, smbd los
@@ -217,6 +265,7 @@ cat > "$CONF_TMP" <<EOF
    fruit:veto_appledouble = no
    fruit:wipe_intentionally_left_blank_rfork = yes
    fruit:delete_empty_adfiles = yes
+   readdir_attr:aapl_max_access = no
    ea support = yes
 
    # No se anuncia ni se sirve nada más que el recurso declarado (P8).
@@ -260,9 +309,40 @@ mv -f "$CONF_TMP" "$CONF"
 testparm -s >/dev/null || { rojo "smb.conf tiene errores"; exit 1; }
 verde "smb.conf válido."
 
+echo "== Perfil sysctl de escritura continua y TCP para SMB (ADR-0120) =="
+# En un nodo con <1 GiB RAM y disco SMR por USB 2.0 (bus compartido con eth0),
+# los umbrales porcentuales por omisión (dirty_background_ratio=10, dirty_ratio=20)
+# dejan acumular 65-140 MiB sucios antes de volcar, creando muros de E/S de 6-15 s
+# que disparan timeouts en clientes Wi-Fi (iOS). Acotar en bytes mantiene un
+# vaciado continuo y reduce además la ventana de pérdida ante corte de corriente
+# (D-12). Referencia: Linux Documentation/admin-guide/sysctl/vm.rst; RFC 2861/7661.
+SYSCTL_TMP=$(mktemp /etc/sysctl.d/.99-nas-smb-io.conf.XXXXXX)
+chmod 0644 "$SYSCTL_TMP"
+chown root:root "$SYSCTL_TMP"
+cat > "$SYSCTL_TMP" <<'FIN_SYSCTL'
+# Generado por 20_APROVISIONAMIENTO/02_instalar_samba.sh — proyecto NAS (ADR-0120).
+# P1: si un cambio no está en el script, no existe. NO editar a mano.
+
+# Vaciado continuo de caché de página sobre disco SMR USB 2.0 (16 MiB / 40 MiB).
+vm.dirty_background_bytes = 16777216
+vm.dirty_bytes = 41943040
+vm.dirty_writeback_centisecs = 200
+vm.dirty_expire_centisecs = 1000
+
+# Evita colapsar la ventana de congestión TCP entre archivos sucesivos por Wi-Fi
+# (RFC 2861 / RFC 7661) y amplía la cola RX ante ráfagas en el adaptador USB.
+net.ipv4.tcp_slow_start_after_idle = 0
+net.core.netdev_max_backlog = 2500
+FIN_SYSCTL
+mv -f "$SYSCTL_TMP" "$SYSCTL_CONF"
+SYSCTL_TMP=""
+SYSCTL_BIN=$(command -v sysctl || echo /usr/sbin/sysctl)
+"$SYSCTL_BIN" -p "$SYSCTL_CONF" >/dev/null
+verde "Perfil $SYSCTL_CONF aplicado."
+
 if [ "$SOLO_CONFIG" -eq 1 ]; then
   systemctl reload smbd
-  verde "Configuración de Samba actualizada y smbd recargado sin cortar sesiones."
+  verde "Configuración de Samba y sysctl actualizada; smbd recargado sin cortar sesiones."
   exit 0
 fi
 
