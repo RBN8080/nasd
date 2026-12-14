@@ -221,6 +221,9 @@ type Servidor struct {
 	// Nulo o sin ruta significa que ese indicador no se pinta, igual que las
 	// dos salidas de arriba.
 	vigiaRespaldo *respaldo.Vigia
+	// lectorSMB consulta las escrituras SMB activas al ayudante privilegiado
+	// sin bloquear el flujo de 250 ms. Nil-safe si no está configurado.
+	lectorSMB *lectorSMB
 	// arranque es cuándo se construyó este servidor.
 	//
 	// Existe para el CUERPO DEL LATIDO, y ahí sí dice algo que no se puede
@@ -372,6 +375,9 @@ type Opciones struct {
 	// y entonces su indicador no existe: no se pinta un semaforo en gris para
 	// siempre (ADR-0065).
 	RutaEstadoRespaldo string
+	// RutaEstadoSMB es el socket Unix del ayudante nas-smb-estado. Vacío lo
+	// desactiva limpiamente (pruebas o nodos sin ayudante SMB).
+	RutaEstadoSMB string
 }
 
 func Nuevo(o Opciones) (*Servidor, error) {
@@ -487,6 +493,7 @@ func Nuevo(o Opciones) (*Servidor, error) {
 		saludCanal:        o.SaludCanal,
 		saludLatido:       o.SaludLatido,
 		vigiaRespaldo:     respaldo.NuevoVigia(o.RutaEstadoRespaldo),
+		lectorSMB:         nuevoLectorSMB(o.RutaEstadoSMB),
 	}
 	s.muestreador = nuevoMuestreador(s.abrirLectorVivo)
 	s.cuentas = nuevoMuestreador(s.abrirLectorCuentas)

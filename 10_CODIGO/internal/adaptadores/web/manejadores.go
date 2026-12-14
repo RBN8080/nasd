@@ -310,6 +310,9 @@ func (s *Servidor) escribir(w http.ResponseWriter, r *http.Request, alm almacen.
 	if err != nil {
 		return err
 	}
+	s.contadores.subidasMultipartEnCurso.Add(1)
+	defer s.contadores.subidasMultipartEnCurso.Add(-1)
+
 	// Plazo por actividad sobre la lectura del cuerpo (ADR-0026).
 	n, err := io.Copy(ea, lecturaConPlazo(w, origen, s.plazoInactividad, s.tocadorDe(r)))
 	if n > 0 {
@@ -317,6 +320,7 @@ func (s *Servidor) escribir(w http.ResponseWriter, r *http.Request, alm almacen.
 	}
 	if err != nil {
 		ea.Descartar() // en datos/ no queda nada — RNF-05
+		s.contadores.subidasDescartadas.Add(1)
 		return err
 	}
 	// El camino sin JavaScript comparte los indicadores con el de tus: los dos

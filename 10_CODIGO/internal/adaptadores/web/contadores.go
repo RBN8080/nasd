@@ -60,11 +60,12 @@ type contadores struct {
 	bytesSubidos     atomic.Int64
 	bytesDescargados atomic.Int64
 
-	subidasCreadas     atomic.Int64
-	subidasConfirmadas atomic.Int64
-	subidasFallidas    atomic.Int64 // SLI-2: Confirmar() devolvió error
-	subidasDescartadas atomic.Int64
-	subidasExpiradas   atomic.Int64
+	subidasCreadas          atomic.Int64
+	subidasConfirmadas      atomic.Int64
+	subidasFallidas         atomic.Int64 // SLI-2: Confirmar() devolvió error
+	subidasDescartadas      atomic.Int64
+	subidasExpiradas        atomic.Int64
+	subidasMultipartEnCurso atomic.Int64 // POST /subir en vuelo (camino sin JS)
 
 	borrados        atomic.Int64
 	accesosFallidos atomic.Int64
@@ -90,12 +91,14 @@ type Instantanea struct {
 	BytesSubidos     int64 `json:"bytes_subidos"`
 	BytesDescargados int64 `json:"bytes_descargados"`
 
-	SubidasCreadas     int64 `json:"subidas_creadas"`
-	SubidasConfirmadas int64 `json:"subidas_confirmadas"`
-	SubidasFallidas    int64 `json:"subidas_fallidas"`
-	SubidasDescartadas int64 `json:"subidas_descartadas"`
-	SubidasExpiradas   int64 `json:"subidas_expiradas"`
-	SubidasEnCurso     int   `json:"subidas_en_curso"`
+	SubidasCreadas       int64 `json:"subidas_creadas"`
+	SubidasConfirmadas   int64 `json:"subidas_confirmadas"`
+	SubidasFallidas      int64 `json:"subidas_fallidas"`
+	SubidasDescartadas   int64 `json:"subidas_descartadas"`
+	SubidasExpiradas     int64 `json:"subidas_expiradas"`
+	SubidasEnCurso       int   `json:"subidas_en_curso"`
+	SubidasSMBEnCurso    int   `json:"subidas_smb_en_curso,omitempty"`
+	SubidasSMBDisponible bool  `json:"subidas_smb_disponible,omitempty"`
 
 	Borrados         int64 `json:"borrados"`
 	AccesosFallidos  int64 `json:"accesos_fallidos"`
@@ -176,9 +179,15 @@ func (c *contadores) anotarRespuesta(estado int, bytes int64, duracion time.Dura
 
 	switch clase {
 	case rutaListado:
-		c.listados.Add(1)
-		if duracion >= umbralListadoLento {
-			c.listadosLentos.Add(1)
+		// Solo listados servidos de verdad (200 OK). Un GET / sin sesión
+		// devuelve 303 a /acceso y un GET /ver/inexistente devuelve 404 en
+		// 0 ms; contarlos como «listados rápidos» inflaba el derecibodor y
+		// maquillaba el SLI-3 — mismo criterio que rutaDescarga debajo.
+		if estado == 200 {
+			c.listados.Add(1)
+			if duracion >= umbralListadoLento {
+				c.listadosLentos.Add(1)
+			}
 		}
 	case rutaDescarga:
 		// Solo lo que de verdad es contenido. Se exige un 2xx además de que

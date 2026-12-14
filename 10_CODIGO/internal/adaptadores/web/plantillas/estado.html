@@ -48,7 +48,7 @@
 
 {{if .Detalle}}
 <a class="velo" href="/estado" aria-label="Cerrar"></a>
-<aside class="detalle">
+<aside class="detalle" data-detalle-clave="{{.Detalle.Clave}}">
   <div class="dvw">
     {{with .Detalle}}
     <div class="dc">
@@ -57,15 +57,13 @@
     </div>
     <div class="db">
       <div class="h">Medido</div>
-      <div class="dp"><span>Valor</span><b>{{.Valor}}</b></div>
-      {{if .Veredicto}}<div class="dp"><span>Veredicto</span><b><span class="pls"><span class="p {{.Veredicto.Clase}}">{{.Veredicto.Etiqueta}}</span></span></b></div>{{end}}
+      <div class="dp"><span>Valor</span><b class="detalle-valor">{{.Valor}}</b></div>
+      {{if .Veredicto}}<div class="dp"><span>Veredicto</span><b><span class="pls"><span class="pastilla p {{.Veredicto.Clase}}">{{.Veredicto.Etiqueta}}</span></span></b></div>{{end}}
     </div>
-    {{if .Accion}}
-    <div class="db">
+    <div class="db detalle-accion-bloque"{{if not .Accion}} hidden{{end}}>
       <div class="h">Qué hacer</div>
-      <p class="nota">{{.Accion}}</p>
+      <p class="nota detalle-accion">{{.Accion}}</p>
     </div>
-    {{end}}
     {{end}}
   </div>
 </aside>

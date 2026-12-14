@@ -403,6 +403,9 @@ func ejecutar() error {
 		// El cliente de respaldo publica su estado dentro del volumen. Vacío
 		// mientras nadie lo configure, y entonces el indicador no existe.
 		RutaEstadoRespaldo: cfg.RutaEstadoRespaldo,
+		// Ayudante privilegiado de escrituras SMB activas (27_smb_estado.sh).
+		// Si no está instalado, lectorSMB marca disponible=false sin fallar.
+		RutaEstadoSMB: "/run/nas-smb/estado.sock",
 	})
 	if err != nil {
 		return err

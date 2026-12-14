@@ -43,6 +43,24 @@ let fallos = 0;
 // nuevo se mantiene doce marcos seguidos.
 const MARCOS_PARA_CAMBIAR = 12; // 3 s a un marco cada 250 ms
 
+// El retardo anti-parpadeo de ADR-0106 aplica SOLO a sensores analógicos que
+// oscilan en torno al umbral. Los indicadores discretos del servicio (SLI-1,
+// SLI-2, SLI-3, subidas en curso) reflejan cambios reales en el acto (≤ 250 ms)
+// para que pastilla y cifra nunca se contradigan durante 3 s.
+const CLAVES_CON_RETARDO = new Set(['temperatura', 'memoria']);
+
+function indexarDetalle() {
+  const caja = document.querySelector('[data-detalle-clave]');
+  if (!caja) return null;
+  return {
+    clave: caja.dataset.detalleClave,
+    valor: caja.querySelector('.detalle-valor'),
+    pastilla: caja.querySelector('.pastilla'),
+    accion: caja.querySelector('.detalle-accion'),
+    bloqueAccion: caja.querySelector('.detalle-accion-bloque'),
+  };
+}
+
 // La firma de lo que se ve de un veredicto: clase, rótulo y acción.
 function firma(clase, etiqueta, accion) {
   return clase + '\n' + etiqueta + '\n' + accion;
@@ -141,7 +159,7 @@ function moverBala(valor) {
   }
 }
 
-function aplicar(indice, filas) {
+function aplicar(indice, filas, detalle) {
   for (const fila of filas) {
     const destino = indice.get(fila.clave);
     // Una clave que no está en la página es una fila que el servidor conoce y
@@ -151,6 +169,9 @@ function aplicar(indice, filas) {
     if (!destino) continue;
 
     ponerTexto(destino.cifra, fila.valor);
+    if (detalle && detalle.clave === fila.clave) {
+      ponerTexto(detalle.valor, fila.valor);
+    }
     if (fila.clave === 'temperatura') moverBala(numero(fila.valor));
     if (destino.pintado === null) continue;
 
@@ -170,13 +191,25 @@ function aplicar(indice, filas) {
       destino.candidato = nueva;
       destino.veces = 0;
     }
-    if (++destino.veces < MARCOS_PARA_CAMBIAR) continue;
+    const retardo = CLAVES_CON_RETARDO.has(fila.clave) ? MARCOS_PARA_CAMBIAR : 1;
+    if (++destino.veces < retardo) continue;
     destino.pintado = nueva;
     destino.candidato = null;
     ponerTexto(destino.accion, fila.accion || '');
     ponerTexto(destino.pastilla, fila.etiqueta || '');
     if (destino.pastilla && destino.pastilla.className !== clase) {
       destino.pastilla.className = clase;
+    }
+    if (detalle && detalle.clave === fila.clave) {
+      ponerTexto(detalle.pastilla, fila.etiqueta || '');
+      if (detalle.pastilla && detalle.pastilla.className !== clase) {
+        detalle.pastilla.className = clase;
+      }
+      ponerTexto(detalle.accion, fila.accion || '');
+      if (detalle.bloqueAccion) {
+        const oculto = !(fila.accion && fila.accion !== '');
+        if (detalle.bloqueAccion.hidden !== oculto) detalle.bloqueAccion.hidden = oculto;
+      }
     }
   }
 }
@@ -200,11 +233,12 @@ const pintorQuieto = (window.nasQuieto && window.nasQuieto.pintor) ||
 
 function arrancar() {
   const filas = indexar();
+  const detalle = indexarDetalle();
 
   const pintar = pintorQuieto(function (marco) {
     avisarConexion();
-    aplicar(filas, marco.nodo || []);
-    aplicar(filas, marco.servicio || []);
+    aplicar(filas, marco.nodo || [], detalle);
+    aplicar(filas, marco.servicio || [], detalle);
     redibujarCPU();
   });
 

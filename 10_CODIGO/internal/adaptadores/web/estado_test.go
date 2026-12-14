@@ -375,24 +375,88 @@ func TestEstadoNegociaPorAccept(t *testing.T) {
 }
 
 // Las peticiones a /estado se cuentan como cualquier otra: el envoltorio de
-// registro las anota sin que el manejador tenga que acordarse.
+// registro las anota sin que el manejador tenga que acordarse. Un rechazo sin
+// sesión cuenta como petición y error de cliente, pero NO infla los listados
+// del SLI-3.
 func TestLosContadoresSeAlimentanSolos(t *testing.T) {
 	s := servidorConAuth(t)
 	h := s.Rutas()
 	antes := s.contadores.instantanea().Peticiones
 
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/ver/fotos", nil)) // 404 opaco, pero cuenta
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/ver/fotos", nil)) // 404 opaco
 
 	i := s.contadores.instantanea()
 	if i.Peticiones != antes+1 {
 		t.Fatalf("peticiones = %d, se esperaba %d", i.Peticiones, antes+1)
 	}
 	if i.ErroresCliente != 1 {
-		t.Fatalf("un 401 debe contar como error de cliente, no de servidor: %+v", i)
+		t.Fatalf("un 404 debe contar como error de cliente, no de servidor: %+v", i)
 	}
-	if i.Listados != 1 {
-		t.Fatalf("GET /ver/ es un listado a efectos del SLI-3: %+v", i)
+	if i.Listados != 0 {
+		t.Fatalf("un 404 en /ver/ no es un listado servido; listados = %d", i.Listados)
+	}
+}
+
+// Solo los listados servidos con 200 OK alimentan el SLI-3: una redirección
+// 303 en «/» o un 404 en «/ver/inexistente» responden en 0 ms y diluirían el
+// porcentaje real de latencia.
+func TestSoloLosListados200CuentanParaSLI3(t *testing.T) {
+	c := nuevosContadores()
+	c.anotarRespuesta(http.StatusSeeOther, 0, time.Millisecond, rutaListado)
+	c.anotarRespuesta(http.StatusNotFound, 0, time.Millisecond, rutaListado)
+	c.anotarRespuesta(http.StatusBadRequest, 0, time.Millisecond, rutaListado)
+	if got := c.instantanea().Listados; got != 0 {
+		t.Fatalf("303/404/400 sumaron %d listados; deberían sumar 0", got)
+	}
+
+	c.anotarRespuesta(http.StatusOK, 1024, 100*time.Millisecond, rutaListado)
+	c.anotarRespuesta(http.StatusOK, 2048, 2500*time.Millisecond, rutaListado)
+	i := c.instantanea()
+	if i.Listados != 2 || i.ListadosLentos != 1 {
+		t.Fatalf("listados=%d lentos=%d; se esperaba 2 y 1", i.Listados, i.ListadosLentos)
+	}
+}
+
+func TestSubidasEnCursoIncluyeMultipartYSMB(t *testing.T) {
+	sinSMB := evaluarVivos(nodoSano().Vivo, Instantanea{SubidasEnCurso: 1})
+	if got := buscarIndicador(t, sinSMB, "Subidas en curso").Valor; got != "1 de 64" {
+		t.Fatalf("sin SMB: valor = %q, se esperaba %q", got, "1 de 64")
+	}
+
+	conSMB := evaluarVivos(nodoSano().Vivo, Instantanea{
+		SubidasEnCurso:       1,
+		SubidasSMBEnCurso:    3,
+		SubidasSMBDisponible: true,
+	})
+	if got := buscarIndicador(t, conSMB, "Subidas en curso").Valor; got != "1 de 64 web · 3 por SMB" {
+		t.Fatalf("con SMB: valor = %q, se esperaba %q", got, "1 de 64 web · 3 por SMB")
+	}
+
+	s := servidorConAuth(t)
+	s.contadores.subidasMultipartEnCurso.Add(2)
+	if got := s.instantaneaCompleta().SubidasEnCurso; got != 2 {
+		t.Fatalf("SubidasEnCurso con multipart activo = %d, se esperaba 2", got)
+	}
+}
+
+func TestDetalleDeEstadoTraeAnclasEnVivo(t *testing.T) {
+	s := servidorConAuth(t)
+	h := s.Rutas()
+	cookie := abrirSesionDePrueba(t, h)
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/estado?ind=integridad", nil)
+	r.AddCookie(cookie)
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /estado?ind=integridad -> %d", w.Code)
+	}
+	cuerpo := w.Body.String()
+	for _, trozo := range []string{`data-detalle-clave="integridad"`, `class="detalle-valor"`, `class="db detalle-accion-bloque"`} {
+		if !strings.Contains(cuerpo, trozo) {
+			t.Fatalf("falta %s en el panel de detalle de /estado", trozo)
+		}
 	}
 }
 

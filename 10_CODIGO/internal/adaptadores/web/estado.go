@@ -519,7 +519,7 @@ func evaluarVivos(n sistema.Vivo, i Instantanea) []indicador {
 	// SLI-2 es el único con objetivo del 100 %: un archivo que se transfirió
 	// entero y no quedó publicado es pérdida de datos, y con copia única no
 	// hay segunda oportunidad.
-	add(evaluarPorcentaje("integridad", "Subidas publicadas sin fallo (SLI-2)",
+	add(evaluarPorcentaje("integridad", "Subidas web publicadas sin fallo (SLI-2)",
 		i.IntegridadDeSubida(), 100,
 		vFallo, "INCIDENTE. Revisar «subida confirmada» frente a los fallos de Confirmar() en el "+
 			"diario y comprobar el estado del sistema de archivos con dmesg"))
@@ -539,8 +539,12 @@ func evaluarVivos(n sistema.Vivo, i Instantanea) []indicador {
 		accion = "Cerca del techo de ADR-0029. Si no hay nadie subiendo nada, es acumulación de " +
 			"subidas abandonadas: el barrido las desaloja, pero conviene mirar el origen"
 	}
-	add(indicador{"subidas-en-curso", "Subidas en curso",
-		fmt.Sprintf("%d de %d", i.SubidasEnCurso, maxSubidasEnCurso), v, accion})
+	valorSubidas := fmt.Sprintf("%d de %d", i.SubidasEnCurso, maxSubidasEnCurso)
+	if i.SubidasSMBDisponible {
+		valorSubidas = fmt.Sprintf("%d de %d web · %d por SMB",
+			i.SubidasEnCurso, maxSubidasEnCurso, i.SubidasSMBEnCurso)
+	}
+	add(indicador{"subidas-en-curso", "Subidas en curso", valorSubidas, v, accion})
 
 	return out
 }
@@ -1018,7 +1022,8 @@ func duracionCorta(d time.Duration) string {
 // olvidar una y publicar «0 sesiones abiertas» sin que fallara nada.
 func (s *Servidor) instantaneaCompleta() Instantanea {
 	i := s.contadores.instantanea()
-	i.SubidasEnCurso = s.subidas.cuantas()
+	i.SubidasEnCurso = s.subidas.cuantas() + int(s.contadores.subidasMultipartEnCurso.Load())
+	i.SubidasSMBEnCurso, i.SubidasSMBDisponible = s.lectorSMB.reciente()
 	i.SesionesAbiertas = s.sesiones.Abiertas()
 	// Las dos salidas se preguntan aquí y no en los contadores porque las
 	// publica el adaptador de canal, no este paquete. Nulas significan «no
