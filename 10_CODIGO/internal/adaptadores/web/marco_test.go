@@ -416,3 +416,25 @@ func TestElNombreDelRailLlevaAlInicio(t *testing.T) {
 		}
 	}
 }
+
+// «Actividad de red» (2026-12-14): el rail lleva el nombre completo y la barra
+// del teléfono el corto, porque cinco pestañas sin salto de línea no dejan
+// sitio a un rótulo de dieciséis letras. La ruta sigue siendo /seguridad.
+func TestActividadDeRedCompletaEnElRailYCortaEnElTelefono(t *testing.T) {
+	s, _ := servidorMultiusuario(t)
+	cuerpo := pedirDesde(t, s.Rutas(), http.MethodGet, "/seguridad", "192.168.1.18:5000", superusuarioEn(t, s)).Body.String()
+	rail := regexp.MustCompile(`(?s)<a class="ni ni-activo" href="/seguridad" aria-current="page">\s*<svg[^>]*>.*?</svg>\s*Actividad de red`)
+	tab := regexp.MustCompile(`(?s)<a class="tb tb-activo" href="/seguridad" aria-current="page">\s*<svg[^>]*>.*?</svg>\s*Actividad\s*</a>`)
+	if !rail.MatchString(cuerpo) {
+		t.Error("el rail no enseña «Actividad de red»")
+	}
+	if !tab.MatchString(cuerpo) {
+		t.Error("la barra del teléfono no enseña el rótulo corto «Actividad»")
+	}
+	if !strings.Contains(cuerpo, "<title>NAS — Actividad de red</title>") {
+		t.Error("el título de la pestaña no cambió")
+	}
+	if strings.Contains(cuerpo, ">Seguridad<") {
+		t.Error("queda el rótulo viejo «Seguridad» a la vista")
+	}
+}

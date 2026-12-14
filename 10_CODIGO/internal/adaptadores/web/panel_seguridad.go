@@ -921,7 +921,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 		TopeCronologico: topeCronologico,
 		TopeRutas:       seguridad.TopeRutas,
 		HayMasRutas:     resumen.RutasVistas > seguridad.TopeRutas,
-		Marco:           s.construirMarco(r, "seguridad", "Seguridad", ""),
+		Marco:           s.construirMarco(r, "seguridad", "Actividad de red", ""),
 		// Cerrar el detalle vuelve a ESTA vista sin el detalle, no al panel
 		// limpio: el filtro con el que se llegó hasta aquí se conserva.
 		EnlaceCerrar:    enlaceCerrar,

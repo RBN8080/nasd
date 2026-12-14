@@ -206,7 +206,7 @@ func TestLaBarraEnsenaLaMarcaYMirarLaApaga(t *testing.T) {
 	// La marca vive en el rail desde ADR-0075 (ver marco.go/_marco.html):
 	// «.ct», no «.pastilla» — esa clase queda para los veredictos de las
 	// tablas, que es un semáforo distinto.
-	if !strings.Contains(conMarca, `Seguridad<span class="ct">1</span>`) {
+	if !strings.Contains(conMarca, `Actividad de red<span class="ct">1</span>`) {
 		t.Errorf("la barra no enseña la marca con una cuarentena recién disparada:\n%s", conMarca)
 	}
 
@@ -219,9 +219,9 @@ func TestLaBarraEnsenaLaMarcaYMirarLaApaga(t *testing.T) {
 	if strings.Contains(sinMarca, `class="ct">1<`) {
 		t.Error("la marca sigue pintada después de mirar el panel")
 	}
-	// Y «Seguridad» sigue estando: lo que desaparece es la marca, no el
-	// ítem del rail.
-	if !strings.Contains(sinMarca, `href="/seguridad"`) || !strings.Contains(sinMarca, `Seguridad`) {
+	// Y «Actividad de red» sigue estando: lo que desaparece es la marca, no
+	// el ítem del rail.
+	if !strings.Contains(sinMarca, `href="/seguridad"`) || !strings.Contains(sinMarca, `Actividad de red`) {
 		t.Error("desapareció el ítem del rail entero en vez de solo la marca")
 	}
 }

@@ -54,6 +54,9 @@ const (
 type itemMarco struct {
 	Clave  string
 	Rotulo string
+	// Corto es el rótulo de la barra del teléfono: cinco pestañas de un
+	// quinto de pantalla, sin saltos de línea. Igual a Rotulo si no hay otro.
+	Corto  string
 	Ruta   string
 	Icono  template.HTML
 	Activo bool
@@ -150,7 +153,10 @@ func verTiempoNodo(w http.ResponseWriter, _ *http.Request) {
 // modulo es UNA fila de la tabla del rail, antes de resolverla.
 type modulo struct {
 	clave, rotulo, ruta, grupo string
-	icono                      template.HTML
+	// corto es opcional: el rótulo de la barra del teléfono cuando el
+	// completo no cabe en su quinto de pantalla.
+	corto string
+	icono template.HTML
 	// visible es nil para «siempre visible» (Archivos, hoy el único caso).
 	visible func(r *http.Request) bool
 	// marca es nil para «sin contador».
@@ -180,7 +186,10 @@ var modulos = []modulo{
 	{clave: "resumen", rotulo: "Resumen", ruta: "/resumen", icono: icoResumen, visible: esSuperusuario},
 	{clave: "archivos", rotulo: "Archivos", ruta: "/", icono: icoArchivos},
 	{clave: "estado", rotulo: "Estado", ruta: "/estado", grupo: "Sistema", icono: icoEstado, visible: esSuperusuario},
-	{clave: "seguridad", rotulo: "Seguridad", ruta: "/seguridad", grupo: "Sistema", icono: icoSeguridad, visible: esSuperusuario,
+	// «Actividad de red» (2026-12-14, decisión del responsable): el panel
+	// muestra el tráfico que llega; «Seguridad» evocaba más de lo que hace.
+	// La ruta y la clave internas no cambian, para no romper enlaces.
+	{clave: "seguridad", rotulo: "Actividad de red", corto: "Actividad", ruta: "/seguridad", grupo: "Sistema", icono: icoSeguridad, visible: esSuperusuario,
 		marca: func(s *Servidor, r *http.Request) int { return s.novedades.Cuantas() }},
 	{clave: "cuentas", rotulo: "Cuentas", ruta: "/administracion", grupo: "Sistema", icono: icoCuentas, visible: puedeAdministrarDesde},
 }
@@ -265,9 +274,13 @@ func (s *Servidor) construirMarco(r *http.Request, activo, titulo, sub string) m
 		item := itemMarco{
 			Clave:  def.clave,
 			Rotulo: def.rotulo,
+			Corto:  def.rotulo,
 			Ruta:   def.ruta,
 			Icono:  def.icono,
 			Activo: def.clave == activo,
+		}
+		if def.corto != "" {
+			item.Corto = def.corto
 		}
 		if def.marca != nil {
 			item.Marca = def.marca(s, r)

@@ -175,7 +175,7 @@
       {{range .Marco.Todos}}
       <a class="tb{{if .Activo}} tb-activo{{end}}" href="{{.Ruta}}"{{if .Activo}} aria-current="page"{{end}}>
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">{{.Icono}}</svg>
-        {{.Rotulo}}{{if .Marca}}<i class="mk" aria-hidden="true"></i>{{end}}
+        {{.Corto}}{{if .Marca}}<i class="mk" aria-hidden="true"></i>{{end}}
       </a>
       {{end}}
       {{if $salidaArchivos}}{{template "formulario-salir" .Marco.Csrf}}{{end}}
