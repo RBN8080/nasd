@@ -242,6 +242,12 @@ func (c Config) RutaOperadores() string {
 	return filepath.Join(c.DirectorioEstado, "operadores-conocidos")
 }
 
+// RutaExenciones guarda las IPs y operadores (ASN) exentos explícitamente de
+// cuarentena automática por decisión del responsable.
+func (c Config) RutaExenciones() string {
+	return filepath.Join(c.DirectorioEstado, "exenciones")
+}
+
 // RutaLista son los bloqueos puestos a mano desde el panel.
 //
 // APARTE DE LA CUARENTENA, y no por simetría: son dos cosas con dueño

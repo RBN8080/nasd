@@ -325,7 +325,11 @@ func (s *Servidor) consultarInteligencia(w http.ResponseWriter, r *http.Request)
 // control exacto del panel. La comprobación de red pública precede a esta.
 func (s *Servidor) origenObservado(ip netip.Addr) bool {
 	ahora := time.Now()
-	if ipRegistrada(ip, s.cuarentena.Vigentes(ahora), s.lista.Vigentes(ahora), s.hallazgos.Todos()) {
+	var exenciones []seguridad.Exencion
+	if s.exenciones != nil {
+		exenciones = s.exenciones.Todas()
+	}
+	if ipRegistrada(ip, s.cuarentena.Vigentes(ahora), s.lista.Vigentes(ahora), s.hallazgos.Todos(), exenciones) {
 		return true
 	}
 	for _, evento := range s.seguridad.Desde(time.Time{}) {

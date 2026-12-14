@@ -248,11 +248,24 @@ func ejecutar() error {
 	// línea se comporta exactamente como antes: por dirección, con caducidad y
 	// con los umbrales de conducta.
 	cuarentena.ConOperadores(baseGeo, operadores)
+
+	// Exenciones explícitas de cuarentena automática (por IP o por ASN).
+	exenciones, err := seguridad.CargarExenciones(cfg.RutaExenciones())
+	if err != nil {
+		reg.Error("las exenciones de cuarentena no se pudieron leer; se sigue con lo leído",
+			"ruta", cfg.RutaExenciones(), "error", err)
+	}
+	cuarentena.ConExenciones(exenciones)
+
 	// Un operador que ya consta no puede seguir apartado entero (ADR-0099).
 	// Al arrancar se suelta lo que dejara el archivo; en caliente lo hace el
 	// acceso correcto (web/seguridad.go).
 	for _, a := range cuarentena.SoltarConocidos() {
 		reg.Info("apartado soltado: su operador ya consta",
+			"origen", a.IP.String(), "asn", a.ASN)
+	}
+	for _, a := range cuarentena.SoltarExentos() {
+		reg.Info("apartado soltado: origen exento de cuarentena automática",
 			"origen", a.IP.String(), "asn", a.ASN)
 	}
 
@@ -370,6 +383,7 @@ func ejecutar() error {
 		Inteligencia:      intel,
 		ANYRUN:            anyrun,
 		Operadores:        operadores,
+		Exenciones:        exenciones,
 		// Miniaturas EXIF — rector §7.nonies.bis. Siempre se pasa la ruta
 		// derivada, igual que RutaGeoIP: si nas-miniatura no está instalado
 		// en el nodo, el subproceso simplemente falla al primer intento y
@@ -431,6 +445,9 @@ func ejecutar() error {
 	// operador ya no consta y el guardia lo aparta.
 	go operadores.Mantener(pararHistorial, func(err error) {
 		reg.Error("no se pudieron volcar los operadores conocidos", "error", err)
+	})
+	go exenciones.Mantener(pararHistorial, func(err error) {
+		reg.Error("no se pudieron volcar las exenciones de cuarentena", "error", err)
 	})
 	// Los hallazgos comparten el mismo canal de parada que todo lo demás. Se
 	// vuelcan en la misma cadencia aunque casi nunca cambien: el volcado sale

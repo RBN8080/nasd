@@ -205,6 +205,9 @@ func datosDeOrigen(f filaOrigen) datosBusqueda {
 	} else if f.Apartado != nil {
 		d.campos = append(d.campos, "Apartado")
 	}
+	if f.Exenta() {
+		d.campos = append(d.campos, "Sin bloqueo auto", "exento")
+	}
 	if f.Red.DeFuera() && !f.TieneGeo {
 		d.campos = append(d.campos, "operador desconocido")
 	}
@@ -231,7 +234,7 @@ func (s *Servidor) aplicarBusquedas(q url.Values, v *vistaSeguridad) {
 	v.BuscarOrigenes = buscadorDe(q, "origenes", "Orígenes", "IP, ASN, operador o señal")
 	v.BuscarCronologia = buscadorDe(q, "cronologia", "Cronología", "IP, ASN, operador, ruta o motivo")
 	v.FechasAlta = fechasDe(q, "alta_desde", "alta_hasta", "#contencion")
-	totalContencion := len(v.Apartados) + len(v.Hallazgos)
+	totalContencion := len(v.Apartados) + len(v.Hallazgos) + len(v.Exenciones)
 	totalBloqueos := len(v.Bloqueos)
 	totalOrigenes := len(v.Origenes)
 	totalEventos := len(v.Eventos)
@@ -279,7 +282,7 @@ func (s *Servidor) aplicarBusquedas(q url.Values, v *vistaSeguridad) {
 	if bloqueosFiltrados {
 		operadores.buscarBloqueos(v)
 	}
-	v.RecuentoContencion = recuentoSeguridad{totalContencion, len(v.Apartados) + len(v.Hallazgos), contencionFiltrada}
+	v.RecuentoContencion = recuentoSeguridad{totalContencion, len(v.Apartados) + len(v.Hallazgos) + len(v.Exenciones), contencionFiltrada}
 	v.RecuentoBloqueos = recuentoSeguridad{totalBloqueos, len(v.Bloqueos), bloqueosFiltrados}
 	v.RecuentoOrigenes = recuentoSeguridad{totalOrigenes, len(v.Origenes), v.BuscarOrigenes.Texto != ""}
 }
@@ -310,6 +313,24 @@ func (o operadoresDeBusqueda) buscarContencion(v *vistaSeguridad) {
 			datosBusqueda{ip: h.UltimoOrigen, geo: o.buscar(h.UltimoOrigen),
 				campos:  []string{"Respuestas inesperadas", h.Metodo, h.Ruta, fechaDeBusqueda(h.Primera, ""), fechaDeBusqueda(h.Ultima, "")},
 				numeros: []int64{int64(h.Estado), h.Veces}})
+	})
+	v.Exenciones = slices.DeleteFunc(slices.Clone(v.Exenciones), func(x seguridad.Exencion) bool {
+		if !v.FechasAlta.contiene(x.Desde) {
+			return true
+		}
+		if len(terminos) == 0 {
+			return false
+		}
+		var info geoip.Info
+		if x.Alcance == seguridad.ExencionIP && x.IP.IsValid() {
+			info = o.buscar(x.IP)
+		} else if x.ASN != 0 {
+			info = geoip.Info{ASN: x.ASN}
+		}
+		return !o.coincide(terminos, datosBusqueda{
+			ip: x.IP, geo: info, cubreASN: x.ASN,
+			campos: []string{"Exenciones automáticas", "Sin bloqueo auto", x.Alcance.Etiqueta(), x.Etiqueta, x.Autor, fechaDeBusqueda(x.Desde, "")},
+		})
 	})
 }
 

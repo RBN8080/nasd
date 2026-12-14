@@ -59,7 +59,7 @@ func (s *Servidor) observacionesDeIP(ip netip.Addr, toques []seguridad.Toque) ob
 
 // Un control de rango puede explicar una IP ya conocida, pero su mera
 // existencia no convierte todas sus direcciones en orígenes del NAS.
-func ipRegistrada(ip netip.Addr, apartados []seguridad.Apartado, bloqueos []seguridad.Entrada, hallazgos []seguridad.Hallazgo) bool {
+func ipRegistrada(ip netip.Addr, apartados []seguridad.Apartado, bloqueos []seguridad.Entrada, hallazgos []seguridad.Hallazgo, exenciones []seguridad.Exencion) bool {
 	for _, a := range apartados {
 		if a.IP.Unmap() == ip {
 			return true
@@ -75,6 +75,11 @@ func ipRegistrada(ip netip.Addr, apartados []seguridad.Apartado, bloqueos []segu
 			return true
 		}
 	}
+	for _, x := range exenciones {
+		if x.Alcance == seguridad.ExencionIP && x.IP.Unmap() == ip {
+			return true
+		}
+	}
 	return false
 }
 
@@ -84,10 +89,10 @@ func (s *Servidor) prepararFichaIP(ip netip.Addr, hist seguridad.Historial, bloq
 	if o.Hay() {
 		filas := s.unirOrigenes(seguridad.PorOrigenTocado(o.Toques),
 			seguridad.PorOrigenConectado(o.Conexiones), seguridad.PorOrigen(o.Eventos),
-			v.Apartados, bloqueos, false)
+			v.Apartados, bloqueos, v.Exenciones, false)
 		detalle = filas[0]
 	} else {
-		if !ipRegistrada(ip, v.Apartados, bloqueos, v.Hallazgos) {
+		if !ipRegistrada(ip, v.Apartados, bloqueos, v.Hallazgos, v.Exenciones) {
 			return
 		}
 		if detalle.Red.DeFuera() {
@@ -105,6 +110,12 @@ func (s *Servidor) prepararFichaIP(ip netip.Addr, hist seguridad.Historial, bloq
 				break
 			}
 		}
+		adjuntarExenciones(&detalle, v.Exenciones)
+	}
+	if detalle.Apartado != nil && detalle.Apartado.ASN != 0 && detalle.Geo.ASN == 0 {
+		detalle.Geo.ASN = detalle.Apartado.ASN
+		detalle.TieneGeo = true
+		adjuntarExenciones(&detalle, v.Exenciones)
 	}
 	for _, t := range o.Toques {
 		if t.Tipo == "ping" {

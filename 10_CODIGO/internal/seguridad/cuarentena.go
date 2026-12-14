@@ -190,8 +190,9 @@ type Cuarentena struct {
 	// antes de ADR-0083 —por dirección, con caducidad y con los umbrales de
 	// conducta—, que es lo que mantiene válidas las pruebas que existían y deja
 	// el cambio reversible quitando una línea de main.go.
-	dequien   DeQuienEs
-	conocidos *Operadores
+	dequien    DeQuienEs
+	conocidos  *Operadores
+	exenciones *Exenciones
 }
 
 // ConOperadores le da a la cuarentena con qué razonar por operador.
@@ -203,6 +204,18 @@ func (c *Cuarentena) ConOperadores(quien DeQuienEs, conocidos *Operadores) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.dequien, c.conocidos = quien, conocidos
+}
+
+// ConExenciones conecta la lista explícita de IPs y operadores que no deben
+// apartarse automáticamente. Opcional (nil mantiene el comportamiento previo).
+func (c *Cuarentena) ConExenciones(ex *Exenciones) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.exenciones = ex
+}
+
+func (c *Cuarentena) exento(ip netip.Addr, asn uint32) bool {
+	return c.exenciones != nil && c.exenciones.Cubre(ip, asn)
 }
 
 // operadorDe resuelve el operador de una dirección con el candado YA TOMADO.
@@ -324,6 +337,11 @@ func (c *Cuarentena) Evaluar(origenes []Origen, ahora time.Time) []Apartado {
 			continue
 		}
 		asn := c.operadorDe(o.IP)
+		// Decisión humana explícita: ni la regla de operador desconocido ni la
+		// de conducta apartan automáticamente a una IP u operador exento.
+		if c.exento(o.IP, asn) {
+			continue
+		}
 		// LA REGLA DEL OPERADOR VA PRIMERO, y es la que por fin ve a los
 		// visitantes reales de este nodo: los diez orígenes hostiles del
 		// historial pidieron «/» UNA vez, así que ninguno llegaba a las ocho
@@ -452,7 +470,11 @@ func senalQueAparta(o Origen) (Senal, bool) {
 func (c *Cuarentena) Cubre(ip netip.Addr, ahora time.Time) (netip.Addr, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	a := c.apartadoQueCubre(ip, c.operadorDe(ip))
+	asn := c.operadorDe(ip)
+	if c.exento(ip, asn) {
+		return netip.Addr{}, false
+	}
+	a := c.apartadoQueCubre(ip, asn)
 	if a == nil || !a.Vigente(ahora) {
 		return netip.Addr{}, false
 	}
@@ -533,6 +555,31 @@ func (c *Cuarentena) SoltarConocidos() []Apartado {
 	var soltados []Apartado
 	for ip, a := range c.apartados {
 		if a.ASN == 0 || !c.conocidos.Conocido(a.ASN) {
+			continue
+		}
+		soltados = append(soltados, *a)
+		delete(c.apartados, ip)
+		c.sucio = true
+	}
+	return soltados
+}
+
+// SoltarExentos retira de inmediato los apartados automáticos cubiertos por una
+// exención de IP o de operador (ASN). Se invoca al arrancar y cada vez que el
+// responsable añade una exención desde el panel.
+func (c *Cuarentena) SoltarExentos() []Apartado {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.exenciones == nil {
+		return nil
+	}
+	var soltados []Apartado
+	for ip, a := range c.apartados {
+		asn := a.ASN
+		if asn == 0 {
+			asn = c.operadorDe(a.IP)
+		}
+		if !c.exenciones.Cubre(a.IP, asn) {
 			continue
 		}
 		soltados = append(soltados, *a)

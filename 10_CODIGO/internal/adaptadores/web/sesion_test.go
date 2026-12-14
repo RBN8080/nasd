@@ -137,6 +137,9 @@ func servidorConAuth(t *testing.T) *Servidor {
 	if err != nil {
 		t.Fatalf("Derivar: %v", err)
 	}
+	c := cuarentenaDePrueba(t)
+	ex := exencionesWebDePrueba(t)
+	c.ConExenciones(ex)
 	s, err := Nuevo(Opciones{
 		Almacen:          almacenVacio{},
 		AlmacenDe:        almacenPorUsuarioDePrueba(almacenVacio{}),
@@ -148,7 +151,8 @@ func servidorConAuth(t *testing.T) *Servidor {
 		DuracionSesion:   time.Hour,
 		Metricas:         metricasDePrueba(t),
 		Seguridad:        seguridadDePrueba(t),
-		Cuarentena:       cuarentenaDePrueba(t),
+		Cuarentena:       c,
+		Exenciones:       ex,
 		Lista:            listaDePrueba(t),
 		Novedades:        novedadesDePrueba(t),
 		Hallazgos:        hallazgosDePrueba(t),

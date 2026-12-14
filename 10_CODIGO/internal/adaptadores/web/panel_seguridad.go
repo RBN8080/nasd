@@ -119,8 +119,10 @@ type filaOrigen struct {
 	// pregunta «¿y a este le estamos cerrando la puerta?» se hace MIRANDO la
 	// fila del origen, no cruzando tres tablas a ojo. Es el mismo argumento con
 	// el que ADR-0066 fundió las tres capas en columnas en vez de tres tablas.
-	Apartado *seguridad.Apartado
-	Bloqueo  *seguridad.Entrada
+	Apartado         *seguridad.Apartado
+	Bloqueo          *seguridad.Entrada
+	ExencionIP       *seguridad.Exencion
+	ExencionOperador *seguridad.Exencion
 
 	Primera time.Time
 	Ultima  time.Time
@@ -184,6 +186,10 @@ func (f filaOrigen) Frenados() int64 {
 // Lo usa la plantilla para advertir de que sus cifras de rechazos se han
 // congelado: después de cerrar la conexión ya no hay peticiones que contar.
 func (f filaOrigen) Frenada() bool { return f.Apartado != nil || f.Bloqueo != nil }
+
+// Exenta dice si la IP o su operador tienen una exención explícita frente a la
+// cuarentena automática (ADR-0119).
+func (f filaOrigen) Exenta() bool { return f.ExencionIP != nil || f.ExencionOperador != nil }
 
 // Destacar dice si la fila merece enfasis. Mismo criterio que tenia
 // seguridad.Origen y por el mismo motivo: la gravedad de atencion se destaca
@@ -347,6 +353,12 @@ type vistaSeguridad struct {
 	// Contención activa los presenta junto a los apartados, como registros
 	// que requieren revisión. La búsqueda y la fecha de alta son locales.
 	Hallazgos []seguridad.Hallazgo
+	// Exenciones son las IPs y operadores (ASN) exentos explícitamente de
+	// cuarentena automática por decisión del responsable (ADR-0119).
+	Exenciones []seguridad.Exencion
+	// ASNApartados resuelve el ASN de cada apartado vigente (propio o por GeoIP)
+	// para ofrecer «No apartar operador» en el menú de Contención activa.
+	ASNApartados map[netip.Addr]uint32
 	// Contencion es el total vigente antes de buscar. El flujo lo compara con
 	// data-contencion para avisar cuando cambie la contención real.
 	Contencion int
@@ -522,6 +534,134 @@ func (s *Servidor) soltarApartado(w http.ResponseWriter, r *http.Request) {
 	// Se vuelve a la MISMA vista de la que se salio, filtro incluido: la
 	// pagina puso su consulta en el campo «volver», y volverA la reconstruye
 	// por lista blanca en vez de repetirla.
+	http.Redirect(w, r, volverA(r.PostForm.Get("volver")), http.StatusSeeOther)
+}
+
+// eximirDeCuarentena registra una exención de bloqueo automático para una IP
+// pública o su operador (ASN) y suelta de inmediato cualquier apartado vigente
+// cubierto por ella (ADR-0119).
+func (s *Servidor) eximirDeCuarentena(w http.ResponseWriter, r *http.Request) {
+	if !s.exigirCSRF(w, r) {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		marcarRechazo(r, seguridad.PeticionMalformada)
+		http.Error(w, "formulario ilegible", http.StatusBadRequest)
+		return
+	}
+	if s.exenciones == nil {
+		http.Error(w, "exenciones no disponibles", http.StatusServiceUnavailable)
+		return
+	}
+	ip, err := netip.ParseAddr(r.PostForm.Get("ip"))
+	if err != nil {
+		marcarRechazo(r, seguridad.PeticionMalformada)
+		http.Error(w, "dirección ilegible", http.StatusBadRequest)
+		return
+	}
+	ip = ip.Unmap()
+	if !seguridad.ClasificarRed(ip).DeFuera() {
+		marcarRechazo(r, seguridad.PeticionMalformada)
+		http.Error(w, "solo las direcciones de Internet necesitan exención automática", http.StatusBadRequest)
+		return
+	}
+	alcance, ok := seguridad.AlcanceExencionDesde(r.PostForm.Get("alcance"))
+	if !ok {
+		marcarRechazo(r, seguridad.PeticionMalformada)
+		http.Error(w, "alcance de exención ilegible", http.StatusBadRequest)
+		return
+	}
+
+	ahora := time.Now()
+	var (
+		puesta seguridad.Exencion
+		creada bool
+	)
+	switch alcance {
+	case seguridad.ExencionIP:
+		puesta, creada, err = s.exenciones.AnadirIP(ip, usuarioDe(r), ahora)
+	case seguridad.ExencionOperador:
+		asn, etiqueta := s.operadorParaExencion(ip, ahora)
+		if asn == 0 {
+			marcarRechazo(r, seguridad.PeticionMalformada)
+			http.Error(w, "no se conoce el operador (ASN) de esta dirección", http.StatusBadRequest)
+			return
+		}
+		puesta, creada, err = s.exenciones.AnadirOperador(asn, etiqueta, usuarioDe(r), ahora)
+	}
+	if err != nil {
+		s.reg.Warn("no se pudo registrar la exención de cuarentena",
+			"origen", ip.String(), "alcance", alcance.String(), "error", err)
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if creada {
+		if err := s.exenciones.Volcar(); err != nil {
+			s.reg.Error("no se pudo volcar las exenciones de cuarentena", "error", err)
+		}
+		s.reg.Info("origen exento de cuarentena automática",
+			"id", puesta.ID, "alcance", puesta.Alcance.String(), "etiqueta", puesta.Etiqueta,
+			"usuario", usuarioDe(r), "desde", origenDe(r))
+	}
+	if soltados := s.cuarentena.SoltarExentos(); len(soltados) > 0 {
+		for _, a := range soltados {
+			s.reg.Info("apartado soltado por exención explícita",
+				"origen", a.IP.String(), "asn", a.ASN, "exencion", puesta.ID)
+		}
+		if err := s.cuarentena.Volcar(); err != nil {
+			s.reg.Error("no se pudo volcar la cuarentena tras soltar exentos", "error", err)
+		}
+	}
+	http.Redirect(w, r, volverA(r.PostForm.Get("volver")), http.StatusSeeOther)
+}
+
+// operadorParaExencion resuelve en servidor el ASN y etiqueta legible de una
+// IP externa: primero en la base GeoIP y, si no está disponible, desde un
+// apartado activo sobre esa misma IP. Nunca se confía en un ASN enviado por el
+// cliente.
+func (s *Servidor) operadorParaExencion(ip netip.Addr, ahora time.Time) (uint32, string) {
+	if info, ok := s.geo.Buscar(ip); ok && info.ASN != 0 {
+		etiqueta := "AS" + strconv.FormatUint(uint64(info.ASN), 10)
+		if info.Nombre != "" {
+			etiqueta += " · " + info.Nombre
+		}
+		if info.Pais != "" {
+			etiqueta += " · " + info.Pais
+		}
+		return info.ASN, etiqueta
+	}
+	for _, a := range s.cuarentena.Vigentes(ahora) {
+		if a.IP.Unmap() == ip && a.ASN != 0 {
+			return a.ASN, "AS" + strconv.FormatUint(uint64(a.ASN), 10)
+		}
+	}
+	return 0, ""
+}
+
+// retirarExencion elimina una exención explícita para que la cuarentena
+// automática vuelva a evaluar a esa IP o a ese operador (ADR-0119).
+func (s *Servidor) retirarExencion(w http.ResponseWriter, r *http.Request) {
+	if !s.exigirCSRF(w, r) {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		marcarRechazo(r, seguridad.PeticionMalformada)
+		http.Error(w, "formulario ilegible", http.StatusBadRequest)
+		return
+	}
+	if s.exenciones == nil {
+		http.Error(w, "exenciones no disponibles", http.StatusServiceUnavailable)
+		return
+	}
+	id := r.PostForm.Get("id")
+	if retirada, err := s.exenciones.Retirar(id); err == nil {
+		if err := s.exenciones.Volcar(); err != nil {
+			s.reg.Error("no se pudo volcar las exenciones tras retirar", "error", err)
+		}
+		s.reg.Info("exención de cuarentena retirada",
+			"id", retirada.ID, "alcance", retirada.Alcance.String(), "etiqueta", retirada.Etiqueta,
+			"usuario", usuarioDe(r), "desde", origenDe(r))
+	}
 	http.Redirect(w, r, volverA(r.PostForm.Get("volver")), http.StatusSeeOther)
 }
 
@@ -728,6 +868,18 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 	// la misma página podría enseñar a alguien apartado arriba y libre abajo.
 	apartados := s.cuarentena.Vigentes(ahora)
 	bloqueos := s.lista.Vigentes(ahora)
+	var exenciones []seguridad.Exencion
+	if s.exenciones != nil {
+		exenciones = s.exenciones.Todas()
+	}
+	asnApartados := make(map[netip.Addr]uint32, len(apartados))
+	for _, a := range apartados {
+		if a.ASN != 0 {
+			asnApartados[a.IP] = a.ASN
+		} else if asn, ok := s.geo.ASN(a.IP); ok {
+			asnApartados[a.IP] = asn
+		}
+	}
 
 	hallazgos := s.hallazgos.Todos()
 	enlaceCerrar := enlaceDeSeguridad(q, map[string]string{"origen": ""})
@@ -737,6 +889,8 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 		Apartados:        apartados,
 		Bloqueos:         s.filasDeBloqueo(bloqueos),
 		Hallazgos:        hallazgos,
+		Exenciones:       exenciones,
+		ASNApartados:     asnApartados,
 		Contencion:       len(apartados) + len(bloqueos) + len(hallazgos),
 		TotalHallazgos:   s.hallazgos.Total(),
 		CierresFallidos:  s.cierresFallidos.Load(),
@@ -745,7 +899,7 @@ func (s *Servidor) verSeguridad(w http.ResponseWriter, r *http.Request) {
 		Resumen:          resumen,
 		Origenes: s.unirOrigenes(
 			tocados, seguridad.PorOrigenConectado(conexiones), origenes,
-			apartados, bloqueos, f.Motivo != nil),
+			apartados, bloqueos, exenciones, f.Motivo != nil),
 		Conexiones:      len(conexiones),
 		Toques:          len(enVentana),
 		HayToques:       hist.Hay,
@@ -1088,6 +1242,7 @@ func (s *Servidor) unirOrigenes(
 	origenes []seguridad.Origen,
 	apartados []seguridad.Apartado,
 	bloqueos []seguridad.Entrada,
+	exenciones []seguridad.Exencion,
 	soloConRechazos bool,
 ) []filaOrigen {
 	porIP := make(map[netip.Addr]*filaOrigen)
@@ -1173,6 +1328,7 @@ func (s *Servidor) unirOrigenes(
 		// evento.
 		if f.Red.DeFuera() {
 			f.Geo, f.TieneGeo = s.geo.Buscar(f.IP)
+			adjuntarExenciones(f, exenciones)
 		}
 		filas = append(filas, *f)
 	}
@@ -1193,4 +1349,25 @@ func (s *Servidor) unirOrigenes(
 		return strings.Compare(x.IP.String(), y.IP.String())
 	})
 	return filas
+}
+
+// adjuntarExenciones cuelga en una fila de origen las exenciones activas (por
+// IP o por ASN) usando la misma foto que se lee una sola vez en verSeguridad.
+func adjuntarExenciones(f *filaOrigen, exenciones []seguridad.Exencion) {
+	if len(exenciones) == 0 || !f.Red.DeFuera() {
+		return
+	}
+	asn := f.Geo.ASN
+	if asn == 0 && f.Apartado != nil {
+		asn = f.Apartado.ASN
+	}
+	ip := f.IP.Unmap()
+	for i := range exenciones {
+		x := &exenciones[i]
+		if x.Alcance == seguridad.ExencionIP && x.IP.Unmap() == ip && f.ExencionIP == nil {
+			f.ExencionIP = x
+		} else if x.Alcance == seguridad.ExencionOperador && asn != 0 && x.ASN == asn && f.ExencionOperador == nil {
+			f.ExencionOperador = x
+		}
+	}
 }

@@ -98,6 +98,9 @@ type Servidor struct {
 	// ESCRIBE en un solo sitio -- el acceso correcto de sesion.go -- y quien lo
 	// lee es la cuarentena, no este paquete.
 	operadores *seguridad.Operadores
+	// exenciones guarda las IPs y operadores (ASN) excluidos explícitamente de
+	// la cuarentena automática por decisión del responsable (ADR-0119).
+	exenciones *seguridad.Exenciones
 	// novedades cuenta lo que ha pasado desde la última visita al panel.
 	novedades *seguridad.Novedades
 	// hallazgos guarda las rutas que este NAS no publica y aun así atendió con
@@ -332,6 +335,10 @@ type Opciones struct {
 	// —un apartado se ve y se suelta desde el panel—, así que no se exige y las
 	// pruebas de este paquete siguen construyendo servidores sin ella.
 	Operadores *seguridad.Operadores
+	// Exenciones guarda las IPs y operadores excluidos a petición del bloqueo
+	// automático (ADR-0119). Opcional como Operadores: si es nil no se muestran
+	// exenciones previas, pero main.go siempre la carga y conecta a Cuarentena.
+	Exenciones *seguridad.Exenciones
 
 	// --- Capa de avisos externos (ADR-0073) ------------------------------
 	//
@@ -467,6 +474,7 @@ func Nuevo(o Opciones) (*Servidor, error) {
 		inteligencia:      o.Inteligencia,
 		anyrun:            o.ANYRUN,
 		operadores:        o.Operadores,
+		exenciones:        o.Exenciones,
 		dirMiniaturas:     o.DirMiniaturas,
 		miniaturaSem:      make(chan struct{}, 1),
 		miniaturaFallidas: nuevoFallosMiniatura(),
@@ -671,6 +679,11 @@ func (s *Servidor) Rutas() http.Handler {
 	protegido.HandleFunc("GET /seguridad/bloquear", s.soloSuperusuario(s.verBloqueo))
 	protegido.HandleFunc("POST /seguridad/bloquear", s.soloSuperusuario(s.bloquear))
 	protegido.HandleFunc("POST /seguridad/retirar", s.soloSuperusuario(s.retirarBloqueo))
+	// Exenciones de cuarentena automática por IP o por operador (ADR-0119).
+	// Mismo régimen que soltar y bloquear: solo superusuario, CSRF obligatorio
+	// y accesible desde cualquier red para desbloquear y proteger a petición.
+	protegido.HandleFunc("POST /seguridad/no-apartar", s.soloSuperusuario(s.eximirDeCuarentena))
+	protegido.HandleFunc("POST /seguridad/permitir-apartar", s.soloSuperusuario(s.retirarExencion))
 
 	// Núcleo del protocolo tus — ADR-0027.
 	protegido.HandleFunc("POST /subidas", s.conAlmacen(s.tusCrear))

@@ -390,6 +390,7 @@
             {{if .Puertos}}<span class="p p-na">puertos: {{range .Puertos}}{{.}} {{end}}</span>{{end}}
             {{if .Cuentas}}<span class="p p-na">cuentas: {{range .Cuentas}}{{.}} {{end}}</span>{{end}}
             {{if .Bloqueo}}<span class="p p-ll">Bloqueado</span>{{else if .Apartado}}<span class="p p-ok">Apartado</span>{{end}}
+            {{if .Exenta}}<span class="p p-na">Sin bloqueo auto</span>{{end}}
           </span>
 
         </div>
@@ -429,6 +430,42 @@
                 <input type="hidden" name="volver" value="{{$.Volver}}">
                 <button type="submit" class="bt">Bloquear…</button>
               </form>
+              {{end}}
+              {{end}}
+              {{if .Red.DeFuera}}
+              {{if .ExencionIP}}
+              <form method="post" action="/seguridad/permitir-apartar">
+                <input type="hidden" name="csrf" value="{{$.Csrf}}">
+                <input type="hidden" name="volver" value="{{$.Volver}}">
+                <input type="hidden" name="id" value="{{.ExencionIP.ID}}">
+                <button type="submit" class="bt">Quitar exención IP</button>
+              </form>
+              {{else}}
+              <form method="post" action="/seguridad/no-apartar">
+                <input type="hidden" name="csrf" value="{{$.Csrf}}">
+                <input type="hidden" name="volver" value="{{$.Volver}}">
+                <input type="hidden" name="alcance" value="ip">
+                <input type="hidden" name="ip" value="{{.IP}}">
+                <button type="submit" class="bt">No apartar esta IP</button>
+              </form>
+              {{end}}
+              {{if gt .Geo.ASN 0}}
+              {{if .ExencionOperador}}
+              <form method="post" action="/seguridad/permitir-apartar">
+                <input type="hidden" name="csrf" value="{{$.Csrf}}">
+                <input type="hidden" name="volver" value="{{$.Volver}}">
+                <input type="hidden" name="id" value="{{.ExencionOperador.ID}}">
+                <button type="submit" class="bt">Quitar exención AS{{.Geo.ASN}}</button>
+              </form>
+              {{else}}
+              <form method="post" action="/seguridad/no-apartar">
+                <input type="hidden" name="csrf" value="{{$.Csrf}}">
+                <input type="hidden" name="volver" value="{{$.Volver}}">
+                <input type="hidden" name="alcance" value="operador">
+                <input type="hidden" name="ip" value="{{.IP}}">
+                <button type="submit" class="bt">No apartar operador (AS{{.Geo.ASN}})</button>
+              </form>
+              {{end}}
               {{end}}
               {{end}}
             </div>
@@ -517,7 +554,7 @@
   {{end}}
   </div>
   <div class="control-registros">
-  {{if or .Apartados .Hallazgos}}
+  {{if or .Apartados .Hallazgos .Exenciones}}
   {{$desplaza := gt .RecuentoContencion.Coincidencias 3}}
   <div class="lista-limitada{{if $desplaza}} lista-desplazable{{end}}"{{if $desplaza}} data-limite-lista="5" tabindex="0" role="region" aria-label="Registros de contención activa"{{end}}>
   <div class="lista-registros">
@@ -539,6 +576,22 @@
               <input type="hidden" name="ip" value="{{.IP}}">
               <button type="submit" class="bt">Soltar</button>
             </form>
+            <form method="post" action="/seguridad/no-apartar">
+              <input type="hidden" name="csrf" value="{{$.Csrf}}">
+              <input type="hidden" name="volver" value="{{$.Volver}}">
+              <input type="hidden" name="alcance" value="ip">
+              <input type="hidden" name="ip" value="{{.IP}}">
+              <button type="submit" class="bt">No apartar esta IP</button>
+            </form>
+            {{$asn := index $.ASNApartados .IP}}{{if gt $asn 0}}
+            <form method="post" action="/seguridad/no-apartar">
+              <input type="hidden" name="csrf" value="{{$.Csrf}}">
+              <input type="hidden" name="volver" value="{{$.Volver}}">
+              <input type="hidden" name="alcance" value="operador">
+              <input type="hidden" name="ip" value="{{.IP}}">
+              <button type="submit" class="bt">No apartar operador (AS{{$asn}})</button>
+            </form>
+            {{end}}
           </div>
         </details>
       </div>
@@ -570,6 +623,30 @@
         {{with index $.OperadoresBuscados .UltimoOrigen.Unmap}}{{template "operador-en-busqueda" .}}{{end}}
         {{end}}
       </div>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+  {{if .Exenciones}}
+  <div class="sch"><h3 class="sub">Exenciones automáticas</h3><span class="ms">No se apartan solos · bloqueos manuales vigentes</span></div>
+  <div class="its t-blo">
+    {{range .Exenciones}}
+    <div class="it">
+      <div class="it1">{{if .IP.IsValid}}<a class="ip" data-abrir-ficha href="{{$.EnlaceIP .IP}}">{{.Etiqueta}}</a>{{else}}<span class="ip">{{.Etiqueta}}</span>{{end}}<span class="pls"><span class="p p-na">{{.Alcance.Etiqueta}}</span></span>
+        <details class="menu menu-fila">
+          <summary class="menu-p" title="Acciones" aria-label="Acciones de {{.Etiqueta}}">⋯</summary>
+          <div class="menu-panel">
+            {{if .IP.IsValid}}<a class="bt" data-abrir-ficha href="{{$.EnlaceIP .IP}}">Ver detalle</a>{{end}}
+            <form method="post" action="/seguridad/permitir-apartar">
+              <input type="hidden" name="csrf" value="{{$.Csrf}}">
+              <input type="hidden" name="volver" value="{{$.Volver}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <button type="submit" class="bt">Quitar exención</button>
+            </form>
+          </div>
+        </details>
+      </div>
+      <div class="it2"><span class="ct2">Sin bloqueo automático <small>· desde {{fecha .Desde}}{{if .Autor}} · por {{.Autor}}{{end}}</small></span></div>
     </div>
     {{end}}
   </div>
@@ -724,13 +801,25 @@
         </section>
         {{end}}
 
-        {{if or .Senales .Apartado}}
+        {{if or .Senales .Apartado .Exenta}}
         <section class="grupo-ficha" aria-labelledby="titulo-senales-nas">
           <h5 class="h" id="titulo-senales-nas">Señales</h5>
           <div class="pls">
             {{range .Senales}}<span class="p {{if .Destacar}}p-av{{else}}p-na{{end}}">{{.Etiqueta}}</span>{{end}}
             {{if .Apartado}}<span class="p p-ok">Apartado</span>{{end}}
+            {{if .Exenta}}<span class="p p-na">Sin bloqueo auto</span>{{end}}
           </div>
+        </section>
+        {{end}}
+
+        {{if .Exenta}}
+        <section class="grupo-ficha" aria-labelledby="titulo-exencion-nas">
+          <h5 class="h" id="titulo-exencion-nas">Exención automática</h5>
+          <div>
+            {{with .ExencionIP}}<div class="dp"><span>Dirección IP</span><b>Exenta · {{fecha .Desde}}</b></div>{{end}}
+            {{with .ExencionOperador}}<div class="dp"><span>Operador</span><b class="txt-normal">{{.Etiqueta}} · {{fecha .Desde}}</b></div>{{end}}
+          </div>
+          <p class="nota">La cuarentena automática no apartará este origen. Los bloqueos manuales siguen aplicando.</p>
         </section>
         {{end}}
 
@@ -793,7 +882,42 @@
             <input type="hidden" name="volver" value="{{$.Volver}}">
             <button type="submit" class="bt">Bloquear…</button>
           </form>
-          {{end}}{{end}}
+          {{end}}
+          {{if .ExencionIP}}
+          <form method="post" action="/seguridad/permitir-apartar">
+            <input type="hidden" name="csrf" value="{{$.Csrf}}">
+            <input type="hidden" name="volver" value="{{$.Volver}}">
+            <input type="hidden" name="id" value="{{.ExencionIP.ID}}">
+            <button type="submit" class="bt">Quitar exención IP</button>
+          </form>
+          {{else}}
+          <form method="post" action="/seguridad/no-apartar">
+            <input type="hidden" name="csrf" value="{{$.Csrf}}">
+            <input type="hidden" name="volver" value="{{$.Volver}}">
+            <input type="hidden" name="alcance" value="ip">
+            <input type="hidden" name="ip" value="{{.IP}}">
+            <button type="submit" class="bt">No apartar esta IP</button>
+          </form>
+          {{end}}
+          {{if gt .Geo.ASN 0}}
+          {{if .ExencionOperador}}
+          <form method="post" action="/seguridad/permitir-apartar">
+            <input type="hidden" name="csrf" value="{{$.Csrf}}">
+            <input type="hidden" name="volver" value="{{$.Volver}}">
+            <input type="hidden" name="id" value="{{.ExencionOperador.ID}}">
+            <button type="submit" class="bt">Quitar exención AS{{.Geo.ASN}}</button>
+          </form>
+          {{else}}
+          <form method="post" action="/seguridad/no-apartar">
+            <input type="hidden" name="csrf" value="{{$.Csrf}}">
+            <input type="hidden" name="volver" value="{{$.Volver}}">
+            <input type="hidden" name="alcance" value="operador">
+            <input type="hidden" name="ip" value="{{.IP}}">
+            <button type="submit" class="bt">No apartar operador (AS{{.Geo.ASN}})</button>
+          </form>
+          {{end}}
+          {{end}}
+          {{end}}
         </div>
         {{end}}
       </section>
@@ -827,6 +951,22 @@
         <input type="hidden" name="ip" value="{{.IP}}">
         <button type="submit" class="bt">Soltar</button>
       </form>
+      <form method="post" action="/seguridad/no-apartar">
+        <input type="hidden" name="csrf" value="{{$.Csrf}}">
+        <input type="hidden" name="volver" value="{{$.Volver}}">
+        <input type="hidden" name="alcance" value="ip">
+        <input type="hidden" name="ip" value="{{.IP}}">
+        <button type="submit" class="bt">No apartar esta IP</button>
+      </form>
+      {{if gt $.GeoFicha.ASN 0}}
+      <form method="post" action="/seguridad/no-apartar">
+        <input type="hidden" name="csrf" value="{{$.Csrf}}">
+        <input type="hidden" name="volver" value="{{$.Volver}}">
+        <input type="hidden" name="alcance" value="operador">
+        <input type="hidden" name="ip" value="{{.IP}}">
+        <button type="submit" class="bt">No apartar operador (AS{{$.GeoFicha.ASN}})</button>
+      </form>
+      {{end}}
     </div>
     {{end}}
 

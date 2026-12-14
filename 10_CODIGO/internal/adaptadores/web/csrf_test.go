@@ -64,6 +64,10 @@ func TestSinTestigoCSRFSeRechazaTodoLoQueCambia(t *testing.T) {
 		// arriba, y entra en la lista el mismo día que nace (ver el
 		// comentario de /mover, dos líneas más arriba).
 		{"/administracion/refrescar", url.Values{}},
+		// Exenciones de cuarentena automática (ADR-0119): modifican qué orígenes
+		// quedan exentos del guardia automático.
+		{"/seguridad/no-apartar", url.Values{"ip": {"203.0.113.42"}, "alcance": {"ip"}}},
+		{"/seguridad/permitir-apartar", url.Values{"id": {"inexistente"}}},
 	}
 	for _, c := range casos {
 		if got := postCon(t, h, cookie, c.ruta, c.campos); got != http.StatusForbidden {
