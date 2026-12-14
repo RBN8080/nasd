@@ -22,7 +22,7 @@
 
      LOS TEXTOS VIENEN DE textosAcceso (sesion.go): en inglés si la conexión
      llegó por el proxy de confianza, en español en todo lo demás. */}}
-<main class="sola">
+<main class="sola con-cielo">
   <div class="tarjeta">
     {{if .Fallido}}<p class="aviso mal">{{.T.Fallido}}</p>{{end}}
 
@@ -70,6 +70,11 @@
          la CSP no deja guion en línea. */}}
     <p class="enlace"><a class="salir" href="{{.T.RegresarHref}}">{{.T.Regresar}}</a></p>
   </div>
+  {{/* EL CIELO (2026-12-14, pedido del responsable): el mismo de la web
+       pública. Seis cajas vacías que dibuja estilo.css; ningún recurso más,
+       así que assetsPublicos no cambia. Va AL FINAL y con aria-hidden para no
+       tocar el orden de lectura ni el de tabulación, ni el autofocus. */}}
+  <div class="cielo" aria-hidden="true"><span class="c c1"></span><span class="c c2"></span><span class="c c3"></span><span class="m m1"></span><span class="m m2"></span><span class="m m3"></span></div>
 </main>
 </body>
 </html>

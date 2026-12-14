@@ -53,6 +53,8 @@
   --fa:oklch(0.730 0.150 25);   --faT:oklch(0.730 0.150 25 / .14);
   --barra:color-mix(in oklab, var(--ac) 38%, var(--s3));  /* barras de desplazamiento */
   --brillo:inset 0 1px 0 oklch(1 0 0 / .045);
+  /* Brillos de estrella del cielo de /acceso: decorativos, sin contraste exigible. */
+  --as1:oklch(0.95 0.012 255 / .35); --as2:oklch(0.95 0.012 255 / .55); --as3:oklch(0.95 0.012 255 / .80);
   /* Rampa del mapa: un solo tono, de apagado a encendido. */
   --tierra:oklch(0.265 0.012 255);
   --m1:oklch(0.36 0.045 257); --m2:oklch(0.47 0.062 257); --m3:oklch(0.59 0.074 257);
@@ -899,6 +901,44 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .sola .menu[open]::before{background:transparent;}
   .sola .menu-cerrar{display:none;}
 }
+
+/* ═════ CIELO DE LA PANTALLA DE ACCESO ═════
+   Pedido del responsable el 2026-12-14: el mismo cielo que la web pública
+   (sitio 3, tema 3.7), solo en /acceso, para que el paso de la web al NAS se
+   lea como un solo sitio vivo. Decorativo: aria-hidden, detrás de la tarjeta
+   (z-index:-1 dentro de main.con-cielo, que aísla) y sin eventos.
+   SOLO transform y opacity: el compositor los anima sin repintar ni mover
+   nada, así que no hay saltos de diseño (ADR-0106) ni coste de CPU que se
+   note. Las estrellas son radial-gradient en mosaicos de 197/263/331 px con
+   semilla fija: cero archivos nuevos, así que assetsPublicos no crece y la
+   CSP no cambia. En el teléfono solo los puntitos; con «reducir movimiento»
+   quedan quietas y sin fugaces. «.cielo .c» pesa lo mismo que «.cielo .c1» y
+   va después: por eso gana (con «.cielo span» perdía).
+   LÍMITE: aquí no hay modo día que lo oculte, como en la web; quien lo
+   necesite quieto tiene «reducir movimiento» del sistema. */
+.con-cielo{position:relative;isolation:isolate;overflow:clip;}
+.cielo{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;}
+.cielo span,.cielo .c::before{position:absolute;}
+.cielo .c::before{content:"";inset:0;}
+.cielo .c1{inset:0 -394px -197px 0;background-size:197px 197px;background-image:radial-gradient(1.1px at 88px 18px,var(--as2),#0000),radial-gradient(0.9px at 76px 24px,var(--as1),#0000),radial-gradient(0.9px at 67px 72px,var(--as2),#0000),radial-gradient(0.9px at 147px 72px,var(--as2),#0000),radial-gradient(1.0px at 129px 103px,var(--as1),#0000),radial-gradient(0.9px at 66px 104px,var(--as1),#0000),radial-gradient(0.8px at 183px 56px,var(--as2),#0000),radial-gradient(1.0px at 184px 155px,var(--as1),#0000),radial-gradient(0.9px at 47px 4px,var(--as2),#0000),radial-gradient(0.8px at 130px 39px,var(--as2),#0000),radial-gradient(1.1px at 99px 57px,var(--as2),#0000);animation:deriva1 170s linear infinite,titilar 7.4s ease-in-out infinite alternate;}
+.cielo .c1::before{background-size:197px 197px;background-image:radial-gradient(0.8px at 190px 69px,var(--as2),#0000),radial-gradient(0.8px at 133px 122px,var(--as2),#0000),radial-gradient(0.8px at 190px 25px,var(--as2),#0000),radial-gradient(1.0px at 149px 46px,var(--as1),#0000),radial-gradient(0.9px at 99px 115px,var(--as2),#0000),radial-gradient(0.8px at 163px 101px,var(--as1),#0000),radial-gradient(0.8px at 148px 190px,var(--as1),#0000),radial-gradient(1.0px at 120px 57px,var(--as1),#0000);animation:titilar-fuerte 3.7s ease-in-out -1.85s infinite alternate;}
+.cielo .c2{inset:0 -526px -263px 0;background-size:263px 263px;background-image:radial-gradient(1.0px at 79px 75px,var(--as3),#0000),radial-gradient(1.0px at 47px 246px,var(--as3),#0000),radial-gradient(1.0px at 147px 155px,var(--as1),#0000),radial-gradient(1.2px at 34px 157px,var(--as1),#0000),radial-gradient(1.0px at 196px 64px,var(--as2),#0000),radial-gradient(1.3px at 142px 169px,var(--as3),#0000),radial-gradient(0.9px at 74px 148px,var(--as2),#0000),radial-gradient(1.2px at 93px 61px,var(--as1),#0000);animation:deriva2 125s linear infinite,titilar 10.6s ease-in-out infinite alternate;}
+.cielo .c2::before{background-size:263px 263px;background-image:radial-gradient(1.0px at 159px 234px,var(--as1),#0000),radial-gradient(1.1px at 44px 31px,var(--as2),#0000),radial-gradient(0.9px at 186px 53px,var(--as2),#0000),radial-gradient(1.2px at 187px 161px,var(--as1),#0000),radial-gradient(0.9px at 217px 218px,var(--as2),#0000),radial-gradient(0.9px at 185px 88px,var(--as2),#0000);animation:titilar-fuerte 5.3s ease-in-out -2.65s infinite alternate;}
+.cielo .c3{inset:0 -662px -331px 0;background-size:331px 331px;background-image:radial-gradient(1.2px at 314px 268px,var(--as2),#0000),radial-gradient(1.4px at 78px 63px,var(--as2),#0000),radial-gradient(1.4px at 275px 298px,var(--as2),#0000),radial-gradient(1.4px at 220px 36px,var(--as2),#0000),radial-gradient(1.4px at 91px 203px,var(--as2),#0000),radial-gradient(1.1px at 216px 6px,var(--as3),#0000);animation:deriva3 90s linear infinite,titilar 8.8s ease-in-out infinite alternate;}
+.cielo .c3::before{background-size:331px 331px;background-image:radial-gradient(1.4px at 94px 92px,var(--as2),#0000),radial-gradient(1.5px at 207px 147px,var(--as3),#0000),radial-gradient(1.5px at 265px 212px,var(--as2),#0000),radial-gradient(1.2px at 10px 221px,var(--as3),#0000),radial-gradient(1.6px at 6px 166px,var(--as2),#0000);animation:titilar-fuerte 4.4s ease-in-out -2.20s infinite alternate;}
+.cielo .m{inline-size:140px;block-size:1px;border-radius:1px;opacity:0;transform-origin:0 50%;background:linear-gradient(90deg,oklch(0.97 0.02 255 / 0.9),oklch(0.97 0.02 255 / 0));animation:fugaz 17s cubic-bezier(0.3,0,0.7,1) 3s infinite;}
+.cielo .m::before{content:"";position:absolute;inset-block-start:-0.5px;inline-size:2px;block-size:2px;border-radius:50%;background:oklch(0.98 0.02 255);box-shadow:0 0 6px 1px oklch(0.9 0.05 255 / 0.55);}
+.cielo .m1{inset-block-start:4%;inset-inline-start:70%;}
+.cielo .m2{inset-block-start:14%;inset-inline-start:94%;animation-duration:23s;animation-delay:9s;}
+.cielo .m3{inset-block-start:-2%;inset-inline-start:46%;animation-duration:29s;animation-delay:16s;}
+@keyframes deriva1{to{transform:translate3d(-394px,-197px,0);}}
+@keyframes deriva2{to{transform:translate3d(-526px,-263px,0);}}
+@keyframes deriva3{to{transform:translate3d(-662px,-331px,0);}}
+@keyframes titilar{to{opacity:.55;}}
+@keyframes titilar-fuerte{from{opacity:1;} to{opacity:.12;}}
+@keyframes fugaz{0%{opacity:0; transform:translate(0,0) rotate(-32deg);} 1%{opacity:1;} 5%,100%{opacity:0; transform:translate(-460px,288px) rotate(-32deg);}}
+@media (max-width:879px){.cielo .m{display:none;}}
+@media (prefers-reduced-motion:reduce){.cielo .c,.cielo .c::before{animation:none;} .cielo .m{display:none;}}
 
 /* ═════ PANEL ANCHO (cada .sc es un contenedor) ═════ */
 @container (min-width:640px){
