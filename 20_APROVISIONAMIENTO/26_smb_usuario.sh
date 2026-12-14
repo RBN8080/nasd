@@ -486,7 +486,8 @@ cmd_verificar() {
   val=$(testparm -s --parameter-name='server signing' 2>/dev/null | tr -d '[:space:]' || true)
   case "$val" in
     required|mandatory) si "server signing = $val (firma SMB obligatoria)" ;;
-    *) no "server signing = '$val' (esperado: required/mandatory)" ;;
+    auto|default|if_required) si "server signing = $val (firma SMB negociada, ADR-0120)" ;;
+    *) no "server signing = '$val' (esperado: auto/if_required/required/mandatory)" ;;
   esac
 
   val=$(testparm -s --parameter-name='server min protocol' 2>/dev/null | tr -d '[:space:]' || true)

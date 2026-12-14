@@ -143,29 +143,23 @@ cat > "$CONF_TMP" <<EOF
    #  y Samba lo ignora en silencio; ese error ya nos costó una tarde.)
    server smb encrypt = off
 
-   # FIRMA SMB — OBLIGATORIA. Sin esta línea, Windows 11 no entra.
+   # FIRMA SMB — NEGOCIADA (ADR-0120, actualiza ADR-0038 por decisión del
+   # responsable tras medir el coste real en Cortex-A53 sin aceleración AES).
    #
-   # No es endurecimiento opcional: es la consecuencia no prevista de D-18.
-   # Hasta el 30/07 la sesión iba cifrada (SMB3_11 con AES-128-GCM, medido), y
-   # el cifrado SMB3 lleva integridad implícita. Al desactivar el cifrado por
-   # rendimiento, el recurso se quedó SIN NINGÚN mecanismo de integridad,
-   # porque «server signing = default» en un servidor autónomo NO firma.
+   # En SMB2/SMB3 (smb.conf(5) §server signing), «auto» ofrece firma a todos
+   # los clientes sin forzarla a quienes no la exigen:
+   #   - Windows 11 24H2 (RequireSecuritySignature = True) la solicita en la
+   #     negociación SMB3 y Samba firma esa sesión automáticamente con
+   #     AES-128-CMAC (MS-SMB2 §3.3.5.2.4).
+   #   - Los clientes que no exigen firma evitan el cálculo por software de
+   #     AES-128-CMAC sobre el 100 % de la carga útil ([MS-SMB2] §3.1.4.1,
+   #     medido en ~56 % de un núcleo y 62.8 °C con estrangulamiento térmico
+   #     a 1200 MHz en el nodo) y habilitan recepción zero-copy (splice) con
+   #     «min receivefile size».
    #
-   # Windows 11 exige firma en el cliente (RequireSecuritySignature, medido en
-   # el host). El resultado era un fallo desconcertante: la contraseña se
-   # aceptaba y acto seguido el servidor cerraba la conexión — error 64,
-   # «el nombre de red ya no está disponible», que parece un problema de red.
-   #
-   # MS-SMB2 §3.3.5.2.4: el servidor debe rechazar la sesión si el cliente pide
-   # firma y el servidor no la ofrece. Referencia: Microsoft, [MS-SMB2] Server
-   # Message Block (SMB) Protocol Versions 2 and 3, y el endurecimiento por
-   # omisión introducido en Windows 11 24H2.
-   #
-   # Coste medido en el nodo (2026-12-13): [MS-SMB2] §3.1.4.1 calcula
-   # AES-128-CMAC sobre el mensaje SMB2 completo (cabecera y carga útil);
-   # en Cortex-A53 sin aceleración AES consume ~56 % de un núcleo en subidas
-   # sostenidas por Wi-Fi. Se conserva obligatorio por ADR-0038.
-   server signing = mandatory
+   # Detonante para volver a «mandatory»: que la LAN deje de ser de confianza
+   # (mismo criterio que ADR-0031).
+   server signing = auto
 
    # SMB MULTICANAL DESACTIVADO. Sin esta línea, Windows no monta el recurso.
    #
@@ -212,12 +206,19 @@ cat > "$CONF_TMP" <<EOF
    socket options = TCP_NODELAY SO_KEEPALIVE TCP_KEEPIDLE=60 TCP_KEEPINTVL=15 TCP_KEEPCNT=4
    deadtime = 15
 
-   # ADR-0120 — E/S asíncrona y listado rápido de carpetas grandes (fotos/vídeo).
+   # ADR-0120 — E/S asíncrona, zero-copy y listado rápido de carpetas grandes.
    # aio max threads = 16 acota el pool a 4x los núcleos del nodo frente a un
    # disco USB 2.0 (nr_requests = 2), evitando contención de cabezales con el
    # valor por omisión de 100 hilos.
-   # smbd async dosmode = yes paraleliza la lectura de xattrs (user.DOSATTRIB)
-   # al enumerar carpetas con cientos o miles de archivos.
+   # smbd async dosmode = no (MEDIDO con strace en el nodo): con «yes» y
+   # «force user = nas», cada entrada de SMB2_FIND despachaba un callback en
+   # pthreadpool que ejecutaba 16 syscalls de cambio de credenciales
+   # (setresuid/setresgid/setgroups/chdir/newfstatat), degradando las subidas
+   # de lotes de fotos a ~0.35 MB/s; en «no» getxattr corre en línea sin
+   # conmutar UID/GID.
+   # min receivefile size = 16384 y use sendfile = yes habilitan splice()/
+   # sendfile() zero-copy en sesiones sin firma (Samba los omite de forma
+   # transparente si la sesión negocia firma).
    # strict allocate = yes usa fallocate() (extents sin escribir en ext4,
    # medido en 31 ms para 100 MiB y 182 ms para 1 GiB) para reducir la
    # fragmentación de vídeos grandes en disco SMR y fallar de inmediato si no
@@ -226,7 +227,9 @@ cat > "$CONF_TMP" <<EOF
    aio read size = 1
    aio write size = 1
    aio max threads = 16
-   smbd async dosmode = yes
+   smbd async dosmode = no
+   min receivefile size = 16384
+   use sendfile = yes
    strict allocate = yes
    dfree cache time = 10
 
@@ -245,9 +248,14 @@ cat > "$CONF_TMP" <<EOF
    # final. Rompía la fidelidad del nombre entre las tres vías, que vale más
    # que el caso raro de un nombre con : * ? " < > |
    #
-   # readdir_attr:aapl_max_access = no (ADR-0120, vfs_fruit(8)): evita calcular
-   # permisos efectivos archivo por archivo en cada SMB2 FIND sobre carpetas
-   # grandes; el acceso real sigue gobernado por valid users y force user = nas.
+   # readdir_attr:aapl_* = no (ADR-0120, vfs_fruit(8), MEDIDO con strace en el
+   # nodo): durante una subida de fotos desde iOS, cada archivo nuevo dispara
+   # un SMB2_FIND completo de la carpeta. Con los valores por omisión (= yes),
+   # vfs_fruit lanzaba por CADA archivo 4 openat("._*") (ENOENT), 2 openat +
+   # getxattr(AFP_AfpInfo) (ENODATA) y el cálculo de permisos efectivos — miles de syscalls O(N^2) por lote. Desactivar los
+   # tres devuelve ceros/permisos máximos en la respuesta AAPL sin recorrer
+   # sidecars inexistentes; el acceso real sigue gobernado por valid users y
+   # force user = nas.
    #
    # DEFECTO CONOCIDO DE SAMBA 4.22.11 CON ESTOS MÓDULOS (medido el 2026-11-28
    # con strace): al borrar un archivo que tiene flujos alternos, smbd los
@@ -265,6 +273,8 @@ cat > "$CONF_TMP" <<EOF
    fruit:veto_appledouble = no
    fruit:wipe_intentionally_left_blank_rfork = yes
    fruit:delete_empty_adfiles = yes
+   readdir_attr:aapl_rsize = no
+   readdir_attr:aapl_finder_info = no
    readdir_attr:aapl_max_access = no
    ea support = yes
 
