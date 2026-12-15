@@ -15,54 +15,93 @@
 
 (function () {
   const QUIETUD_MS = 300;
+  const REANUDAR_MS = 180;
   const HAY_SCROLLEND = 'onscrollend' in window;
+  const cuerpo = document.querySelector('.cuerpo');
   let movida = -Infinity; // última vez que se vio moverse algo
   let altura = window.scrollY;
+  let alturaCuerpo = cuerpo ? cuerpo.scrollTop : 0;
   let dedos = 0;          // dedos apoyados en la pantalla
   let enMarcha = false;   // un desplazamiento que aún no ha avisado de su fin
+  let reanudar = 0;
   const alParar = [];
 
   function avisar() {
     for (const f of alParar) f();
   }
 
+  // Enfriamiento breve tras scrollend/touchend: en iOS Safari el rebote del
+  // fondo y cualquier reajuste del visualViewport cierran justo después del
+  // evento, y pintar a 0 ms en el mismo fotograma provocaba tirones y saltos.
+  function programarReanudacion() {
+    if (reanudar) clearTimeout(reanudar);
+    reanudar = setTimeout(function () {
+      reanudar = 0;
+      if (!seMueve()) avisar();
+    }, REANUDAR_MS);
+  }
+
+  function marcarMovimiento() {
+    movida = performance.now();
+    if (reanudar) {
+      clearTimeout(reanudar);
+      reanudar = 0;
+    }
+  }
+
   // En captura: «scroll» no burbujea, y así se oye también el de los cuadros
-  // con barra propia (.sc-cuerpo) y el de .cuerpo en el navegador. Pasivos: no
-  // frenan el desplazamiento.
+  // con barra propia (.sc-cuerpo) y el de .cuerpo (móvil App Shell y PC).
+  // Pasivos: no frenan el desplazamiento.
   document.addEventListener('scroll', function () {
     enMarcha = true;
-    movida = performance.now();
+    marcarMovimiento();
   }, { passive: true, capture: true });
   document.addEventListener('scrollend', function () {
     enMarcha = false;
-    if (dedos === 0) avisar();
+    if (dedos === 0) programarReanudacion();
   }, { passive: true, capture: true });
+
+  // Si la barra o el teclado del navegador móvil cambian el visualViewport,
+  // cuenta como movimiento para no repintar durante su transición.
+  if (window.visualViewport) {
+    for (const tipo of ['resize', 'scroll']) {
+      window.visualViewport.addEventListener(tipo, function () {
+        marcarMovimiento();
+        if (dedos === 0 && !enMarcha) programarReanudacion();
+      }, { passive: true });
+    }
+  }
 
   // UN DEDO APOYADO YA ES MOVIMIENTO (v1.136.0): el primer aviso de
   // desplazamiento llega cuando la página ya se mueve.
   function tocar(e) {
     dedos = e.touches.length;
-    movida = performance.now();
-    // Soltar sin haber desplazado nada —un toque— también es parar.
-    if (dedos === 0 && !enMarcha) avisar();
+    marcarMovimiento();
+    // Soltar sin haber desplazado nada —un toque— espera el enfriamiento breve.
+    if (dedos === 0 && !enMarcha) programarReanudacion();
   }
   for (const tipo of ['touchstart', 'touchend', 'touchcancel']) {
     addEventListener(tipo, tocar, { passive: true });
   }
 
-  // Se mira también la posición, y no solo el evento: así la inercia cuenta
-  // aunque el navegador espacie los avisos. Un dedo que lleva diez segundos
-  // quieto ya no frena nada, y un «scrollend» perdido tampoco: tres segundos
-  // sin noticias de movimiento cuentan como parada.
+  // Se mira también la posición de window y de .cuerpo (único scroller en
+  // App Shell móvil y en escritorio), y no solo el evento: así la inercia
+  // cuenta aunque el navegador espacie los avisos. Un dedo que lleva diez
+  // segundos quieto ya no frena nada, y un «scrollend» perdido tampoco: tres
+  // segundos sin noticias de movimiento cuentan como parada.
   function seMueve() {
     const ahora = performance.now();
     if (window.scrollY !== altura) {
       altura = window.scrollY;
       movida = ahora;
     }
+    if (cuerpo && cuerpo.scrollTop !== alturaCuerpo) {
+      alturaCuerpo = cuerpo.scrollTop;
+      movida = ahora;
+    }
     if (dedos > 0 && ahora - movida < 10000) return true;
     if (HAY_SCROLLEND && enMarcha && ahora - movida < 3000) return true;
-    if (HAY_SCROLLEND && !enMarcha) return false;
+    if (HAY_SCROLLEND && !enMarcha) return ahora - movida < REANUDAR_MS;
     return ahora - movida < QUIETUD_MS;
   }
 

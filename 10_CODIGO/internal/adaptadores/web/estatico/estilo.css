@@ -10,9 +10,9 @@
       color puede ir en un atributo style. Lo que depende de un dato va en un
       atributo de SVG (x, width…) o en una clase que escribe Go.
    2. Las fuentes van alojadas en /estatico/ y servidas por el binario.
-   3. El teléfono es lo primero. El navegador entra con @container (≥ 880 px
-      de .app). Los paneles (.sc) son contenedores también: sus tablas se
-      ordenan según el ancho del PANEL, no el de la ventana.
+   3. El teléfono es lo primero. El navegador entra con @media (≥ 880 px).
+      Los paneles (.sc) son contenedores: sus tablas se ordenan según el ancho
+      del PANEL, no el de la ventana.
    4. Tokens en OKLCH: la luminosidad sube en pasos que el ojo percibe iguales.
    ═══════════════════════════════════════════════════════════════════════ */
 
@@ -34,7 +34,7 @@
 
 /* ═════ TOKENS ═════ */
 :root{
-  color-scheme:dark;
+  color-scheme:only dark;
   /* Superficies por luz (D2, D3): hundido, base, elevado, superpuesto. */
   --s0:oklch(0.150 0.008 255); --s1:oklch(0.185 0.010 255);
   --s2:oklch(0.235 0.012 255); --s3:oklch(0.285 0.013 255);
@@ -104,6 +104,7 @@ body{margin:0; background:var(--s1); color:var(--tx); font-family:var(--f-txt); 
   -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent;}
 a{color:inherit; text-decoration:none;}
 img,svg{max-width:100%;}
+svg{color-scheme:only dark;}
 button,input,select,textarea{font:inherit; color:inherit;}
 [hidden]{display:none !important;}
 :focus-visible{outline:2px solid var(--ac); outline-offset:2px;}
@@ -121,24 +122,24 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .f-av{background:var(--av); clip-path:polygon(50% 0, 100% 100%, 0 100%);}
 .f-fa{background:var(--fa); border-radius:50%;}
 
-/* ═════ MARCO — teléfono primero ═════ */
-.app{container:app / inline-size; --rail:232px;}
+/* ═════ MARCO — teléfono primero (App Shell: solo .cuerpo se desplaza) ═════
+   En vistas con consola (.marco), fijar el viewport y desplazar solo dentro de
+   .cuerpo evita que la barra dinámica de iOS Safari 26/27 (WebKit #297779)
+   empuje .tabs encima de «Salir» (/resumen) o de la ficha del binario (/estado).
+   Quitar container-type de .app elimina contain:layout sobre el envoltorio raíz.
+   /acceso y /visor (.sola) no llevan .marco y conservan su flujo intacto. */
+html:has(.marco), body:has(> .app > .marco){height:100%; overflow:hidden;}
+.app{--rail:232px; height:100%;}
 .marco{--f1:.8125rem; --f2:.875rem; --f3:1rem; --f4:1.0625rem; --f5:1.25rem; --f6:1.5rem; --f7:1.75rem;
   display:grid; grid-template-columns:minmax(0,1fr); grid-template-areas:"f1" "cuerpo" "ordenes" "tabs";
-  grid-template-rows:auto 1fr auto auto; min-height:100svh; font-size:var(--f3); background:var(--s1);}
-/* svh y no dvh (ADR-0107): dvh cambia cada vez que la barra de Safari se pliega,
-   es decir, al empezar a bajar, y obligaba a recalcular la página entera en mitad
-   del desplazamiento (WebKit 266835). svh no se mueve. */
+  grid-template-rows:auto minmax(0,1fr) auto auto; height:100%; min-height:0; font-size:var(--f3); background:var(--s1);}
 .marco > *{min-width:0;}
 .rail{display:none; grid-area:rail;}
 .top{display:contents;}
 
-/* D20: la barra superior se pega. LAS BARRAS PEGADAS DEL TELÉFONO SON OPACAS
-   (v1.136.0, el paso que ADR-0107 dejó escrito): con backdrop-filter, Safari
-   en el iPhone vuelve a desenfocar lo de debajo en cada fotograma del
-   desplazamiento, y /estado seguía bajando a tirones (WebKit 298709). Lo
-   mismo vale para las pestañas, las órdenes y el control segmentado. */
-.f1{grid-area:f1; position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:var(--e3); padding:var(--e3) var(--e4);
+/* D20: la barra superior queda fija en su fila del grid, sin backdrop-filter
+   (v1.136.0 / WebKit 298709) y sin depender de position:sticky. */
+.f1{grid-area:f1; position:relative; z-index:20; display:flex; align-items:center; gap:var(--e3); padding:var(--e3) var(--e4);
   padding-top:calc(var(--e3) + env(safe-area-inset-top, 0px)); height:var(--alto-f1);
   background:var(--s1); box-shadow:inset 0 -1px 0 color-mix(in oklch, var(--ln) 55%, transparent);}
 .tv{display:flex; flex-direction:column; min-width:0; flex:1 1 auto;}
@@ -149,14 +150,16 @@ button,input,select,textarea{font:inherit; color:inherit;}
 .usr{width:36px; height:36px; flex:0 0 36px; margin-left:auto; border-radius:var(--rc); background:var(--ac); color:var(--s0);
   display:grid; place-items:center; font-weight:700; font-size:var(--f2);}
 .usr-escritorio{display:none;}
-.cuerpo{grid-area:cuerpo; padding:var(--e4) var(--e3) var(--e6);}
+.cuerpo{grid-area:cuerpo; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch; padding:var(--e4) var(--e3) var(--e6);}
 .vw{display:flex; flex-direction:column; gap:var(--e3);}
 
-/* D19: las órdenes bajan al pulgar, encima de las pestañas. */
-.ordenes{grid-area:ordenes; position:sticky; z-index:25; bottom:var(--margen-ordenes);
-  display:flex; flex-wrap:wrap; gap:var(--e2); padding:0 var(--e3); margin-bottom:var(--e3); pointer-events:none;}
+/* D19: las órdenes van al pulgar, en su fila fija sobre las pestañas, sin
+   superponerse nunca a la última fila de .cuerpo. */
+.ordenes{grid-area:ordenes; position:relative; z-index:25;
+  display:flex; flex-wrap:wrap; gap:var(--e2); padding:var(--e2) var(--e3) 0; margin:0; background:var(--s1);
+  box-shadow:inset 0 1px 0 color-mix(in oklch, var(--ln) 40%, transparent);}
 .ordenes:empty{display:none;}
-.ordenes > *{pointer-events:auto;}
+.ordenes:has(.menu[open]){z-index:45;}
 .ordenes > details, .ordenes > form{position:static; margin:0;}
 .od{display:inline-flex; align-items:center; gap:var(--e2); min-height:var(--alto-orden); padding:0 var(--e5); border:0; border-radius:var(--rc);
   background:var(--s3); color:var(--tx); font-size:var(--f3); font-weight:600; cursor:pointer; white-space:nowrap; list-style:none;
@@ -173,10 +176,10 @@ button,input,select,textarea{font:inherit; color:inherit;}
   transition:background-color var(--d1) var(--c-std), color var(--d1) var(--c-std);}
 .sgg a.on{background:var(--ac); color:var(--s0);}
 
-/* D20: pestañas flotantes en cápsula, sobre la zona segura. */
-.tabs{grid-area:tabs; position:sticky; bottom:calc(var(--inset-inf) * .5); z-index:30; display:flex; gap:2px; height:var(--alto-tabs);
-  margin:0 var(--e3) max(var(--e3), calc(var(--inset-inf) * .5)); padding:6px; border-radius:var(--rc);
-  background:var(--s3); box-shadow:0 0 0 1px color-mix(in oklch, var(--ln) 70%, transparent), 0 12px 32px rgb(0 0 0 / .5);}
+/* D20: pestañas en cápsula en su propia fila bajo .cuerpo (nunca tapan el pie). */
+.tabs{grid-area:tabs; position:relative; z-index:30; display:flex; gap:2px; height:var(--alto-tabs);
+  margin:var(--e2) var(--e3) max(var(--e3), calc(var(--inset-inf) * .5)); padding:6px; border-radius:var(--rc);
+  background:var(--s3); box-shadow:0 0 0 1px color-mix(in oklch, var(--ln) 70%, transparent), 0 8px 24px rgb(0 0 0 / .4);}
 .tb{position:relative; flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
   border-radius:var(--rc); color:var(--tx2); font-size:var(--f1); font-weight:600; line-height:1.2; white-space:nowrap;
   transition:color var(--d1) var(--c-std), transform var(--d1) var(--c-std);}
@@ -296,7 +299,7 @@ button,input,select,textarea{font:inherit; color:inherit;}
    desde el primer pintado: la plantilla solo la pone si el nodo mide la CPU, y
    aparecer después empujaría lo de debajo (en Safari, sin anclaje, salta). */
 .spark{display:block; width:100%; height:40px;}
-.spark .sp-a{fill:var(--acT);}
+.spark .sp-a{fill:var(--ac); fill-opacity:.14;}
 .spark .sp-l{fill:none; stroke:var(--ac); stroke-width:1.75; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round;}
 .tarj{display:flex; flex-direction:column; gap:var(--e2); min-width:0;}
 .tarj + .tarj{padding-top:var(--e3); box-shadow:inset 0 1px 0 var(--lnT);}
@@ -416,11 +419,11 @@ details.plg[open] > summary::before{transform:rotate(45deg);}
 [data-vista-archivos=mosaico] .t-arc .entrada-archivo .ico-f.ext{color:var(--tx2);}
 [data-vista-archivos=mosaico] .t-arc .entrada-archivo .txt{font-size:var(--f2); font-weight:600; white-space:normal; overflow-wrap:anywhere;}
 [data-vista-archivos=mosaico] .t-arc .dato-mosaico{display:block; font-family:var(--f-dat); font-size:var(--f1); color:var(--tx3);}
-@container app (min-width:560px){
+@media (min-width:560px){
   [data-vista-archivos=mosaico] .t-arc .fls{grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:var(--e3);}
   [data-vista-archivos=mosaico] .t-arc .entrada-archivo .nomb{min-height:108px;}
 }
-@container app (min-width:880px){
+@media (min-width:880px){
   .ruta-archivos a, .vistas-archivos button, [data-vista-archivos=mosaico] .t-arc .th a{min-height:32px;}
 }
 @media (hover:hover){
@@ -467,11 +470,11 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 .menu-panel form{display:flex; flex-direction:column; gap:var(--e2);}
 .menu-panel .bt{width:100%; min-height:48px;}
 .ordenes .menu-panel{left:var(--e3); right:var(--e3); bottom:calc(100% + var(--e2)); max-height:70dvh; overflow-y:auto;}
-@container app (width < 880px){
+@media (max-width:879px){
   .ordenes-seguridad .sgg a{padding-inline:var(--e2);}
   .ordenes-seguridad .od{padding-inline:var(--e3);}
   .ordenes-seguridad .menu-panel{right:auto; width:min(22rem, calc(100% - 2 * var(--e3)));
-    max-height:min(70dvh, calc(100svh - var(--margen-ordenes) - var(--alto-ordenes-seguridad) - 2 * var(--e2)));}
+    max-height:min(70dvh, calc(100svh - var(--alto-f1) - var(--alto-tabs) - var(--alto-ordenes-seguridad) - 4 * var(--e2)));}
 }
 .menu-filtros > .menu-panel{overscroll-behavior:contain;}
 .menu-fila .menu-panel{position:fixed; left:var(--e2); right:var(--e2); bottom:calc(var(--inset-inf) * .5 + var(--e2)); max-height:80dvh; overflow-y:auto;
@@ -513,7 +516,7 @@ input[type=file].ctl{width:0; height:0; min-height:0; padding:0; border:0; margi
 .tabs-archivos .od{background:transparent;}
 .tabs-archivos .od:hover{background:var(--s2);}
 
-@container app (max-width:879px){
+@media (max-width:879px){
   .app:is([data-modulo="archivos"],[data-modulo="resumen"]) .f1{
     height:calc(60px + env(safe-area-inset-top, 0px));
     padding-block:calc(6px + env(safe-area-inset-top, 0px)) 6px;
@@ -619,12 +622,11 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 /* La cinta en vivo (ADR-0090): piloto fijo, pista que corre, se para al posar. */
 .marq{display:flex; flex-wrap:nowrap; align-items:center; gap:var(--e2); min-height:var(--alto-cinta); padding:4px 4px 4px 6px; background:var(--s0);
   border-radius:var(--rc); box-shadow:inset 0 0 0 1px var(--lnT), 0 6px 16px rgb(0 0 0 / .35); overflow:hidden;}
-.vw > .marq{position:var(--posicion-cinta); top:var(--alto-f1); z-index:19; min-width:0;}
-/* Las anclas y el foco usan el espacio entre las barras que quedan pegadas. */
-:root:has([data-modulo="seguridad"]){--alto-ordenes-seguridad:var(--alto-orden);
-  scroll-padding-block:calc(var(--alto-f1) + var(--cinta-pegada) + var(--e2))
-    calc(var(--margen-ordenes) + var(--alto-ordenes-seguridad) + var(--e2));}
+.vw > .marq{position:var(--posicion-cinta); top:0; z-index:19; min-width:0;}
+/* Las anclas y el foco usan el espacio útil dentro de .cuerpo bajo la cinta. */
+:root:has([data-modulo="seguridad"]){--alto-ordenes-seguridad:var(--alto-orden);}
 :root:has(.ordenes-seguridad .rango.con-fechas){--alto-ordenes-seguridad:calc(var(--alto-orden) + 2.75rem);}
+[data-modulo="seguridad"] .cuerpo{scroll-padding-block:calc(var(--cinta-pegada) + var(--e2)) var(--e2);}
 /* Con poca altura, la cinta se lee al pasar y libera el espacio de lectura. */
 @media (max-height:480px){
   :root{--cinta-pegada:0px; --posicion-cinta:static;}
@@ -688,7 +690,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .kpi .d{font-size:var(--f1); color:var(--tx3);}
 .kpi .sp{display:block; width:100%; height:28px; margin-top:4px;}
 .kpi .sp polyline{fill:none; stroke:var(--ac); stroke-width:1.5; vector-effect:non-scaling-stroke; stroke-linejoin:round;}
-.kpi .sp polygon{fill:var(--acT);}
+.kpi .sp polygon{fill:var(--ac); fill-opacity:.14;}
 
 /* Procedencia: el mapa (ADR-0089) y su encendido en vivo. */
 .capa-escritorio{display:none;}
@@ -765,7 +767,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 .grl .gr-cero{stroke:var(--ln);}
 .grl .gl{fill:none; stroke:var(--av); stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round;}
 .grl .gp{fill:none; stroke:var(--ac); stroke-width:1.4; stroke-linejoin:round;}
-.grl .ga{fill:var(--acT);}
+.grl .ga{fill:var(--ac); fill-opacity:.14;}
 .grl .gz{fill:transparent;}
 .gr-sin-registro{position:absolute; inset:8% auto auto 0; height:84%; pointer-events:none;
   border-inline-end:1px solid var(--ln); background:repeating-linear-gradient(-45deg, transparent 0 6px, rgb(255 255 255 / .032) 6px 7px);}
@@ -941,9 +943,11 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
 @media (prefers-reduced-motion:reduce){.cielo .c,.cielo .c::before{animation:none;} .cielo .m{display:none;}}
 
 /* ═════ PANEL ANCHO (cada .sc es un contenedor) ═════ */
-@container (min-width:640px){
+@media (min-width:640px){
   .cif{grid-template-columns:repeat(3, minmax(0,1fr));}
   .cif > .cf:first-child{grid-column:auto;}
+}
+@container (min-width:640px){
   .metricas{grid-template-columns:repeat(3, minmax(0,1fr));}
   .metricas .pl + .pl{box-shadow:inset 1px 0 0 var(--lnT);}
   .metricas .pl{padding:0 var(--e5);}
@@ -984,11 +988,11 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .t-apa .fls, .t-blo .fls{gap:0;}
 }
 
-/* ═════ NAVEGADOR (≥ 880 px de .app) ═════ */
-@container (min-width:880px){
+/* ═════ NAVEGADOR (≥ 880 px) ═════ */
+@media (min-width:880px){
   .marco{--f1:.75rem; --f2:.8125rem; --f3:.9375rem; --f4:1.0625rem; --f5:1.25rem; --f6:1.5rem; --f7:1.875rem;
     grid-template-columns:var(--rail) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); grid-template-areas:"rail top" "rail cuerpo";
-    height:100dvh; min-height:0; background:var(--s0);}
+    height:100%; min-height:0; background:var(--s0);}
   /* Rail sobre el nivel hundido; el contenido en una hoja elevada concéntrica (D2, D10). */
   .rail{display:flex; flex-direction:column; gap:var(--e2); padding:var(--e4) var(--e3); overflow-y:auto;}
   .marca{display:flex; flex-direction:column; gap:2px; padding:var(--e2) var(--e3) var(--e3);}
@@ -1027,7 +1031,7 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .cuerpo{overflow-y:auto; margin:0 var(--e2) var(--e2) 0; padding:var(--e2) var(--e5) var(--e6); background:var(--s1); border-radius:0 0 var(--r-hoja) var(--r-hoja);}
   [data-modulo="seguridad"] .cuerpo{scroll-padding-block:calc(var(--cinta-pegada) + var(--e2)) var(--e2);}
   .tabs{display:none;}
-  .ordenes{position:relative; bottom:auto; z-index:auto; padding:0; margin:0; pointer-events:auto; align-items:center;}
+  .ordenes{position:relative; bottom:auto; z-index:auto; padding:0; margin:0; background:none; box-shadow:none; pointer-events:auto; align-items:center;}
   .od{min-height:36px; padding:0 var(--e4); font-size:var(--f2); color:var(--tx2); background:var(--s2); box-shadow:none;}
   .od.pri{background:var(--ac); color:var(--s0);}
   .sgg{background:var(--s2); box-shadow:none;}
@@ -1094,9 +1098,9 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   #ficha-seguridad .fuente-cuerpo{margin:6px 0 0; padding:0; border:0;}
   #ficha-seguridad .fuente-enlace{position:absolute; top:1px; right:0;}
 }
-/* Los rótulos dependen de la aplicación, no del contenedor del panel: el
+/* Los rótulos dependen de la ventana, no del contenedor del panel: el
    mapa puede medir menos de 880px aun en una pantalla de escritorio. */
-@container app (min-width:880px){
+@media (min-width:880px){
   .cabecera-busqueda{grid-template-columns:12rem minmax(0,1fr) 7rem;}
   .cabecera-busqueda > .buscador-seguridad{grid-row:1; grid-column:2;}
   .cabecera-busqueda > .recuento-seguridad{grid-column:3;}
@@ -1134,11 +1138,8 @@ input:focus, select:focus, textarea:focus{border-color:var(--ac); box-shadow:0 0
   .controles-seguridad .lista-limitada{--listas-en-paralelo:1;}
   .controles-seguridad .lista-limitada .its{row-gap:var(--espacio-entre-registros, 0px);}
 }
-/* LOS MENÚS MIDEN LA VENTANA, NO EL PANEL (v1.136.0). Cada .sc es un
-   contenedor, y un menú dentro de uno —las subidas a medias de Resumen—
-   preguntaba por el ancho del panel: en el navegador salía la hoja del
-   teléfono, a todo lo ancho. «app» es el contenedor de .app. */
-@container app (min-width:880px){
+/* LOS MENÚS MIDEN LA VENTANA, NO EL PANEL (v1.136.0). */
+@media (min-width:880px){
   .menu-p{width:36px; height:36px; font-size:18px;}
   .menu[open]::before{background:transparent; animation:none;}
   .menu-panel{border-radius:var(--r-hoja); padding:var(--e3);}

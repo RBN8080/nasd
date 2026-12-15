@@ -118,6 +118,8 @@ function ponerTexto(elemento, texto) {
 // (ADR-0060).
 const MUESTRAS = 120; // 30 s a un marco cada 250 ms
 const serieCPU = [];
+const visiblesCPU = new Set();
+let observandoCPU = false;
 
 function numero(texto) {
   const m = /-?\d+(?:[.,]\d+)?/.exec(texto || '');
@@ -125,15 +127,42 @@ function numero(texto) {
 }
 
 // Anotar y dibujar van por separado: la muestra se anota en cuanto llega,
-// también con la página en movimiento, y se dibuja cuando se puede pintar.
+// también con la página en movimiento o con la gráfica fuera de pantalla, y
+// solo se escribe al SVG cuando está visible (IntersectionObserver).
 function anotarCPU(valor) {
   if (Number.isNaN(valor)) return;
   serieCPU.push(valor);
   if (serieCPU.length > MUESTRAS) serieCPU.shift();
 }
 
+function observarCPU() {
+  const svgs = document.querySelectorAll('svg[data-serie="cpu"]');
+  if (!svgs.length || typeof IntersectionObserver !== 'function') return;
+  observandoCPU = true;
+  const obs = new IntersectionObserver(function (entradas) {
+    let entro = false;
+    for (const e of entradas) {
+      if (e.isIntersecting) {
+        if (!visiblesCPU.has(e.target)) {
+          visiblesCPU.add(e.target);
+          entro = true;
+        }
+      } else {
+        visiblesCPU.delete(e.target);
+      }
+    }
+    if (entro) redibujarCPU();
+  }, { root: document.querySelector('.cuerpo') || null, threshold: 0 });
+  for (const svg of svgs) {
+    visiblesCPU.add(svg);
+    obs.observe(svg);
+  }
+}
+
 function redibujarCPU() {
   if (serieCPU.length === 0) return;
+  const destinos = observandoCPU ? visiblesCPU : document.querySelectorAll('svg[data-serie="cpu"]');
+  if ((observandoCPU ? destinos.size : destinos.length) === 0) return;
   // El techo nunca baja de 25 %: con un nodo casi ocioso, una escala pegada
   // al máximo convertiría un 3 % en una montaña.
   const tope = Math.max(25, ...serieCPU) * 1.15;
@@ -142,11 +171,11 @@ function redibujarCPU() {
   const puntos = serieCPU.map((v, i) =>
     (x0 + i * paso).toFixed(2) + ',' + (38 - (v / tope) * 34).toFixed(2)).join(' ');
   const area = 'M' + x0.toFixed(2) + ',40 L' + puntos.split(' ').join(' L') + ' L100,40 Z';
-  for (const svg of document.querySelectorAll('svg[data-serie="cpu"]')) {
+  for (const svg of destinos) {
     const linea = svg.querySelector('.sp-l');
     const relleno = svg.querySelector('.sp-a');
-    if (linea) linea.setAttribute('points', puntos);
-    if (relleno) relleno.setAttribute('d', area);
+    if (linea && linea.getAttribute('points') !== puntos) linea.setAttribute('points', puntos);
+    if (relleno && relleno.getAttribute('d') !== area) relleno.setAttribute('d', area);
   }
 }
 
@@ -155,7 +184,7 @@ function moverBala(valor) {
   if (Number.isNaN(valor)) return;
   const ancho = Math.max(0, Math.min(60, valor - 30)).toFixed(1);
   for (const r of document.querySelectorAll('rect[data-bala="temperatura"]')) {
-    r.setAttribute('width', ancho);
+    if (r.getAttribute('width') !== ancho) r.setAttribute('width', ancho);
   }
 }
 
@@ -235,11 +264,25 @@ function arrancar() {
   const filas = indexar();
   const detalle = indexarDetalle();
 
-  const pintar = pintorQuieto(function (marco) {
+  let raf = 0;
+  let marcoPendiente = null;
+  function pintarAhora() {
+    raf = 0;
+    const marco = marcoPendiente;
+    marcoPendiente = null;
+    if (!marco) return;
     avisarConexion();
     aplicar(filas, marco.nodo || [], detalle);
     aplicar(filas, marco.servicio || [], detalle);
     redibujarCPU();
+  }
+  const pintar = pintorQuieto(function (marco) {
+    marcoPendiente = marco;
+    if (typeof requestAnimationFrame === 'function') {
+      if (!raf) raf = requestAnimationFrame(pintarAhora);
+    } else {
+      pintarAhora();
+    }
   });
 
   // Las gráficas arrancan con lo que pintó el servidor, sin esperar al primer
@@ -248,6 +291,7 @@ function arrancar() {
   // empezar vacía en cada visita (ADR-0106).
   const temp = filas.get('temperatura');
   if (temp && temp.cifra) moverBala(numero(temp.cifra.textContent));
+  observarCPU();
   const spark = document.querySelector('svg[data-serie="cpu"]');
   if (spark) {
     for (const t of (spark.dataset.muestras || '').split(' ')) {

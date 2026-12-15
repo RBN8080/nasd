@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -136,5 +138,125 @@ func TestLosFlujosEnVivoEsperanAQueLaPaginaPare(t *testing.T) {
 	modulo := strings.Index(cuerpo, `src="/estatico/seguridad.js"`)
 	if comun < 0 || modulo < 0 || comun > modulo {
 		t.Error("quieto.js tiene que cargarse antes que el archivo del módulo: sin él, se escribe mientras la página se mueve")
+	}
+}
+
+// LA CONSOLA BLOQUEA EL MODO OSCURO FORZADO (2026-12-14).
+//
+// Motores como Dark Reader o Auto Dark Mode de Chromium/Brave tienen una
+// carrera de detección sobre sitios con «color-scheme: dark» y reescriben
+// encima la consola oscura: pierden el canal alfa de oklch(... / .13) en
+// pastillas y SVG e invierten --s3 oscuro a gris claro en la barra de
+// temperatura. W3C CSS Color Adjustment Level 1 §2.1 define «only dark» para
+// prohibir esa intervención, «darkreader-lock» bloquea Dark Reader en el HTML
+// inicial y «fill-opacity» protege el área de las gráficas SVG.
+func TestLaConsolaBloqueaModoOscuroForzado(t *testing.T) {
+	s := servidorConAuth(t)
+	h := s.Rutas()
+
+	for _, caso := range []struct {
+		nombre string
+		pedir  func() string
+	}{
+		{"/acceso", func() string {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/acceso", nil))
+			return w.Body.String()
+		}},
+		{"/estado", func() string {
+			return pedirDesde(t, h, http.MethodGet, "/estado", "192.168.1.18:5000", superusuarioEn(t, s)).Body.String()
+		}},
+	} {
+		cuerpo := caso.pedir()
+		for _, meta := range []string{
+			`<meta name="color-scheme" content="only dark">`,
+			`<meta name="darkreader-lock">`,
+		} {
+			if !strings.Contains(cuerpo, meta) {
+				t.Errorf("%s no incluye %s", caso.nombre, meta)
+			}
+		}
+	}
+
+	hoja, ok := estaticos()["/estatico/estilo.css"]
+	if !ok {
+		t.Fatal("no está la hoja de estilos entre los recursos incrustados")
+	}
+	css := sinComentarios(hoja.crudo)
+	if !strings.Contains(css, "color-scheme:only dark;") {
+		t.Error("estilo.css debe declarar «color-scheme:only dark;» (W3C CSS Color Adjustment §2.1)")
+	}
+	for _, sel := range []string{".spark .sp-a", ".kpi .sp polygon", ".grl .ga"} {
+		regla := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(sel) + `\{([^}]*)\}`)
+		m := regla.FindStringSubmatch(css)
+		if m == nil {
+			t.Errorf("no se encontró la regla %s en estilo.css", sel)
+			continue
+		}
+		if !strings.Contains(m[1], "fill-opacity:") {
+			t.Errorf("%s debe declarar fill-opacity explícito para no perder transparencia en SVG", sel)
+		}
+	}
+}
+
+// EL MARCO MÓVIL DESPLAZA EN .cuerpo SIN TAPAR EL PIE (2026-12-14).
+//
+// En iOS Safari 26/27 (WebKit #297779), «position: sticky; bottom» en .tabs
+// sobre el scroll del documento raíz pelea con la barra inferior dinámica del
+// navegador al llegar al final de /resumen y /estado, tapando «Salir» y la
+// ficha del binario. Fijar el viewport cuando hay .marco y desplazar solo
+// dentro de .cuerpo (mismo patrón que escritorio) elimina la superposición por
+// construcción; quitar container-type de .app evita contain:layout sobre todo
+// el árbol de la consola.
+func TestElMarcoMovilDesplazaEnElCuerpoSinTaparElPie(t *testing.T) {
+	hoja, ok := estaticos()["/estatico/estilo.css"]
+	if !ok {
+		t.Fatal("no está la hoja de estilos entre los recursos incrustados")
+	}
+	css := sinComentarios(hoja.crudo)
+
+	reglaApp := regexp.MustCompile(`(?m)^\.app\{([^}]*)\}`)
+	if m := reglaApp.FindStringSubmatch(css); m == nil || strings.Contains(m[1], "container") {
+		t.Error(".app no debe declarar container/container-type: inyecta contain:layout sobre todo el marco")
+	}
+	if !strings.Contains(css, "html:has(.marco), body:has(> .app > .marco){height:100%; overflow:hidden;}") {
+		t.Error("falta el bloqueo de scroll raíz para vistas con .marco (App Shell)")
+	}
+	reglaCuerpo := regexp.MustCompile(`(?m)^\.cuerpo\{([^}]*)\}`)
+	if m := reglaCuerpo.FindStringSubmatch(css); m == nil ||
+		!strings.Contains(m[1], "overflow-y:auto") ||
+		!strings.Contains(m[1], "overscroll-behavior-y:contain") {
+		t.Error(".cuerpo debe ser el contenedor de desplazamiento con overflow-y:auto y overscroll-behavior-y:contain desde móvil")
+	}
+	for _, sel := range []string{".f1", ".ordenes", ".tabs"} {
+		regla := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(sel) + `\{([^}]*)\}`)
+		if m := regla.FindStringSubmatch(css); m == nil || strings.Contains(m[1], "position:sticky") {
+			t.Errorf("%s no debe usar position:sticky en el App Shell móvil", sel)
+		}
+	}
+}
+
+// ESTADO.JS Y QUIETO.JS NO MUTAN SVG FUERA DE PANTALLA Y VIGILAN .cuerpo (2026-12-14).
+func TestEstadoYQuietoNoMutanSVGFueraDePantallaYVigilanCuerpo(t *testing.T) {
+	estadoJS, ok := estaticos()["/estatico/estado.js"]
+	if !ok {
+		t.Fatal("no está estado.js")
+	}
+	e := string(estadoJS.crudo)
+	for _, espera := range []string{"IntersectionObserver", "requestAnimationFrame", "getAttribute('width')"} {
+		if !strings.Contains(e, espera) {
+			t.Errorf("estado.js debe usar %s para evitar mutaciones SVG innecesarias fuera de pantalla", espera)
+		}
+	}
+
+	quietoJS, ok := estaticos()["/estatico/quieto.js"]
+	if !ok {
+		t.Fatal("no está quieto.js")
+	}
+	q := string(quietoJS.crudo)
+	for _, espera := range []string{"visualViewport", ".cuerpo", "programarReanudacion"} {
+		if !strings.Contains(q, espera) {
+			t.Errorf("quieto.js debe incluir %s para estabilizar el fin de desplazamiento", espera)
+		}
 	}
 }
