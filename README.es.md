@@ -56,8 +56,8 @@ DNS-01 valida el certificado mediante registros DNS.
 
 ## Compilación y verificación
 
-Requiere Go 1.25 o posterior; `go.mod` declara también la cadena de herramientas
-preferida. Para compilar en otra plataforma, usar `GOOS=linux GOARCH=arm64`.
+Requiere Go 1.27.5 o posterior (mínimo declarado en `go.mod`). Para compilar en
+otra plataforma, usar `GOOS=linux GOARCH=arm64`.
 
 ```sh
 cd 10_CODIGO

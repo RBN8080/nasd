@@ -57,7 +57,7 @@ configuration. DNS-01 validates certificates through DNS records.
 
 ## Build and verification
 
-Requires Go 1.25 or later; `go.mod` also declares the preferred toolchain.
+Requires Go 1.27.5 or later (minimum declared in `go.mod`).
 To build on another platform, use `GOOS=linux GOARCH=arm64`.
 
 ```sh
