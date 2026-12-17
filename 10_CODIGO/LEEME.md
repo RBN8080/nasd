@@ -17,7 +17,7 @@ pruebas/             arneses de humo y de compilación cruzada
 
 ## Compilación
 
-Lo único que hace falta es **Go 1.25 o posterior**:
+Lo único que hace falta es **Go 1.27.5 o posterior**:
 
 ```sh
 go build ./cmd/nasd

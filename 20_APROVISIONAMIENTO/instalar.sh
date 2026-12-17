@@ -361,7 +361,7 @@ if [ "$fallos" -eq 0 ] && necesita_binario; then
     else
       echo
       error "«go build» fallo en este nodo." \
-            "Causas vistas: el go.mod exige Go 1.25 y el del sistema es mas viejo," \
+            "Causas vistas: el go.mod exige Go 1.27.5 y el del sistema es mas viejo," \
             "o no hay memoria suficiente para compilar." \
             "No se ha tocado nada del nodo." \
             "Compilelo en su PC y enviemelo:" \

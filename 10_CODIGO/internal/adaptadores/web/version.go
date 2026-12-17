@@ -23,7 +23,7 @@ import (
 
 // versionDelBinario devuelve los campos de la línea del binario por separado,
 // en el orden que pidió el responsable el 2026-11-07:
-// «nasd b18440ec40d3» · «go1.27.3» · «linux/arm64» · «0ba159d» · «05/08/2026 - 18:52:31».
+// «nasd b18440ec40d3» · «go1.27.5» · «linux/arm64» · «0ba159d» · «05/08/2026 - 18:52:31».
 //
 // SE DEVUELVEN SUELTOS Y NO YA UNIDOS porque cada uno tiene que poder envolver
 // entero: unida, el teléfono partiría la huella por la mitad. La plantilla los
