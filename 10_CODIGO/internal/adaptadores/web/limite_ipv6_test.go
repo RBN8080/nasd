@@ -20,7 +20,7 @@ func TestClaveLimiteAgrupaIPv6PorSuRed64(t *testing.T) {
 }
 
 // Estrenar una dirección por intento dentro de la misma /64 no reinicia la
-// cuenta: es lo que hizo el atacante del pentest del 2026-12-19.
+// cuenta.
 func TestElLimiteNoSeSaltaCambiandoDeIPv6EnLaMismaRed(t *testing.T) {
 	l := nuevoLimitador()
 	for i := range maxIntentosFallidos {
