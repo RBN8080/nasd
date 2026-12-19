@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"net/http"
 	"net/netip"
 	"strings"
 	"time"
@@ -187,6 +188,14 @@ func (s *Servidor) AvisarAveria(a aviso.Averia, ahora time.Time) {
 		return
 	}
 	s.entregar(aviso.DeAveria(a, ahora))
+}
+
+// avisarCuenta entrega el aviso de un alta o una baja hecha desde el panel.
+func (s *Servidor) avisarCuenta(cambio, nombre string, r *http.Request) {
+	if s.emitir == nil {
+		return
+	}
+	s.entregar(aviso.DeCuenta(cambio, nombre, origenDe(r), time.Now()))
 }
 
 // CuerpoDelLatido compone el diagnóstico que viaja con cada latido.

@@ -110,10 +110,17 @@ const (
 	// enteró en trece días (ADR-0099). Amarillo —entrega inmediata en modo
 	// normal— porque puede ser alguien de casa, y entonces hay que soltarlo.
 	ClaseOperadorApartado
+	// ClaseCuenta — se dio de alta o de baja una cuenta desde el panel.
+	//
+	// En el pentest del 2026-12-19 una sesión de superusuario robada en la LAN
+	// creó una cuenta propia y el único rastro fue una línea INFO del diario.
+	// Amarillo: si fue el responsable lo reconoce al instante; si no, es la
+	// acción del panel con más consecuencias.
+	ClaseCuenta
 )
 
 // UltimaClase es el mayor valor del enum. Mismo motivo que UltimaSeveridad.
-const UltimaClase = ClaseOperadorApartado
+const UltimaClase = ClaseCuenta
 
 // String es la clave estable con la que una clase se persiste y forma parte de
 // la identidad de una situación.
@@ -137,6 +144,8 @@ func (c Clase) String() string {
 		return "canal_recuperado"
 	case ClaseOperadorApartado:
 		return "operador_apartado"
+	case ClaseCuenta:
+		return "cuenta"
 	}
 	return "desconocida"
 }
@@ -192,6 +201,8 @@ func (c Clase) Titulo() string {
 		return "El canal de avisos estuvo sin servicio"
 	case ClaseOperadorApartado:
 		return "Se apartó a un operador nuevo entero"
+	case ClaseCuenta:
+		return "Cambió la lista de cuentas"
 	}
 	return "Suceso sin clasificar"
 }
@@ -205,7 +216,7 @@ func (c Clase) SeveridadBase() Severidad {
 	switch c {
 	case ClaseSondeoAjeno, ClaseAnomalia:
 		return Verde
-	case ClaseExploracion, ClaseFuerzaBruta, ClaseAveriaDelNodo, ClaseOperadorApartado:
+	case ClaseExploracion, ClaseFuerzaBruta, ClaseAveriaDelNodo, ClaseOperadorApartado, ClaseCuenta:
 		return Amarillo
 	case ClaseCanalRecuperado:
 		return Naranja
@@ -247,6 +258,9 @@ func (c Clase) Recomendacion() string {
 	case ClaseOperadorApartado:
 		return "Si no lo reconoce, no hace falta nada. Si es alguien de casa, nadie de ese operador puede " +
 			"conectar hasta que lo suelte: entre por el túnel WireGuard y suéltelo en /seguridad."
+	case ClaseCuenta:
+		return "Si lo hizo usted, no hace falta nada. Si no, retire la cuenta en /administracion " +
+			"y cambie la contraseña de admin."
 	}
 	return "Revise /seguridad."
 }

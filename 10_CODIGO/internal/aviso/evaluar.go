@@ -194,6 +194,23 @@ func DeAveria(a Averia, ahora time.Time) Situacion {
 	return s
 }
 
+// DeCuenta es el aviso de un alta o una baja hecha desde el panel. Cambio es
+// «alta» o «baja»; desde, la dirección de quien la hizo.
+func DeCuenta(cambio, nombre, desde string, ahora time.Time) Situacion {
+	s := Situacion{
+		Clase:     ClaseCuenta,
+		Severidad: ClaseCuenta.SeveridadBase(),
+		Sujeto:    cambio + ":" + nombre,
+		Primera:   ahora,
+		Ultima:    ahora,
+		Veces:     1,
+	}
+	s.conHecho("Cambio", cambio)
+	s.conHecho("Cuenta", nombre)
+	s.conHecho("Desde", desde)
+	return s
+}
+
 // situacionDeOrigen decide qué historia cuenta una dirección, si es que cuenta
 // alguna.
 //

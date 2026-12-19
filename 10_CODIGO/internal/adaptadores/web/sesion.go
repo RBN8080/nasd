@@ -56,6 +56,8 @@ const (
 	// que estuviera mal, dice por dónde empezar. En el caso frecuente —una
 	// letra de más— es exactamente la ayuda que hace falta.
 	avisoAccesoFallido = "No se pudo iniciar sesión. Compruebe la contraseña y vuelva a intentarlo."
+	// avisoConfirmacionAdmin — el alta pide la contraseña de admin (panel.go).
+	avisoConfirmacionAdmin = "No se creó la cuenta: la contraseña de admin no es correcta."
 
 	// topeCuerpoAcceso acota el cuerpo del POST de acceso — ADR-0072 §10.
 	//

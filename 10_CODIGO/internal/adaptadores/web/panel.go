@@ -224,6 +224,12 @@ func (s *Servidor) redirigirAdministracion(w http.ResponseWriter, r *http.Reques
 // altaUsuario da de alta una cuenta desde la web — la misma operación que
 // «nasd --crear-usuario», con las mismas reglas: Registro.Alta ya exige
 // NombreValido y LongitudMinimaUsuario, así que no se repiten aquí.
+//
+// Pide la contraseña del superusuario otra vez, igual que bajaUsuario y por
+// el mismo motivo. En el pentest del 2026-12-19 una sesión robada en la LAN
+// no pudo dar de baja a nadie, pero sí crear una cuenta propia y volver a
+// entrar con ella: un alta da acceso duradero, así que vale tanto como una
+// baja.
 func (s *Servidor) altaUsuario(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		s.fallo(w, r, err)
@@ -235,13 +241,21 @@ func (s *Servidor) altaUsuario(w http.ResponseWriter, r *http.Request) {
 	nombre := strings.TrimSpace(r.PostFormValue("nombre"))
 	clave := r.PostFormValue("clave")
 
+	if valida, _ := s.verificarAcceso(autenticacion.NombreSuperusuario, r.PostFormValue("clave_admin")); !valida {
+		s.reg.Warn("alta de usuario: confirmación de contraseña incorrecta",
+			"nombre", nombre, "remoto", origenDe(r))
+		s.redirigirAdministracion(w, r, avisoConfirmacionAdmin, true)
+		return
+	}
+
 	if err := s.usuarios.Alta(nombre, clave); err != nil {
 		s.reg.Warn("alta de usuario desde el panel FALLÓ",
 			"nombre", nombre, "remoto", origenDe(r), "error", err)
 		s.redirigirAdministracion(w, r, err.Error(), true)
 		return
 	}
-	s.reg.Info("usuario dado de alta desde el panel", "nombre", nombre, "remoto", origenDe(r))
+	s.reg.Warn("usuario dado de alta desde el panel", "nombre", nombre, "remoto", origenDe(r))
+	s.avisarCuenta("alta", nombre, r)
 	s.redirigirAdministracion(w, r, "Cuenta creada: "+nombre+". Su carpeta se prepara al entrar por primera vez.", false)
 }
 
@@ -318,6 +332,7 @@ func (s *Servidor) bajaUsuario(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.reg.Warn("USUARIO DADO DE BAJA", "nombre", nombre, "remoto", origenDe(r))
+	s.avisarCuenta("baja", nombre, r)
 	s.redirigirAdministracion(w, r,
 		"Cuenta dada de baja: "+nombre+". Su carpeta no se ha destruido: ahora vive en la raíz, junto a homeUsers.", false)
 }

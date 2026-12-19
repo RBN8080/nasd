@@ -14,6 +14,7 @@ import (
 
 	"nasd/internal/almacen"
 	"nasd/internal/autenticacion"
+	"nasd/internal/aviso"
 )
 
 // Pruebas del panel de administración — P-4, etapa 2 (ADR-0055).
@@ -114,8 +115,9 @@ func TestAltaDeUsuarioDesdeElPanel(t *testing.T) {
 	s, _ := servidorMultiusuario(t)
 
 	w := postConSesion(t, s, "/administracion/alta", url.Values{
-		"nombre": {"nueva"},
-		"clave":  {"contrasena-bastante-larga"},
+		"nombre":      {"nueva"},
+		"clave":       {"contrasena-bastante-larga"},
+		"clave_admin": {claveDePrueba},
 	})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("alta -> %d; se esperaba 303", w.Code)
@@ -131,8 +133,9 @@ func TestAltaConClaveCortaNoCreaLaCuenta(t *testing.T) {
 	s, _ := servidorMultiusuario(t)
 
 	w := postConSesion(t, s, "/administracion/alta", url.Values{
-		"nombre": {"nueva"},
-		"clave":  {"nueve-123"},
+		"nombre":      {"nueva"},
+		"clave":       {"nueve-123"},
+		"clave_admin": {claveDePrueba},
 	})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("alta con clave corta -> %d; se esperaba 303 (redirige con el error)", w.Code)
@@ -145,8 +148,9 @@ func TestAltaConClaveCortaNoCreaLaCuenta(t *testing.T) {
 	}
 
 	w10 := postConSesion(t, s, "/administracion/alta", url.Values{
-		"nombre": {"nueva"},
-		"clave":  {"diez-car10"},
+		"nombre":      {"nueva"},
+		"clave":       {"diez-car10"},
+		"clave_admin": {claveDePrueba},
 	})
 	if w10.Code != http.StatusSeeOther {
 		t.Fatalf("alta con 10 caracteres -> %d; se esperaba 303", w10.Code)
@@ -171,11 +175,63 @@ func TestAltaNoAceptaElNombreDelSuperusuario(t *testing.T) {
 	s, _ := servidorMultiusuario(t)
 
 	postConSesion(t, s, "/administracion/alta", url.Values{
-		"nombre": {autenticacion.NombreSuperusuario},
-		"clave":  {"contrasena-bastante-larga"},
+		"nombre":      {autenticacion.NombreSuperusuario},
+		"clave":       {"contrasena-bastante-larga"},
+		"clave_admin": {claveDePrueba},
 	})
 	if _, existe := s.usuarios.Buscar(autenticacion.NombreSuperusuario); existe {
 		t.Error("se creó una cuenta con el nombre reservado del superusuario")
+	}
+}
+
+// El alta pide la contraseña del superusuario otra vez, como la baja. En el
+// pentest del 2026-12-19 una sesión robada creó una cuenta propia sin ella.
+func TestAltaExigeLaContrasenaDelSuperusuarioOtraVez(t *testing.T) {
+	s, _ := servidorMultiusuario(t)
+
+	for _, confirmacion := range []string{"", "esto-no-es-la-contrasena-correcta"} {
+		w := postConSesion(t, s, "/administracion/alta", url.Values{
+			"nombre":      {"intrusa"},
+			"clave":       {"contrasena-bastante-larga"},
+			"clave_admin": {confirmacion},
+		})
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("alta sin confirmación válida -> %d; se esperaba 303", w.Code)
+		}
+		if loc := w.Header().Get("Location"); !strings.Contains(loc, "err=1") {
+			t.Errorf("Location = %q; se esperaba err=1", loc)
+		}
+		if _, existe := s.usuarios.Buscar("intrusa"); existe {
+			t.Fatalf("se creó la cuenta con la confirmación %q", confirmacion)
+		}
+	}
+}
+
+// Un alta o una baja hecha desde el panel llega al canal de avisos: en el
+// pentest del 2026-12-19 el alta de un intruso solo dejó una línea INFO.
+func TestAltaYBajaAvisanAlCanal(t *testing.T) {
+	s, _ := servidorMultiusuario(t)
+	var entregados []aviso.Aviso
+	s.emitir = func(a aviso.Aviso) { entregados = append(entregados, a) }
+
+	postConSesion(t, s, "/administracion/alta", url.Values{
+		"nombre":      {"nueva"},
+		"clave":       {"contrasena-bastante-larga"},
+		"clave_admin": {claveDePrueba},
+	})
+	postConSesion(t, s, "/administracion/baja", url.Values{
+		"nombre": {"nueva"},
+		"clave":  {claveDePrueba},
+	})
+	if len(entregados) != 2 {
+		t.Fatalf("avisos entregados = %d; se esperaban 2 (alta y baja)", len(entregados))
+	}
+	for i, cambio := range []string{"alta", "baja"} {
+		texto := entregados[i].Texto
+		if !strings.Contains(texto, "Cambió la lista de cuentas") || !strings.Contains(texto, cambio) ||
+			!strings.Contains(texto, "nueva") {
+			t.Errorf("aviso %d no cuenta el %s de «nueva»:\n%s", i, cambio, texto)
+		}
 	}
 }
 
