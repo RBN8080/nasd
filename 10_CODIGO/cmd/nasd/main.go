@@ -146,7 +146,15 @@ func ejecutar() error {
 	// Va antes de cargar el historial a propósito: al releerlo se reclasifica
 	// cada evento guardado (ver eventoEnDisco.aEvento), así que si esto
 	// corriera después, todo lo ya escrito se recuperaría mal clasificado.
-	if propias := seguridad.AprenderRedesPropias(direccionesDelNodo()); len(propias) > 0 {
+	// Las direcciones exactas del nodo — ADR-0123: ni el desvío a HTTPS ni las
+	// señales de la LAN deben tratar al nodo como a un vecino.
+	dirsNodo := direccionesDelNodo()
+	if ip, err := netip.ParseAddr(cfg.Direccion); err == nil {
+		dirsNodo = append(dirsNodo, ip)
+	}
+	seguridad.ConfigurarNodo(dirsNodo)
+
+	if propias := seguridad.AprenderRedesPropias(dirsNodo); len(propias) > 0 {
 		reg.Info("redes propias aprendidas", "prefijos", fmt.Sprint(propias))
 	} else {
 		// Se dice a gritos: sin esto, todo el IPv6 de casa se cuenta como
@@ -548,6 +556,27 @@ func ejecutar() error {
 	// certificado, el de TLS hacia Internet. Comparten el mismo Handler, así
 	// que no hay dos webs: es la misma, servida por dos puertos.
 	errores := make(chan error, 2)
+
+	// El certificado se carga ANTES de abrir el 80: de él sale el nombre al
+	// que se desvía la LAN (ADR-0123), y el desvío tiene que estar fijado
+	// antes de la primera petición.
+	var cargador *web.CargadorCert
+	if cfg.TLSActivo() {
+		c, err := web.NuevoCargadorCert(cfg.Certificado, cfg.ClaveTLS)
+		if err != nil {
+			// P5: si se prometió TLS y no se puede dar, no se arranca
+			// sirviendo HTTP como si nada.
+			return fmt.Errorf("TLS configurado pero no utilizable: %w", err)
+		}
+		cargador = c
+		if nombre := cargador.Nombre(); nombre != "" {
+			s.RedirigirLANaHTTPS(nombre)
+			reg.Info("la LAN se desvía a HTTPS (ADR-0123)", "destino", "https://"+nombre)
+		} else {
+			reg.Warn("el certificado no dice su nombre: la LAN sigue por HTTP en claro")
+		}
+	}
+
 	go func() {
 		reg.Info("nasd escuchando",
 			"direccion", srv.Addr,
@@ -564,13 +593,7 @@ func ejecutar() error {
 	// llegarían desde el proxy (07_AUDITORIAS §7.2). El VPS de ADR-0115 no
 	// lo termina, y su línea PROXY v1 conserva el origen.
 	var srvTLS *http.Server
-	if cfg.TLSActivo() {
-		cargador, err := web.NuevoCargadorCert(cfg.Certificado, cfg.ClaveTLS)
-		if err != nil {
-			// P5: si se prometió TLS y no se puede dar, no se arranca
-			// sirviendo HTTP como si nada.
-			return fmt.Errorf("TLS configurado pero no utilizable: %w", err)
-		}
+	if cargador != nil {
 		// web.EscucharTLS y no srvTLS.ListenAndServeTLS: el listener se abre
 		// a mano porque tiene que pedir la red "tcp6", no "tcp". Ver el
 		// comentario de EscucharTLS — la diferencia es la que le cerró a

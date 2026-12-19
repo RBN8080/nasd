@@ -14,6 +14,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +59,11 @@ type Servidor struct {
 	plantillas       *template.Template
 	plazoInactividad time.Duration
 	subidas          *registroDeSubidas
+
+	// nombreHTTPS — ADR-0123. Si no está vacío, lo que llega en claro desde
+	// la LAN se manda a https://nombreHTTPS. Lo fija RedirigirLANaHTTPS
+	// antes de abrir los puertos, así que no necesita cerrojo.
+	nombreHTTPS string
 
 	// Autenticación — RF-15. credencial es la línea derivada, NUNCA la
 	// contraseña en claro: esta nunca entra en el proceso más allá del
@@ -704,7 +710,35 @@ func (s *Servidor) Rutas() http.Handler {
 	// ADR-0072 persigue—. conCabecerasSeguridad justo después, para que el 404
 	// opaco salga con la misma CSP que cualquier otra página (§33): una vía de
 	// error sin política sería un agujero abierto por la puerta de al lado.
-	return s.conRegistro(s.conCabecerasSeguridad(s.puertaOpaca(publico, protegido)))
+	return s.conRegistro(s.conLANaHTTPS(s.conCabecerasSeguridad(s.puertaOpaca(publico, protegido))))
+}
+
+// RedirigirLANaHTTPS activa el desvío de conLANaHTTPS hacia ese nombre. Se
+// llama una vez, antes de servir.
+func (s *Servidor) RedirigirLANaHTTPS(nombre string) { s.nombreHTTPS = nombre }
+
+// conLANaHTTPS manda a HTTPS lo que llega en claro desde la LAN — ADR-0123.
+//
+// En el pentest del 2026-12-19 se copió de la Wi-Fi la cookie de una sesión
+// abierta por http://192.168.1.38 y con ella se administró el NAS. Por el
+// túnel el HTTP sigue sirviéndose: WireGuard ya cifra. Tampoco se desvía al
+// propio nodo, que se habla a sí mismo sin pasar por la red (los guiones de
+// verificación usan su IP).
+//
+// 307 y no 301/308: el navegador no lo recuerda, así que deshacerlo es quitar
+// esta línea. Va DENTRO de conRegistro para que el desvío quede en el diario.
+func (s *Servidor) conLANaHTTPS(siguiente http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.nombreHTTPS != "" && r.TLS == nil {
+			if ip, err := netip.ParseAddr(origenDe(r)); err == nil &&
+				seguridad.ClasificarRed(ip) == seguridad.RedLocal && !seguridad.EsDelNodo(ip) {
+				w.Header().Set("Cache-Control", "no-store")
+				http.Redirect(w, r, "https://"+s.nombreHTTPS+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+				return
+			}
+		}
+		siguiente.ServeHTTP(w, r)
+	})
 }
 
 // conCabecerasSeguridad fija cabeceras de aislamiento en TODA la web propia

@@ -172,7 +172,39 @@ var (
 	// porque no hay un segundo escritor; si algún día lo hubiera, esto pasa a
 	// necesitar uno.
 	prefijosPropios []netip.Prefix
+
+	// direccionesNodo son las direcciones exactas del propio nodo. Las fija
+	// ConfigurarNodo al arrancar; ver EsDelNodo.
+	direccionesNodo []netip.Addr
 )
+
+// ConfigurarNodo anota las direcciones del propio nodo (su IPv4 de la LAN y
+// sus IPv6 globales). Se llama una vez al arrancar, antes de servir.
+func ConfigurarNodo(dirs []netip.Addr) {
+	var out []netip.Addr
+	for _, ip := range dirs {
+		if ip.IsValid() {
+			out = append(out, ip.Unmap().WithZone(""))
+		}
+	}
+	direccionesNodo = out
+}
+
+// EsDelNodo dice si la dirección es el propio nodo: bucle local o una de las
+// suyas. ClasificarRed sigue contando su IP de la LAN como RedLocal; esto es
+// para lo que no debe tratar al nodo como a un vecino (ADR-0123): el desvío a
+// HTTPS y las señales de la LAN, que sus propios guiones de verificación
+// dispararían contra su IP.
+func EsDelNodo(ip netip.Addr) bool {
+	ip = ip.Unmap().WithZone("")
+	return ip.IsLoopback() || slices.Contains(direccionesNodo, ip)
+}
+
+// Vigilada dice si de esta red se emiten señales (ADR-0123): Internet, la LAN
+// y el túnel. El propio nodo no, y eso se decide aparte con EsDelNodo.
+func (r Red) Vigilada() bool {
+	return r == RedInternet || r == RedLocal || r == RedTunel
+}
 
 // ConfigurarRedes fija las dos redes que el nodo cuenta como propias. La llama
 // la raíz de composición al arrancar, con lo que traiga el TOML (ADR-0095).

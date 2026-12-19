@@ -2,6 +2,7 @@ package web
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
 	"os"
@@ -86,6 +87,33 @@ func (c *CargadorCert) obtener(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		}
 	}
 	return cert, nil
+}
+
+// Nombre es el nombre que certifica el par cargado: el primero de sus SAN, o
+// el CommonName si no trae ninguno. Vacío si no se puede leer.
+//
+// Lo usa el desvío de la LAN a HTTPS (ADR-0123) para saber adónde mandar: el
+// certificado ya es la fuente de verdad del nombre, y una opción de
+// configuración aparte podría decir otro.
+func (c *CargadorCert) Nombre() string {
+	c.mu.RLock()
+	cert := c.cert
+	c.mu.RUnlock()
+	if cert == nil || len(cert.Certificate) == 0 {
+		return ""
+	}
+	hoja := cert.Leaf
+	if hoja == nil {
+		h, err := x509.ParseCertificate(cert.Certificate[0])
+		if err != nil {
+			return ""
+		}
+		hoja = h
+	}
+	if len(hoja.DNSNames) > 0 {
+		return hoja.DNSNames[0]
+	}
+	return hoja.Subject.CommonName
 }
 
 // Config devuelve el tls.Config del servidor.

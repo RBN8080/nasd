@@ -26,6 +26,7 @@ func generarPar(t *testing.T, dir, nombre string) (string, string) {
 	plantilla := x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: nombre},
+		DNSNames:     []string{nombre},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(24 * time.Hour),
 	}
