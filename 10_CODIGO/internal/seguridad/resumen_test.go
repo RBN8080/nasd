@@ -253,31 +253,40 @@ func TestNingunaSenalAfirmaUnAtaque(t *testing.T) {
 	}
 }
 
-func TestLasSenalesSoloSeDisparanDesdeInternet(t *testing.T) {
+// ADR-0123: tras el pentest del 2026-12-19 la LAN y el túnel también levantan
+// señales; el propio nodo —bucle local o su propia IP— no, porque sus
+// verificaciones piden rutas inexistentes a propósito.
+func TestLasSenalesSaltanDesdeCasaPeroNoDesdeElNodo(t *testing.T) {
 	base := time.Now()
+	ConfigurarNodo([]netip.Addr{netip.MustParseAddr("192.168.1.38")})
+	t.Cleanup(func() { ConfigurarNodo(nil) })
 	// El mismo comportamiento —claramente de sondeo— desde cada red.
-	porRed := map[string]string{
-		"nodo":  "127.0.0.1",
-		"lan":   "192.168.1.18",
-		"tunel": "10.77.0.3",
+	porRed := map[string]struct {
+		ip     string
+		senala bool
+	}{
+		"bucle local": {"127.0.0.1", false},
+		"IP del nodo": {"192.168.1.38", false},
+		"lan":         {"192.168.1.18", true},
+		"tunel":       {"10.77.0.3", true},
 	}
-	for nombre, ip := range porRed {
+	for nombre, caso := range porRed {
 		t.Run("desde "+nombre, func(t *testing.T) {
 			var eventos []Evento
 			for i := range umbralExploracion + 5 {
 				eventos = append(eventos, ev(base.Add(time.Duration(i)*time.Second),
-					ip, RutaInexistente, "/wp-login-"+strconv.Itoa(i)+".php"))
+					caso.ip, RutaInexistente, "/wp-login-"+strconv.Itoa(i)+".php"))
 			}
 			for i := range umbralFuerzaBruta + 3 {
 				eventos = append(eventos, ev(base.Add(time.Duration(i)*time.Minute),
-					ip, CredencialIncorrecta, "/acceso"))
+					caso.ip, CredencialIncorrecta, "/acceso"))
 			}
 			o := PorOrigen(eventos)
-			if len(o[0].Senales) != 0 {
-				t.Fatalf("desde %s (%s) se levantó la señal %q",
-					nombre, ip, o[0].Senales[0].Etiqueta())
+			if got := len(o[0].Senales) > 0; got != caso.senala {
+				t.Fatalf("desde %s (%s): señales = %v; se esperaba %v",
+					nombre, caso.ip, o[0].Senales, caso.senala)
 			}
-			// Pero los HECHOS se siguen registrando igual: lo que no se emite
+			// Los HECHOS se registran igual en todos los casos: lo que cambia
 			// es la interpretación, no el dato.
 			if o[0].PorMotivo[CredencialIncorrecta] != umbralFuerzaBruta+3 {
 				t.Errorf("los hechos desde %s no se registraron completos", nombre)

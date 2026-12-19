@@ -276,7 +276,12 @@ func PorOrigen(eventos []Evento) []Origen {
 		a.o.SondasVistas = len(a.sondas)
 		a.o.Evidencia = sondasOrdenadas(a.sondas, TopeSondas)
 
-		if a.o.Red.DeFuera() {
+		// Señales también desde la LAN y el túnel — ADR-0123, tras el pentest
+		// del 2026-12-19, del que no salió ningún aviso. El propio nodo no:
+		// sus verificaciones piden rutas inexistentes a propósito. Apartar
+		// sigue siendo SOLO para Internet (Cuarentena.Evaluar lo comprueba
+		// por su cuenta).
+		if a.o.Red.Vigilada() && !EsDelNodo(a.o.IP) {
 			if len(a.sinRutaOK) >= umbralExploracion {
 				a.o.Senales = append(a.o.Senales, SenalExploracion)
 			}

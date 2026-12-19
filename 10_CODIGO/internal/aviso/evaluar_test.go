@@ -130,18 +130,32 @@ func TestLaAnomaliaSubeAAmarilloConLaEvidenciaYNoAntes(t *testing.T) {
 	}
 }
 
-func TestLaCasaNoProduceNuncaUnAviso(t *testing.T) {
-	// La misma barandilla que Cuarentena.Evaluar repite antes de apartar, y por
-	// el mismo motivo: de esta lista sale algo que llega al teléfono del
-	// responsable, y que la casa quede fuera no puede depender de que otra
-	// función haya hecho bien su parte.
+// ADR-0123: desde la LAN y el túnel se avisa cuando hay señal, y se dice de
+// qué red viene. El propio nodo no avisa nunca, ni con señal.
+func TestLaCasaAvisaSoloConSenalYElNodoNunca(t *testing.T) {
 	ahora := time.Now()
-	for _, red := range []seguridad.Red{seguridad.RedNodo, seguridad.RedLocal, seguridad.RedTunel} {
+	for _, red := range []seguridad.Red{seguridad.RedLocal, seguridad.RedTunel} {
 		o := explorador("192.168.1.18", 30, ahora)
 		o.Red = red
-		if ss := Evaluar(Entrada{Origenes: []OrigenVisto{o}}, ahora); len(ss) != 0 {
-			t.Errorf("red %q produjo %d situaciones; la casa no avisa nunca", red, len(ss))
+		ss := Evaluar(Entrada{Origenes: []OrigenVisto{o}}, ahora)
+		if len(ss) != 1 {
+			t.Fatalf("red %q con señal produjo %d situaciones; se esperaba 1", red, len(ss))
 		}
+		if texto := Mensaje(ss[0]).Texto; !strings.Contains(texto, red.Etiqueta()) {
+			t.Errorf("red %q: el aviso no dice de qué red viene\n%s", red, texto)
+		}
+
+		sinSenal := anomalo("192.168.1.18", ahora)
+		sinSenal.Red = red
+		if ss := Evaluar(Entrada{Origenes: []OrigenVisto{sinSenal}}, ahora); len(ss) != 0 {
+			t.Errorf("red %q: una anomalía sin señal avisó", red)
+		}
+	}
+
+	nodo := explorador("127.0.0.1", 30, ahora)
+	nodo.Red = seguridad.RedNodo
+	if ss := Evaluar(Entrada{Origenes: []OrigenVisto{nodo}}, ahora); len(ss) != 0 {
+		t.Errorf("el propio nodo produjo %d situaciones; no avisa nunca", len(ss))
 	}
 }
 

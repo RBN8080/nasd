@@ -218,13 +218,13 @@ func DeCuenta(cambio, nombre, desde string, ahora time.Time) Situacion {
 // rechazo limpio—, que es volumen y no historia. Ver el comentario de
 // ClaseDesconocida en situacion.go.
 func situacionDeOrigen(o OrigenVisto) (Situacion, bool) {
-	// SOLO DESDE INTERNET, y se comprueba aquí aunque seguridad.PorOrigen ya
-	// solo emita señales para lo de fuera. Es la misma barandilla repetida que
-	// Cuarentena.Evaluar aplica antes de apartar, y por el mismo motivo: de
-	// esta lista sale algo que llega al teléfono del responsable, y que la casa
-	// quede fuera no puede depender de que otra función haya hecho bien su
-	// parte.
-	if !o.Red.DeFuera() {
+	// DE CASA, SOLO CON SEÑAL — ADR-0123. Hasta el pentest del 2026-12-19 aquí
+	// solo pasaba Internet, y de aquel ataque no salió ningún aviso. Desde la
+	// LAN o el túnel se avisa cuando hay señal (exploración, fuerza bruta,
+	// software ajeno); una anomalía suelta de casa sigue sin avisar: es
+	// volumen, no historia. Se comprueba aquí aunque PorOrigen ya filtre,
+	// porque de esta lista sale algo que llega al teléfono del responsable.
+	if !o.Red.Vigilada() || (!o.Red.DeFuera() && len(o.Senales) == 0) {
 		return Situacion{}, false
 	}
 
@@ -264,6 +264,9 @@ func situacionDeOrigen(o OrigenVisto) (Situacion, bool) {
 	}
 
 	s.conHecho("Origen", o.IP.String())
+	if !o.Red.DeFuera() {
+		s.conHecho("Red", o.Red.Etiqueta())
+	}
 	s.conHecho("País / ASN", o.Geo)
 	s.conHecho("Actividad", fmt.Sprintf("%d rechazos en %s", o.Eventos, duracionCorta(o.Ultima.Sub(o.Primera))))
 
