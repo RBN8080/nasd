@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -274,6 +275,7 @@ func nuevoLimitador() *limitadorAcceso {
 
 // permitido indica si ese origen puede intentarlo, y cuánto esperar si no.
 func (l *limitadorAcceso) permitido(origen string) (bool, time.Duration) {
+	origen = claveLimite(origen)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	it, ok := l.fallidos[origen]
@@ -291,6 +293,7 @@ func (l *limitadorAcceso) permitido(origen string) (bool, time.Duration) {
 }
 
 func (l *limitadorAcceso) fallo(origen string) {
+	origen = claveLimite(origen)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	it, ok := l.fallidos[origen]
@@ -302,9 +305,30 @@ func (l *limitadorAcceso) fallo(origen string) {
 }
 
 func (l *limitadorAcceso) acierto(origen string) {
+	origen = claveLimite(origen)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.fallidos, origen)
+}
+
+// claveLimite es la clave con la que se cuentan los fallos de un origen: la
+// dirección IPv4 tal cual y, para IPv6, su red /64.
+//
+// Una /64 es lo que el proveedor da a cada cliente (RFC 6177, RFC 7421), y
+// dentro de ella el cliente elige direcciones a voluntad. Contar por dirección
+// exacta dejaba saltarse el «5 fallos cada 5 minutos» estrenando una dirección
+// por intento; lo vio el pentest del 2026-12-19, cuando el atacante pasó de
+// IPv4 a una IPv6 de casa y el contador empezó de cero.
+func claveLimite(origen string) string {
+	a, err := netip.ParseAddr(origen)
+	if err != nil {
+		return origen
+	}
+	a = a.Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	return netip.PrefixFrom(a.WithZone(""), 64).Masked().String()
 }
 
 // purgar limpia los contadores vencidos. Sin esto el mapa crecería con cada
