@@ -86,8 +86,22 @@ cat > "$CONF_TMP" <<EOF
    workgroup = WORKGROUP
    server string = NAS Raspberry Pi
    log file = /var/log/samba/log.%m
-   max log size = 1000
+   max log size = 5000
    logging = file
+
+   # AUTENTICACIONES FALLIDAS AL REGISTRO (smb.conf(5) §log level, clase
+   # auth_audit: 2 = fallo, 3 = acierto). Con el nivel 0 el pentest del
+   # 2026-12-19 lanzó ~17.500 contraseñas por SMB sin dejar una sola línea.
+   # Solo fallos: los aciertos serían una línea por conexión legítima. El
+   # tope de 5 MB por cliente guarda una ráfaga así entera (~300 B por fallo).
+   log level = 0 auth_audit:2
+
+   # TOPE DE PROCESOS (smb.conf(5) §max smbd processes). Cada conexión es un
+   # proceso de ~3 MB reales: medido el 2026-12-19, 14 procesos = 48 MB de
+   # PSS. Sin tope, unas 200 conexiones vacías dejan al nodo sin memoria y el
+   # núcleo empieza a matar procesos, nasd incluido. Con 64 el peor caso son
+   # ~200 MB y lo que se rechaza es la conexión 65, no el nodo.
+   max smbd processes = 64
 
    # RNF-09 — SMB1 deshabilitado. Es el control que verifica nmap.
    server min protocol = SMB2_10
