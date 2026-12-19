@@ -36,9 +36,16 @@ func TestCabecerasDeSeguridadEnPaginasPropias(t *testing.T) {
 			w := c.pedir()
 
 			esperadas := map[string]string{
-				"X-Frame-Options":        "DENY",
-				"X-Content-Type-Options": "nosniff",
-				"Referrer-Policy":        "same-origin",
+				"X-Frame-Options":                   "DENY",
+				"X-Content-Type-Options":            "nosniff",
+				"Referrer-Policy":                   "same-origin",
+				"Cross-Origin-Opener-Policy":        "same-origin",
+				"Cross-Origin-Resource-Policy":      "same-origin",
+				"X-Permitted-Cross-Domain-Policies": "none",
+			}
+			if pp := w.Header().Get("Permissions-Policy"); !strings.Contains(pp, "camera=()") ||
+				!strings.Contains(pp, "geolocation=()") || strings.Contains(pp, "fullscreen") {
+				t.Errorf("Permissions-Policy = %q; se esperaba cámara y ubicación apagadas, pantalla completa no", pp)
 			}
 			for cabecera, esperado := range esperadas {
 				if got := w.Header().Get(cabecera); got != esperado {

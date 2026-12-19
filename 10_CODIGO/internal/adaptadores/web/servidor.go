@@ -731,6 +731,17 @@ func (s *Servidor) conCabecerasSeguridad(siguiente http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// Pentest del 2026-12-19 (F-10). La web solo carga de su propio
+		// origen (CSP), así que estas no cuestan nada: COOP aísla la ventana
+		// de las que abran otros sitios, CORP impide que otro origen incruste
+		// sus respuestas, y Permissions-Policy apaga los sensores y periféricos
+		// que ninguna página usa. Pantalla completa y portapapeles NO se
+		// apagan: el visor podría necesitarlos.
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Permissions-Policy",
+			"camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=()")
+		w.Header().Set("X-Permitted-Cross-Domain-Policies", "none")
 		// HSTS SOLO POR TLS — ADR-0086, que retoma el punto que ADR-0060
 		// dejó aplazado con su condición escrita: «se retoma si algún día
 		// TLS llega». Llegó con ADR-0048, y el aplazamiento envejeció sin
