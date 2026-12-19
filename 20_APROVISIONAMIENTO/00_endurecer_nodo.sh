@@ -202,6 +202,32 @@ else
   rojo "El origen del núcleo NO quedó admitido: el kernel seguirá sin actualizarse solo."
 fi
 
+# --- SSH: plazo de entrada y MAC -------------------------------------------
+#
+# Pentest del 2026-12-19 (07_AUDITORIAS, auditoría 11):
+#   - LoginGraceTime de fábrica (120 s) deja cada conexión sin autenticar
+#     ocupando una plaza de MaxStartups dos minutos. Con llave, 30 s sobran.
+#   - Se ofrecían MAC con SHA-1 y con etiqueta de 64 bits (umac-64). El «-»
+#     inicial los QUITA de la lista por defecto en vez de sustituirla
+#     (sshd_config(5) §MACs): lo nuevo que traiga OpenSSH sigue entrando.
+# Archivo propio en sshd_config.d: ahí gana el primero que fija un valor, y
+# este directorio se lee antes que sshd_config.
+echo
+echo "-- SSH: plazo de entrada y MAC --"
+SSHD_NAS=/etc/ssh/sshd_config.d/20-nas-endurecido.conf
+cat > "$SSHD_NAS" <<'EOF'
+# Generado por 20_APROVISIONAMIENTO/00_endurecer_nodo.sh — proyecto NAS.
+LoginGraceTime 30
+MACs -hmac-sha1*,umac-64*
+EOF
+if sshd -t; then
+  systemctl reload ssh
+  verde "SSH: LoginGraceTime 30 y MAC sin SHA-1 ni umac-64, en vigor."
+else
+  rm -f "$SSHD_NAS"
+  rojo "sshd -t rechazó $SSHD_NAS; retirado sin recargar SSH."
+fi
+
 # --- Los otros cinco: se COMPRUEBAN, no se suponen ---------------------------
 echo
 echo "-- Comprobación de los otros cinco puntos --"
@@ -219,6 +245,15 @@ case "$SSHD" in
   *) R=no ;;
 esac
 comprobar "§7.1.2 SSH sin autenticación por contraseña" "$R"
+
+case "$SSHD" in
+  *"logingracetime 30"*) R=ok ;;
+  *) R=no ;;
+esac
+case "$SSHD" in
+  *hmac-sha1*|*umac-64*) R=no ;;
+esac
+comprobar "SSH con plazo de entrada de 30 s y MAC sin SHA-1 ni umac-64" "$R"
 
 if [ "$(nft list ruleset 2>/dev/null | grep -c 'policy drop')" -gt 0 ]; then R=ok; else R=no; fi
 comprobar "§7.1.3 cortafuegos con política DENY" "$R"
