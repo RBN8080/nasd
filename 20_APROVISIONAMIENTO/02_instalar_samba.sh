@@ -157,23 +157,19 @@ cat > "$CONF_TMP" <<EOF
    #  y Samba lo ignora en silencio; ese error ya nos costó una tarde.)
    server smb encrypt = off
 
-   # FIRMA SMB — NEGOCIADA (ADR-0120, actualiza ADR-0038 por decisión del
-   # responsable tras medir el coste real en Cortex-A53 sin aceleración AES).
+   # FIRMA SMB — OBLIGATORIA (ADR-0123, vuelve a ADR-0038).
    #
-   # En SMB2/SMB3 (smb.conf(5) §server signing), «auto» ofrece firma a todos
-   # los clientes sin forzarla a quienes no la exigen:
-   #   - Windows 11 24H2 (RequireSecuritySignature = True) la solicita en la
-   #     negociación SMB3 y Samba firma esa sesión automáticamente con
-   #     AES-128-CMAC (MS-SMB2 §3.3.5.2.4).
-   #   - Los clientes que no exigen firma evitan el cálculo por software de
-   #     AES-128-CMAC sobre el 100 % de la carga útil ([MS-SMB2] §3.1.4.1,
-   #     medido en ~56 % de un núcleo y 62.8 °C con estrangulamiento térmico
-   #     a 1200 MHz en el nodo) y habilitan recepción zero-copy (splice) con
-   #     «min receivefile size».
-   #
-   # Detonante para volver a «mandatory»: que la LAN deje de ser de confianza
-   # (mismo criterio que ADR-0031).
-   server signing = auto
+   # ADR-0121 la dejó en «auto» para ahorrar el AES-128-CMAC por software
+   # (~56 % de un núcleo y 62.8 °C medidos en el nodo), con este detonante
+   # escrito: «que la LAN deje de ser de confianza». El pentest del
+   # 2026-12-19 (07_AUDITORIAS, auditoría 11) lo cumplió: un portátil de la LAN
+   # envenenó ARP y se puso en medio. Con la firma obligatoria nadie en medio
+   # puede reenviar la autenticación de un cliente hacia el NAS (relevo NTLM,
+   # MITRE ATT&CK T1557.001; smb.conf(5) §server signing). Windows 11 ya
+   # firmaba; el iPhone firmó sin problemas mientras rigió ADR-0038.
+   # «min receivefile size» de abajo solo actúa en sesiones sin firma: queda
+   # inerte, no estorba.
+   server signing = mandatory
 
    # SMB MULTICANAL DESACTIVADO. Sin esta línea, Windows no monta el recurso.
    #
