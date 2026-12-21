@@ -168,7 +168,7 @@ func TestTodosLosFallosDeAccesoSonElMismoFalloDesdeFuera(t *testing.T) {
 			esperado: seguridad.SinCapacidadCripto,
 		},
 	}
-	// El octavo fallo —el interno al abrir la sesión— no cabe en esta tabla
+	// El último fallo —el interno al abrir la sesión— no cabe en esta tabla
 	// porque no se puede provocar desde fuera: Abrir solo falla si crypto/rand
 	// falla o si el nombre viene vacío, y por la puerta normal ninguna de las
 	// dos ocurre. Se comprueba aparte, en

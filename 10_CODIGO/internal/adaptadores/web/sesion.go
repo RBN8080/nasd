@@ -519,12 +519,17 @@ func (s *Servidor) mostrarAcceso(w http.ResponseWriter, r *http.Request) {
 	s.renderAcceso(w, r, usuario, false)
 }
 
+// accesoDesdeCasa rechaza el POST que un navegador manda desde otro origen. Su
+// valor cero es el válido (net/http), y deja pasar a quien no es un navegador.
+var accesoDesdeCasa http.CrossOriginProtection
+
 // procesarAcceso atiende el POST del formulario — RF-15, ADR-0072 §10.
 //
 // # EL ORDEN ES LA DEFENSA, Y ESTE ES EL ORDEN
 //
 //	origen
 //	  -> ¿ya limitado por origen?      (un mapa en memoria)
+//	  -> ¿desde la propia página?      (dos cabeceras)
 //	  -> Content-Type                  (una cabecera)
 //	  -> cuerpo acotado + plazo        (1 KiB, 10 s)
 //	  -> parseo                        (dos campos)
@@ -534,18 +539,18 @@ func (s *Servidor) mostrarAcceso(w http.ResponseWriter, r *http.Request) {
 //	  -> sesión
 //
 // Cada escalón es órdenes de magnitud más barato que el siguiente, y ninguno
-// de los siete primeros toca la CPU de forma apreciable. La regla que los
+// de los anteriores al KDF toca la CPU de forma apreciable. La regla que los
 // ordena es una sola: NO SE PAGA EL KDF PARA DESCUBRIR QUE LA PETICIÓN NO
 // MERECÍA LLEGAR A ÉL.
 //
 // # HACIA FUERA, UN SOLO DESENLACE
 //
-// Los ocho fallos posibles salen por accesoFallido, con el mismo estado, el
+// Los nueve fallos posibles salen por accesoFallido, con el mismo estado, el
 // mismo cuerpo y el mismo texto. Ninguno lleva Retry-After ni una plantilla
 // distinta: eso los volvería a separar y devolvería el oráculo por la puerta
 // de atrás.
 //
-// # HACIA DENTRO, OCHO HECHOS DISTINTOS
+// # HACIA DENTRO, NUEVE HECHOS DISTINTOS
 //
 // Y cada uno con su Motivo. El panel tiene que poder decir si el nodo está
 // saturado, si alguien está probando contraseñas o si alguien está mandando
@@ -562,7 +567,17 @@ func (s *Servidor) procesarAcceso(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2 — FORMATO. Una cabecera, sin tocar el cuerpo. ParseMediaType para
+	// 2 — ¿SALIÓ DE NUESTRA PÁGINA? Sin esto, otra web podía mandar este
+	// formulario y dejar el navegador de la víctima dentro de una cuenta ajena
+	// (login CSRF: auditoría 11, hallazgo 15). Aquí no hay sesión de la que
+	// colgar un testigo; lo dice el navegador en Sec-Fetch-Site u Origin. No
+	// cuenta como intento fallido: otra web agotaría los de la víctima.
+	if accesoDesdeCasa.Check(r) != nil {
+		s.accesoFallido(w, r, seguridad.TestigoCSRF)
+		return
+	}
+
+	// 3 — FORMATO. Una cabecera, sin tocar el cuerpo. ParseMediaType para
 	// aceptar los parámetros legítimos —«; charset=UTF-8» lo manda algún
 	// cliente— sin aceptar por eso otro tipo distinto.
 	tipo, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -571,7 +586,7 @@ func (s *Servidor) procesarAcceso(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3 — TAMAÑO Y TIEMPO DEL CUERPO, antes de leerlo.
+	// 4 — TAMAÑO Y TIEMPO DEL CUERPO, antes de leerlo.
 	//
 	// MaxBytesReader corta la LECTURA, no comprueba Content-Length: un cuerpo
 	// que miente sobre su tamaño, o que no lo declara, se corta igual en el
@@ -584,7 +599,7 @@ func (s *Servidor) procesarAcceso(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(plazoCuerpoAcceso))
 	r.Body = http.MaxBytesReader(w, r.Body, topeCuerpoAcceso)
 
-	// 4 — PARSEO. Ya acotado en bytes y en segundos.
+	// 5 — PARSEO. Ya acotado en bytes y en segundos.
 	if err := r.ParseForm(); err != nil {
 		var grande *http.MaxBytesError
 		if errors.As(err, &grande) {
@@ -603,7 +618,7 @@ func (s *Servidor) procesarAcceso(w http.ResponseWriter, r *http.Request) {
 	}
 	clave := r.PostFormValue("clave")
 
-	// 5 — CAMPOS MÍNIMAMENTE VÁLIDOS, y aquí SÍ se rechaza barato.
+	// 6 — CAMPOS MÍNIMAMENTE VÁLIDOS, y aquí SÍ se rechaza barato.
 	//
 	// ESTO NO FILTRA NADA, y es la distinción que sostiene toda la defensa de
 	// enumeración: las reglas del nombre son PÚBLICAS —de 2 a 32, minúsculas,
@@ -622,7 +637,7 @@ func (s *Servidor) procesarAcceso(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 6 — ADMISIÓN. El último control barato, y el que decide si esta petición
+	// 7 — ADMISIÓN. El último control barato, y el que decide si esta petición
 	// llega siquiera a la parte cara.
 	soltar, admitida := s.limitador.admitir(r.Context())
 	if !admitida {
@@ -637,7 +652,7 @@ func (s *Servidor) procesarAcceso(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 7 — PBKDF2. Todo lo anterior existe para que aquí solo llegue lo que ya
+	// 8 — PBKDF2. Todo lo anterior existe para que aquí solo llegue lo que ya
 	// pasó seis filtros.
 	valida, conocido := s.verificarAcceso(usuario, clave)
 	soltar()
@@ -669,7 +684,7 @@ func (s *Servidor) procesarAcceso(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 8 — SESIÓN.
+	// 9 — SESIÓN.
 	testigo, err := s.sesiones.Abrir(usuario)
 	if err != nil {
 		// LA CONTRASEÑA ERA CORRECTA Y AUN ASÍ SE SALE POR EL MISMO SITIO.
