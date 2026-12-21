@@ -76,6 +76,7 @@ type Servidor struct {
 	usuarios       *autenticacion.Registro
 	sesiones       *autenticacion.Sesiones
 	limitador      *limitadorAcceso
+	detalle        detalleDiario
 	duracionSesion time.Duration
 	// metricas guarda el uso de disco medido bajo demanda por cuenta —
 	// P-4, etapa 3. Se lee en cada carga de /administracion (barato: ya
@@ -854,7 +855,8 @@ func (s *Servidor) HTTPServer(direccion string, puerto int) *http.Server {
 	}
 }
 
-// conRegistro emite una entrada estructurada por petición (RNF-13).
+// conRegistro emite una entrada estructurada por petición (RNF-13), salvo las
+// repetidas de una riada, que se resumen (ADR-0124).
 //
 // 04_SEGURIDAD.md §6: se registran rutas —RF-19 las exige— pero nunca
 // cabeceras de autorización ni cookies.
@@ -908,6 +910,17 @@ func (s *Servidor) conRegistro(siguiente http.Handler) http.Handler {
 		// por donde salen las descargas y las miniaturas.
 		if seguridad.RespuestaInesperada(r.URL.Path, cap.estado) {
 			s.anotarHallazgo(r, cap.estado, inicio)
+		}
+
+		// Una riada no se escribe entera: a partir del tope se cuenta, y el
+		// mantenimiento escribe el total (detalle_diario.go, ADR-0124). Los
+		// contadores y los anillos de arriba ya la han visto completa.
+		if n := s.detalle.anotar(origenDe(r), cap.estado); n > topeDetalle {
+			if n == topeDetalle+1 {
+				s.reg.Warn("peticiones repetidas: se cuentan sin detallar hasta el próximo resumen",
+					"origen", claveLimite(origenDe(r)), "estado", cap.estado)
+			}
+			return
 		}
 
 		// «origen» faltaba, y era el agujero: de todos los 4xx del nodo no
