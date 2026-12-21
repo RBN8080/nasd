@@ -120,6 +120,19 @@ cat > "$REGLAS" <<EOF
 flush ruleset
 
 table inet filter {
+  # Un solo aparato de la LAN no agota el servicio de todos — ADR-0124.
+  set ritmo_lan {
+    type ipv4_addr
+    size 256
+    flags dynamic,timeout
+    timeout 1m
+  }
+  set smb_lan {
+    type ipv4_addr
+    size 256
+    flags dynamic
+  }
+
   chain entrada {
     type filter hook input priority 0; policy drop;
 
@@ -162,6 +175,17 @@ table inet filter {
 
     # SSH: sin esto el nodo se queda inaccesible. Charter §7.1.2.
     ip saddr $RED tcp dport 22 accept
+
+    # Conexiones NUEVAS por aparato. El uso real llega a 14 por minuto; el
+    # pentest del 2026-12-19 abrió 45 por segundo. Las ya abiertas no pasan por
+    # aquí: una copia grande no lo nota.
+    ip saddr $RED tcp dport { $PUERTO_WEB, $PUERTO_TLS, 445 } ct state new \\
+      update @ritmo_lan { ip saddr limit rate over 10/second burst 100 packets } drop
+
+    # Conexiones SMB A LA VEZ por aparato. Samba admite 64 en total («max smbd
+    # processes»): sin esto, uno solo podía ocuparlas todas.
+    ip saddr $RED tcp dport 445 ct state new \\
+      add @smb_lan { ip saddr ct count over 16 } drop
 
     # SMB — D-01. Solo la LAN.
     ip saddr $RED tcp dport 445 accept
