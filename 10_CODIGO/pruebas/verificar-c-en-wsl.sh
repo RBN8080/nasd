@@ -62,7 +62,7 @@ wsl.exe -d "$DISTRO" -- bash -lc "
   gcc $BANDERAS -o /tmp/nas_miniatura_verificar nas-miniatura/miniatura.c
   bash nas-miniatura/pruebas/corpus.sh /tmp/nas_miniatura_verificar
 
-  gcc $BANDERAS -o /tmp/nas_sensor_verificar nas-sensor/analisis.c nas-sensor/pruebas/arnes.c
+  gcc $BANDERAS -o /tmp/nas_sensor_verificar nas-sensor/analisis.c nas-sensor/anillo.c nas-sensor/pruebas/arnes.c
   bash nas-sensor/pruebas/corpus.sh /tmp/nas_sensor_verificar
 
   rm -f /tmp/nas_miniatura_verificar /tmp/nas_sensor_verificar

@@ -279,6 +279,52 @@ for o in "" "basura" "300.1.2.3" "3fff:9d0::zz" ":::"; do
 done
 
 echo
+echo "== La cuota de cada origen: un barrido no borra el rastro de los demas (ADR-0124) =="
+esperar3 "red: la misma IPv4" "--red" "192.168.1.40" "192.168.1.40" "misma"
+esperar3 "red: IPv4 con el mismo principio" "--red" "192.168.1.4" "192.168.1.40" "distinta"
+esperar3 "red: misma /64" "--red" "2001:db8:0:1:0:0:0:1" "2001:db8:0:1:a:b:c:d" "misma"
+esperar3 "red: otra /64" "--red" "2001:db8:0:1:0:0:0:1" "2001:db8:0:11:0:0:0:1" "distinta"
+
+quedan() { # nombre archivo cuota patron esperado
+  local salida ec n
+  salida=$("$BIN" --anillo "$3" "$2" 2>&1); ec=$?
+  if ! sano "$1" "$salida" "$ec"; then
+    mal=$((mal+1)); return
+  fi
+  n=$(printf '%s\n' "$salida" | grep -c -- "$4")
+  if [ "$n" != "$5" ]; then
+    echo "  FALLO $1 -> $n lineas con «$4», se esperaban $5"
+    mal=$((mal+1)); return
+  fi
+  echo "  OK    $1"
+  ok=$((ok+1))
+}
+toques() { # origen cuantos primer-puerto
+  awk -v o="$1" -v n="$2" -v p="$3" \
+    'BEGIN { for (i = 0; i < n; i++) print "2026-12-19T19:20:13Z", o, p + i, "syn" }'
+}
+# El del pentest: dos aparatos de casa y luego un barrido de 5.000 puertos.
+{ toques 192.168.1.14 50 100; toques 192.168.1.30 150 100; toques 192.168.1.40 5000 1; } > "$DIR/hist_barrido"
+quedan "barrido: el primer aparato sigue entero" "$DIR/hist_barrido" 200 "origen=192.168.1.14 " 50
+quedan "barrido: el segundo aparato sigue entero" "$DIR/hist_barrido" 200 "origen=192.168.1.30 " 150
+quedan "barrido: quien barre se queda en su cuota" "$DIR/hist_barrido" 200 "origen=192.168.1.40 " 200
+quedan "barrido: guarda lo ultimo, no lo primero" "$DIR/hist_barrido" 200 "puerto=5000 " 1
+quedan "barrido: lo suyo antiguo es lo que sale" "$DIR/hist_barrido" 200 "puerto=4800 " 0
+# Estrenar una direccion por toque dentro de la /64 no estrena cuota.
+awk 'BEGIN { for (i = 0; i < 900; i++) printf "2026-12-19T19:20:13Z 2001:db8:0:1:0:0:0:%x 443 syn\n", i }' > "$DIR/hist_64"
+quedan "IPv6: una /64 es un solo origen" "$DIR/hist_64" 200 "origen=2001:db8:0:1:" 200
+# Lleno con once origenes: once cuotas no caben y sale el mas antiguo de todos.
+for o in 1 2 3 4 5 6 7 8 9 10 11; do toques "192.168.1.$o" 200 1; done > "$DIR/hist_lleno"
+quedan "lleno: no pasa de su capacidad" "$DIR/hist_lleno" 200 "^toque " 2000
+quedan "lleno: sale el mas antiguo" "$DIR/hist_lleno" 200 "origen=192.168.1.1 " 0
+quedan "lleno: el ultimo entra entero" "$DIR/hist_lleno" 200 "origen=192.168.1.11 " 200
+# El anillo del rele: con cuota igual a la capacidad se porta como antes.
+toques 192.168.1.40 2500 1 > "$DIR/hist_rele"
+quedan "rele: sin reparto caben 2000" "$DIR/hist_rele" 2000 "^toque " 2000
+quedan "rele: conserva el ultimo" "$DIR/hist_rele" 2000 "puerto=2500 " 1
+quedan "rele: sale el mas antiguo" "$DIR/hist_rele" 2000 "puerto=500 " 0
+
+echo
 echo "== Historial malformado: aqui solo se exige NO REVENTAR =="
 comprobar "historial que no existe" "--historial" "$DIR/no_existe_ninguno"
 : > "$DIR/hist_vacio"

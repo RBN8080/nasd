@@ -26,15 +26,15 @@ SRC_MINIATURA  := nas-miniatura/miniatura.c
 
 # nas-sensor, por el mismo criterio y en su propio directorio (ADR-0066).
 #
-# SON DOS FUENTES Y NO UNA, y esa separacion es lo que hace comprobable la
-# parte peligrosa: analisis.c examina bytes que escribe un extrano y NO
-# incluye nada de Linux, asi que compila y corre con desinfectantes en este
-# PC; sensor.c abre el socket AF_PACKET y solo compila para el nodo. Sin ese
+# SON TRES FUENTES Y NO UNA, y esa separacion es lo que hace comprobable la
+# parte peligrosa: analisis.c examina bytes que escribe un extrano, anillo.c
+# guarda el historial, y ninguno incluye nada de Linux, asi que compilan y
+# corren con desinfectantes en este PC; sensor.c abre el socket AF_PACKET y solo compila para el nodo. Sin ese
 # corte, el corpus habria que ejecutarlo en WSL o en el propio nodo, es
 # decir: en la practica no se ejecutaria.
 BIN_SENSOR     := nas-sensor/nas-sensor
-SRC_SENSOR     := nas-sensor/analisis.c nas-sensor/sensor.c
-SRC_ANALISIS   := nas-sensor/analisis.c nas-sensor/pruebas/arnes.c
+SRC_SENSOR     := nas-sensor/analisis.c nas-sensor/anillo.c nas-sensor/sensor.c
+SRC_ANALISIS   := nas-sensor/analisis.c nas-sensor/anillo.c nas-sensor/pruebas/arnes.c
 
 # Compilador cruzado a aarch64-linux-musl. Elegido por el responsable sobre
 # la cadena oficial de ARM: una sola descarga, sin instalador, produce un

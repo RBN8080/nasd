@@ -423,3 +423,15 @@ int misma_direccion(const char *a, const char *b) {
   }
   return memcmp(x, y, fa == AF_INET6 ? 16u : 4u) == 0;
 }
+
+int misma_red(const char *a, const char *b) {
+  unsigned grupos = 0;
+  while (*a != '\0' && *a == *b) {
+    if (*a == ':' && ++grupos == 4u) {
+      return 1;
+    }
+    a++;
+    b++;
+  }
+  return *a == *b;
+}

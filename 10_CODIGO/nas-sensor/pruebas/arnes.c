@@ -1,12 +1,21 @@
-#include "../analisis.h"
+#include "../anillo.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define PAQUETE_MAX 256u
 #define LINEA_MAX 128u
 
-static int historial(const char *ruta) {
+static void escribir(const struct toque *t) {
+  printf("toque momento=%lld origen=%s puerto=%u tipo=%s\n",
+         (long long)t->momento, t->origen, (unsigned)t->puerto,
+         t->tipo == TIPO_PING ? "ping" : "syn");
+}
+
+// Con cuota, las lineas pasan antes por un anillo y se escribe lo que queda.
+static int historial(const char *ruta, unsigned cuota) {
+  static struct anillo a;
   FILE *f = fopen(ruta, "r");
   if (f == NULL) {
     fprintf(stderr, "arnes: no se pudo abrir %s\n", ruta);
@@ -22,20 +31,32 @@ static int historial(const char *ruta) {
     }
     struct toque t;
     if (leer_toque(linea, &t)) {
-      printf("toque momento=%lld origen=%s puerto=%u tipo=%s\n",
-             (long long)t.momento, t.origen, (unsigned)t.puerto,
-             t.tipo == TIPO_PING ? "ping" : "syn");
+      if (cuota > 0u) {
+        anotar_en(&a, &t, cuota);
+      } else {
+        escribir(&t);
+      }
       leidos++;
     }
   }
   fclose(f);
+  for (unsigned i = 0; i < a.poblados; i++) {
+    escribir(antiguo(&a, i));
+  }
   printf("total=%llu leidos=%u\n", total, leidos);
   return 0;
 }
 
 int main(int argc, char **argv) {
   if (argc == 3 && strcmp(argv[1], "--historial") == 0) {
-    return historial(argv[2]);
+    return historial(argv[2], 0u);
+  }
+  if (argc == 4 && strcmp(argv[1], "--anillo") == 0) {
+    return historial(argv[3], (unsigned)strtoul(argv[2], NULL, 10));
+  }
+  if (argc == 4 && strcmp(argv[1], "--red") == 0) {
+    printf("%s\n", misma_red(argv[2], argv[3]) ? "misma" : "distinta");
+    return 0;
   }
   if (argc == 4 && strcmp(argv[1], "--misma") == 0) {
     printf("%s\n", misma_direccion(argv[2], argv[3]) ? "misma" : "distinta");
@@ -48,6 +69,7 @@ int main(int argc, char **argv) {
   if (argc != 3) {
     fprintf(stderr, "uso: arnes <archivo-con-un-paquete> <4|6>\n");
     fprintf(stderr, "     arnes --historial <archivo-de-historial>\n");
+    fprintf(stderr, "     arnes --anillo <cuota> <archivo-de-historial>\n");
     return 2;
   }
   uint16_t familia;

@@ -197,7 +197,8 @@ func deLinea(linea string) (Toque, error) {
 //
 // Un escaneo completo son 65 535, y guardarlos todos para pintarlos en una
 // celda no ayuda a nadie: con los primeros ya se ve que es un recorrido, y la
-// CUENTA de toques sigue siendo exacta. Es el mismo criterio que topeAgente,
+// CUENTA de toques sigue siendo exacta, hasta los 200 que el sensor guarda de
+// cada origen (ADR-0124). Es el mismo criterio que topeAgente,
 // que acota el User-Agent para que el tope de memoria del anillo sea real.
 const topePuertos = 12
 

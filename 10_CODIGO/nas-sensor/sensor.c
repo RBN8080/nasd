@@ -56,6 +56,13 @@
 // on the command line and their SYNs go to their own ring. The program still
 // records EVERYTHING; what the relay means is still nasd's call.
 //
+// AMENDED BY ADR-0124: A QUOTA PER ORIGIN. In the pentest of 2026-12-19 one
+// laptop left 1714 of the 1996 rows of the private ring, and the rest of the
+// house only reached back two days. An origin (an IPv4 address, or an IPv6 /64)
+// now holds at most CUOTA rows of the outside and private rings: past that it
+// evicts its own oldest row, never someone else's. The relay ring has no quota:
+// it exists for one single origin.
+//
 // INTERFACE
 //
 //   nas-sensor <output-file> [<relay-address> ...]   (up to RELES_MAX)
@@ -78,7 +85,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "analisis.h"
+#include "anillo.h"
 
 #include <errno.h>
 #include <linux/filter.h>
@@ -94,17 +101,11 @@
 #include <time.h>
 #include <unistd.h>
 
-#define CAPACIDAD 2000u   // toques que caben EN CADA ANILLO, el tope de los de Go
+#define CUOTA 200u        // toques de un mismo origen por anillo: la decima parte
 #define PAQUETE_MAX 256u  // solo hacen falta cabeceras; el cuerpo no se lee
 #define RUTA_MAX 512u
 #define SEGUNDOS_VOLCADO 60
 #define RELES_MAX 4u      // relay addresses accepted on the command line
-
-struct anillo {
-  struct toque t[CAPACIDAD];
-  unsigned siguiente;
-  unsigned poblados;
-};
 
 // Tres anillos: lo que llega de fuera y lo de direcciones privadas (ADR-0101),
 // y lo que llega por el rele del VPS (ADR-0122).
@@ -134,20 +135,12 @@ static void al_recibir_senal(int s) {
 }
 
 static void anotar(const struct toque *t) {
-  struct anillo *a = del_rele(t->origen)            ? &rele
-                     : direccion_privada(t->origen) ? &privadas
-                                                    : &de_fuera;
-  a->t[a->siguiente] = *t;
-  a->siguiente = (a->siguiente + 1u) % CAPACIDAD;
-  if (a->poblados < CAPACIDAD) {
-    a->poblados++;
+  if (del_rele(t->origen)) {
+    anotar_en(&rele, t, CAPACIDAD);
+  } else {
+    anotar_en(direccion_privada(t->origen) ? &privadas : &de_fuera, t, CUOTA);
   }
   total++;
-}
-
-// El i-esimo toque de un anillo, del mas antiguo (0) al mas reciente.
-static const struct toque *antiguo(const struct anillo *a, unsigned i) {
-  return &a->t[(a->siguiente + CAPACIDAD - a->poblados + i) % CAPACIDAD];
 }
 
 static void escribir_toque(FILE *f, const struct toque *t) {

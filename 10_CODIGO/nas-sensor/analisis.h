@@ -42,4 +42,9 @@ int direccion_privada(const char *origen);
 // Returns 1 if both parse and are equal; 0 otherwise.
 int misma_direccion(const char *a, const char *b);
 
+// misma_red dice si dos origenes escritos por el sensor cuentan como el mismo:
+// la misma IPv4, o la misma /64 en IPv6 (RFC 6177), que es el criterio de
+// claveLimite en nasd. Solo vale para la forma larga que escribe el sensor.
+int misma_red(const char *a, const char *b);
+
 #endif
