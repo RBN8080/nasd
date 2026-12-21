@@ -239,7 +239,9 @@ else
 fi
 
 nft -f "$REGLAS"
-systemctl enable nftables
+# «enable» recarga systemd entero, y dos recargas dejaron el nodo colgado (12-14
+# y 12-21, RELEVO.md): solo si hace falta.
+systemctl is-enabled --quiet nftables || systemctl enable nftables
 verde "Reglas aplicadas y activadas al arranque."
 
 echo
