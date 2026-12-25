@@ -1524,7 +1524,13 @@ function Invoke-ArchivoGrande {
     else {
         # SIN MANIFIESTO Y YA EN EL NODO: no se sabe que tiene el nodo, y
         # subirlo entero es justo lo que no se quiere. Se lee primero en la Pi.
-        if (Test-Path -LiteralPath $enNodo) {
+        #
+        # SALVO QUE EN EL NODO SEA PEQUENO: entonces lo puso robocopy y crecio en
+        # D: hasta pasar el umbral. Va entero, como iba. Mandarlo a leer era un
+        # callejon sin salida -la lectura solo toma los que en el nodo ya son
+        # grandes-: Debian_Server_13 estuvo asi desde su guardado del 2026-12-07.
+        $yaEnNodo = Get-Item -LiteralPath $enNodo -Force -ErrorAction SilentlyContinue
+        if ($yaEnNodo -and $yaEnNodo.Length -gt $Ficha.Umbral) {
             return (& $salida 'Pendiente' 0 'esta en el nodo y no tiene manifiesto: falta leerla en la Pi ([3] -> [1])')
         }
         Write-Information ('   {0}: nuevo, va entero ({1})...' -f $rel, (Format-BytesDelLaboratorio -Bytes $Archivo.Tamano)) -InformationAction Continue
@@ -1645,7 +1651,12 @@ function Invoke-GuardadoDelLaboratorio {
         if ($renombresLab.ContainsKey($g.Relativa)) { continue }
         $m = Read-ManifiestoPorBloque -Ruta (Get-RutaDelManifiesto -Carpeta $carpeta -Relativa $g.Relativa)
         if ($m) { $necesario += [Math]::Max([long]0, $g.Tamano - $m.Tamano) }
-        elseif (-not (Test-Path -LiteralPath (Join-Path $ficha.Destino $g.Relativa))) { $necesario += $g.Tamano }
+        else {
+            # Los que Invoke-ArchivoGrande sube enteros: nuevo, o pequeno en el nodo.
+            $n = Get-Item -LiteralPath (Join-Path $ficha.Destino $g.Relativa) -Force -ErrorAction SilentlyContinue
+            if (-not $n) { $necesario += $g.Tamano }
+            elseif ($n.Length -le $ficha.Umbral) { $necesario += $g.Tamano - $n.Length }
+        }
     }
     $libre = Get-EspacioLibre -Ruta $padre
     if ($null -ne $libre -and $necesario -gt ($libre - $script:MargenEnNodo)) {

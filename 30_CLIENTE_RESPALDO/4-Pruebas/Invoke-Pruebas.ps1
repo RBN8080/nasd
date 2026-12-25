@@ -3193,6 +3193,27 @@ Test-Afirmacion -Nombre 'Una VM borrada de D: se borra del nodo: es un espejo, c
     -Esperado 'Protegido|False|False' -Obtenido ('{0}|{1}|{2}' -f $g7.Estado, (Test-Path -LiteralPath "$labDestinoLocal\VM2\otro.vmdk"),
         (Read-EstadoDelLaboratorioPorVm -Carpeta $labEstado).ContainsKey('VM2'))
 
+# Un disco que nace pequeno lo copia robocopy, sin manifiesto. Cuando crece por
+# encima del umbral pasa a ir por bloques, y en el nodo sigue el pequeno.
+& $escribirAzar "$labOrigen\VM1\crece.vmdk" 200KB
+$gc1 = Invoke-GuardadoDelLaboratorio -Configuracion $cfgLab -Confirm:$false
+& $escribirAzar "$labOrigen\VM1\crece.vmdk" 2MB
+$gc2 = Invoke-GuardadoDelLaboratorio -Configuracion $cfgLab -Confirm:$false
+Test-Afirmacion -Nombre 'Un disco que cruza el umbral va entero, no se queda pendiente de una lectura que no lo ve' `
+    -Esperado 'Protegido|0|Protegido|2097152|True' -Obtenido ('{0}|{1}|{2}|{3}|{4}' -f $gc1.Estado, $gc1.Enviado, $gc2.Estado, $gc2.Enviado,
+        ((& $hashDe "$labOrigen\VM1\crece.vmdk") -eq (& $hashDe "$labDestinoLocal\VM1\crece.vmdk")))
+$gc3 = Invoke-GuardadoDelLaboratorio -Configuracion $cfgLab -Confirm:$false
+Test-Afirmacion -Nombre 'Y desde ahi tiene manifiesto: sin cambios no viaja nada' `
+    -Esperado 'Protegido|0' -Obtenido ('{0}|{1}' -f $gc3.Estado, $gc3.Enviado)
+Remove-Item -LiteralPath (Get-RutaDelManifiesto -Carpeta $labEstado -Relativa 'VM1\crece.vmdk') -Force
+$gc4 = Invoke-GuardadoDelLaboratorio -Configuracion $cfgLab -Confirm:$false
+Test-Afirmacion -Nombre 'Si en el nodo ya es grande y falta el manifiesto, sigue pendiente de leer en la Pi' `
+    -Esperado 'Falla|Pendiente' -Obtenido ('{0}|{1}' -f $gc4.Estado, @($gc4.PorVm | Where-Object { $_.Vm -eq 'VM1' })[0].Estado)
+[void](Invoke-LecturaDelLaboratorio -Configuracion $cfgLab -Confirm:$false)
+# Fuera del arenero, en D: y en el nodo: las pruebas de abajo cuentan discos.
+Remove-Item -LiteralPath "$labOrigen\VM1\crece.vmdk" -Force
+[void](Invoke-GuardadoDelLaboratorio -Configuracion $cfgLab -Confirm:$false)
+
 $labVacio = Join-Path $labRaiz 'vacio'
 New-Item -ItemType Directory -Path $labVacio -Force | Out-Null
 $cfgVacio = [pscustomobject]@{ carpetaEstado = $labEstado; laboratorio = [pscustomobject]@{
